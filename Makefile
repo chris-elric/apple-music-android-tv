@@ -1,3 +1,4 @@
+# CI build workflow: .github/workflows/debug-apk.yml
 PKG       := com.megarohas.amtv
 SDK       ?= $(HOME)/Library/Android/sdk
 BT        ?= $(SDK)/build-tools/36.0.0
