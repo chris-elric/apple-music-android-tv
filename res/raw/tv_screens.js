@@ -12,62 +12,87 @@
   T.css(`
 .spot { flex: none; width: var(--w, 300px); transition: transform .15s ease-out; }
 .spot .lb { height: 58px; overflow: hidden; }
-.spot .bd { font-size: 10px; font-weight: 700; letter-spacing: 1.1px; color: #9a9aa0; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spot .bd { font-size: 10px; font-weight: 700; letter-spacing: 1.1px; color: rgba(255,255,255,.6); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .spot .tt { font-size: 15px; font-weight: 700; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spot .st { font-size: 12px; color: #8a8a8e; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spot .art { position: relative; width: var(--w, 300px); height: calc(var(--w, 300px) / 1.78); border-radius: 9px; overflow: hidden; background: #1c1c1e; margin-top: 8px; }
+.spot .st { font-size: 12px; color: rgba(255,255,255,.6); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spot .art { position: relative; width: var(--w, 300px); height: calc(var(--w, 300px) / 1.78); border-radius: 16px; overflow: hidden; background: rgba(255,255,255,.1); margin-top: 8px; box-shadow: 0 8px 22px rgba(0,0,0,.3); }
 .spot .art img, .spot .art .noart { width: 100%; height: 100%; object-fit: cover; }
 .spot .blurb { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 10px 8px; font-size: 10.5px; line-height: 1.35;
   background: linear-gradient(transparent, rgba(0,0,0,.8)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .spot.focus { transform: scale(1.05); }
-.spot.focus .art { outline: 2.5px solid #fff; outline-offset: 2px; }
-.more .art { display: flex; align-items: center; justify-content: center; font-size: 30px; color: #8a8a8e; }
+.spot.focus .art { box-shadow: 0 14px 32px rgba(0,0,0,.5), 0 0 0 3px rgba(255,255,255,.9); }
+.more .art { display: flex; align-items: center; justify-content: center; font-size: 30px; color: rgba(255,255,255,.6); }
+
+/* Glass tiles: songs in three rows that slide sideways together. */
+.gts { margin-bottom: 18px; }
+.gts .vp { padding: 5px 0; }
+.gt { flex: none; width: 300px; height: 66px; display: flex; align-items: center; gap: 12px; padding: 7px 14px 7px 7px; border-radius: 16px;
+  background: rgba(255,255,255,.14); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); transition: transform .15s, background-color .15s, color .15s; }
+.gt img, .gt .noart { width: 52px; height: 52px; border-radius: 10px; flex: none; object-fit: cover; }
+.gt .tx { flex: 1; min-width: 0; }
+.gt .a { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt .b { font-size: 12px; margin-top: 2px; color: rgba(255,255,255,.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt.focus { background: rgba(255,250,242,.96); color: #000; transform: scale(1.04); box-shadow: 0 10px 26px rgba(0,0,0,.35); }
+.gt.focus .b { color: rgba(0,0,0,.55); }
 
 .chips { display: flex; gap: 10px; padding: 0 48px 6px; flex-wrap: wrap; }
-.chip { display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border-radius: 20px; background: rgba(255,255,255,.1);
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border-radius: 999px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   font-size: 13px; transition: transform .15s, background-color .15s, color .15s; }
 .chip .ic { font-size: 15px; }
-.chip.sel { background: rgba(255,255,255,.24); color: #fff; font-weight: 600; }
+.chip.sel { background: rgba(255,255,255,.34); color: #fff; font-weight: 600; }
 .chip.focus { background: #fff; color: #000; transform: scale(1.06); }
 .grid { display: flex; gap: 18px; padding: 10px 48px 6px; }
 .cols2 { display: flex; gap: 12px; padding: 0 36px; }
 .cols2 .item { flex: 1; min-width: 0; }
 
-.detail .side { position: absolute; left: 48px; top: 24px; width: 230px; }
-.detail .side .cover { width: 230px; height: 230px; border-radius: 12px; overflow: hidden; background: #1c1c1e; }
+.detail .side { position: absolute; left: 56px; top: 22px; width: 330px; }
+.detail .side .cover { width: 330px; height: 330px; border-radius: 18px; overflow: hidden; background: rgba(255,255,255,.1); box-shadow: 0 18px 46px rgba(0,0,0,.45); }
 .detail .side .cover img { width: 100%; height: 100%; object-fit: cover; }
-.detail .side .nm { font-size: 19px; font-weight: 700; margin-top: 14px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.detail .side .by { font-size: 14px; color: #fa233b; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.detail .side .meta { font-size: 11.5px; color: #8a8a8e; margin-top: 6px; }
-.detail .side .nt { font-size: 11.5px; color: #8a8a8e; margin-top: 10px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-.detail .page { margin-left: 300px; padding-right: 40px; }
+.detail .side .nm { font-size: 26px; font-weight: 700; letter-spacing: -.4px; margin-top: 18px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.detail .side .by { font-size: 15px; color: rgba(255,255,255,.78); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail .side .meta { font-size: 13px; color: rgba(255,255,255,.6); margin-top: 6px; }
+.detail .side .nt { font-size: 11.5px; color: rgba(255,255,255,.55); margin-top: 10px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.detail .page { margin-left: 430px; padding-right: 48px; }
 .detail .list { padding: 6px 0; }
-.item .pop { width: 6px; height: 6px; border-radius: 50%; background: #8a8a8e; flex: none; margin-right: -8px; }
+.item .pop { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.6); flex: none; margin-right: -8px; }
 .item .pop.off { visibility: hidden; }
 
 .hero { position: relative; height: 230px; margin: -24px 0 18px; overflow: hidden; }
 .hero img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
-.hero .sh { position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.1), rgba(0,0,0,.35) 50%, #000); }
+.hero .sh { position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.05), rgba(0,0,0,.3) 55%, rgba(12,12,14,.92)); }
 .hero .tx { position: absolute; left: 48px; right: 48px; bottom: 16px; }
 .hero .nm { font-size: 38px; font-weight: 800; letter-spacing: -.5px; }
-.hero .fx { font-size: 12.5px; color: #c8c8cc; margin-top: 4px; }
-.bio { margin: 0 48px 16px; font-size: 12.5px; line-height: 1.5; color: #b0b0b4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 760px; }
+.hero .fx { font-size: 12.5px; color: rgba(255,255,255,.75); margin-top: 4px; }
+.bio { margin: 0 48px 16px; font-size: 12.5px; line-height: 1.5; color: rgba(255,255,255,.7); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 760px; }
 
-.sbox { margin: 0 48px 12px; width: 480px; height: 42px; border-radius: 10px; background: #1c1c1e; display: flex; align-items: center;
-  padding: 0 14px; font-size: 15px; color: #777; transition: transform .15s; }
-.sbox.focus { transform: scale(1.03); box-shadow: 0 0 0 2px #fff; }
-.sbox input { all: unset; flex: 1; color: #fff; font-size: 15px; caret-color: #fa233b; }
-.set .item { margin: 0 36px; }
+.sbox { margin: 0 48px 12px; width: 480px; height: 42px; border-radius: 14px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); display: flex; align-items: center;
+  padding: 0 16px; font-size: 15px; color: rgba(255,255,255,.65); transition: transform .15s; }
+.sbox.focus { transform: scale(1.03); background: rgba(255,250,242,.96); color: #000; }
+.sbox.focus input { color: #000; }
+.sbox input { all: unset; flex: 1; color: #fff; font-size: 15px; caret-color: #fff; }
+.set .item { margin: 0; padding: 16px 56px; border-radius: 0; font-size: 18px; font-weight: 500; }
+.set .item .b { font-size: 13px; }
+.set .item.focus { background: #fff; box-shadow: none; }
+.set .item .ck { width: 11px; height: 20px; margin: -6px 4px 0 18px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); flex: none; opacity: 0; }
+.set .item .ck.on { opacity: 1; }
 `);
 
   // ---------------------------------------------------------------- shared pieces
 
   // A shelf of songs: OK plays all of them starting from the chosen one.
   function songShelf(title, songs) {
-    const shelf = T.shelf(title, songs, { w: 130 });
-    if (!shelf) return null;
-    [...shelf.querySelectorAll('.card')].forEach((c, i) => { c._onok = () => T.playSongs(songs, i); });
-    return shelf;
+    songs = songs.filter((x) => x && x.attributes);
+    if (!songs.length) return null;
+    const rows = [[], [], []];
+    songs.slice(0, 30).forEach((x, i) => {
+      const a = attrs(x), t = h('div', { class: 'gt f', onok: () => T.playSongs(songs, i), onhold: () => T.itemMenu(x) },
+        T.img(T.art(a.artwork, 112), 'th'),
+        h('div', 'tx', h('div', 'a', a.name || '', a.contentRating === 'explicit' ? T.icon('explicit', 'ex') : null), h('div', 'b', a.artistName || '')));
+      t._tint = a.artwork && a.artwork.bgColor;
+      rows[i % 3].push(t);
+    });
+    return h('section', 'gts', title ? h('h2', null, title) : null,
+      rows.filter((r) => r.length).map((r, i) => h('div', Object.assign({ class: 'vp row' }, i ? {} : { 'data-snap': '1' }), h('div', 'track', r))));
   }
 
   T.playSongs = async function (songs, i) {
@@ -141,44 +166,80 @@
 
   // ---------------------------------------------------------------- tabs
 
+  // Each source may fail on its own (no subscription, a region without the feature): what works is shown.
+  const soft = (p) => p.catch((e) => { console.log('amtv soft', e && (e.errorCode || e.message)); return null; });
+  const chartShelves = async () => {
+    const r = await soft(T.api('/v1/catalog/{sf}/charts', { types: 'songs,albums,playlists', limit: 20 }, 0, true));
+    const res = (r && r.results) || {};
+    const out = [];
+    const songs = res.songs && res.songs[0] && res.songs[0].data, albums = res.albums && res.albums[0] && res.albums[0].data,
+      pls = res.playlists && res.playlists[0] && res.playlists[0].data;
+    if (songs && songs.length) out.push(songShelf(T.t('Топ песен'), songs));
+    if (albums && albums.length) out.push(T.shelf(T.t('Топ альбомов'), albums, { w: 160 }));
+    if (pls && pls.length) out.push(T.shelf(T.t('Топ плейлистов'), pls, { w: 160 }));
+    return out;
+  };
+
   S.home = function (s) {
     load(s, async () => {
-      const recs = (await T.api('/v1/me/recommendations', { limit: 20, 'include[personal-recommendation]': 'contents' }, 0, true)).data || [];
-      const rows = recs.map((r) => ({ title: T.title(r), kind: attrs(r).kind, items: rel(r, 'contents').filter(notVideo) }))
-        .filter((r) => r.items.length);
+      const r = await soft(T.api('/v1/me/recommendations', { limit: 20, 'include[personal-recommendation]': 'contents' }, 0, true));
+      const recs = (r && r.data) || [];
+      const rows = recs.map((x) => ({ title: T.title(x), kind: attrs(x).kind, items: rel(x, 'contents').filter(notVideo) }))
+        .filter((x) => x.items.length);
       // "Top picks": the lead item of each recommendation row, captioned with that row's title.
       const seen = new Set(), picks = [];
-      for (const r of rows) {
-        if (r.kind !== 'music-recommendations' || /made for you/i.test(r.title)) continue;
-        const x = r.items.find((i) => !seen.has(i.id));
-        if (x) { seen.add(x.id); picks.push(Object.assign({}, x, { _sub: r.title })); }
+      for (const x of rows) {
+        if (x.kind !== 'music-recommendations' || /made for you/i.test(x.title)) continue;
+        const it = x.items.find((i) => !seen.has(i.id));
+        if (it) { seen.add(it.id); picks.push(Object.assign({}, it, { _sub: x.title })); }
         if (picks.length >= 10) break;
       }
       const out = [];
       if (picks.length >= 3) {
         const shelf = T.shelf(T.t('Лучшее для вас'), picks, { w: 180 });
-        [...shelf.querySelectorAll('.t2')].forEach((t, i) => { t.textContent = picks[i]._sub; });
+        if (shelf) [...shelf.querySelectorAll('.t2')].forEach((t, i) => { t.textContent = picks[i]._sub; });
         out.push(shelf);
       }
-      for (const r of rows) out.push(T.shelf(r.title, r.items, { w: /made for you/i.test(r.title) ? 160 : 130 }));
+      for (const x of rows) out.push(x.items.every((i) => i.type === 'songs') ? songShelf(x.title, x.items)
+        : T.shelf(x.title, x.items, { w: /made for you/i.test(x.title) ? 160 : 130 }));
+      // No personal rows (no history yet, or the account's recommendations are unavailable): the catalog's own.
+      if (out.filter(Boolean).length < 2) out.push(...await chartShelves());
+      if (out.filter(Boolean).length < 2) {
+        const g = await soft(T.api('/v1/editorial/{sf}/groupings', { name: 'music', platform: 'web', include: 'tabs', extend: 'editorialArtwork', 'limit[contents]': 12 }, 0, true));
+        const tabs = g && g.data && g.data[0] && rel(g.data[0], 'tabs')[0];
+        if (tabs) out.push(...editorial(rel(tabs, 'children')));
+      }
       return out;
     });
   };
 
   S.browse = function (s) {
     load(s, async () => {
-      const g = (await T.api('/v1/editorial/{sf}/groupings', { name: 'music', platform: 'web', include: 'tabs',
-        extend: 'editorialArtwork', 'art[url]': 'f', 'limit[contents]': 12 }, 0, true)).data[0];
-      return editorial(rel(rel(g, 'tabs')[0], 'children'));
+      const g = await soft(T.api('/v1/editorial/{sf}/groupings', { name: 'music', platform: 'web', include: 'tabs',
+        extend: 'editorialArtwork', 'art[url]': 'f', 'limit[contents]': 12 }, 0, true));
+      const tab = g && g.data && g.data[0] && rel(g.data[0], 'tabs')[0];
+      const out = tab ? editorial(rel(tab, 'children')) : [];
+      if (out.filter(Boolean).length < 2) out.push(...await chartShelves());
+      return out;
     });
   };
 
   S.radio = function (s) {
     load(s, async () => {
-      const g = (await T.api('/v1/editorial/{sf}/groupings/168577', { platform: 'web', include: 'tabs',
-        extend: 'editorialArtwork', 'limit[contents]': 12 }, 0, true)).data[0];
-      const kids = rel(rel(g, 'tabs')[0], 'children').filter((k) => !/watch interviews/i.test(attrs(k).name || ''));
-      return editorial(kids);
+      const out = [];
+      const g = await soft(T.api('/v1/editorial/{sf}/groupings/168577', { platform: 'web', include: 'tabs',
+        extend: 'editorialArtwork', 'limit[contents]': 12 }, 0, true));
+      const tab = g && g.data && g.data[0] && rel(g.data[0], 'tabs')[0];
+      if (tab) out.push(...editorial(rel(tab, 'children').filter((k) => !/watch interviews/i.test(attrs(k).name || ''))));
+      if (out.filter(Boolean).length < 1) {
+        // The editorial page is not served: live stations and the genre stations straight from the catalog.
+        const live = await soft(T.api('/v1/catalog/{sf}/stations', { 'filter[featured]': 'apple-music-live-radio', limit: 12 }, 0, true));
+        const mine = await soft(T.api('/v1/me/recent/radio-stations', { limit: 20 }));
+        if (live && live.data) out.push(T.shelf(T.t('Радио Apple Music'), live.data, { w: 160 }));
+        if (mine && mine.data) out.push(T.shelf(T.t('Недавние станции'), mine.data, { w: 140 }));
+        if (!out.filter(Boolean).length) throw new Error(T.t('Радио недоступно в вашем регионе'));
+      }
+      return out;
     });
   };
 
@@ -383,18 +444,21 @@
     const item = (label, sub, run) => h('div', { class: 'item f row', onok: run }, h('div', 'tx', h('div', 'a', label), sub ? h('div', 'b', sub) : null));
     const cfg = T.cfg, onoff = (v) => (v ? T.t('Вкл') : T.t('Выкл'));
     // A card whose value changes with OK, and with left/right when it has a range.
-    const card = (label, value, ok, adjust) => {
+    const card = (label, value, ok, adjust, check) => {
       const b = h('div', 'b', value());
-      const el = h('div', { class: 'item f row', onok: () => { ok && ok(); b.textContent = value(); } }, h('div', 'tx', h('div', 'a', label), b));
+      const ck = check ? h('span', 'ck') : null;
+      const sync = () => { b.textContent = value(); if (ck) ck.classList.toggle('on', !!check()); };
+      const el = h('div', { class: 'item f row', onok: () => { ok && ok(); sync(); } }, h('div', 'tx', h('div', 'a', label), b), ck);
+      sync();
       el._onkey = (k) => {
         if (!adjust || (k !== 'left' && k !== 'right')) return false;
         adjust(k === 'right' ? 1 : -1);
-        b.textContent = value();
+        sync();
         return true;
       };
       return el;
     };
-    const toggle = (label, key, hint) => card(label, () => onoff(cfg.get(key)) + (hint ? ' · ' + hint : ''), () => cfg.set(key, !cfg.get(key)), () => cfg.set(key, !cfg.get(key)));
+    const toggle = (label, key, hint) => card(label, () => onoff(cfg.get(key)) + (hint ? ' · ' + hint : ''), () => cfg.set(key, !cfg.get(key)), () => cfg.set(key, !cfg.get(key)), () => cfg.get(key));
     const cycle = (label, key, opts) => card(label, () => (opts.find((o) => o[0] === cfg.get(key)) || opts[0])[1], () => {
       const i = opts.findIndex((o) => o[0] === cfg.get(key));
       cfg.set(key, opts[(i + 1) % opts.length][0]);
@@ -445,6 +509,8 @@
       item(T.t('Язык'), T.LANGS.map((l) => l[1]).join(' · '), () => T.menu(T.t('Язык'), T.LANGS.map(([id, name]) => (
         { label: name, on: id === T.lang, run: () => { if (id !== T.lang) T.setLang(id); } })))),
       ...now,
+      item(T.t('Диагностика обложек'), T.t('Что нашлось для анимированной обложки'), () => T.menu(T.t('Диагностика обложек'),
+        (T.art2.diag.length ? T.art2.diag.slice(-12) : [T.t('Пока пусто — включите песню')]).map((l) => ({ label: l, run: () => {} })))),
       item(T.t('Обновить данные'), T.t('Сбросить кэш подборок и медиатеки'), () => { T.forget(''); T.toast(T.t('Кэш сброшен')); }),
       item(T.t('Выйти из Apple ID'), null, () => T.menu(T.t('Выйти из Apple ID?'), [
         { label: T.t('Отмена'), run: () => {} },
@@ -473,6 +539,7 @@
   function detailFrame(s, x, by, onBy) {
     s.el.classList.add('detail');
     const a = attrs(x);
+    s.tint = a.artwork && a.artwork.bgColor;
     const side = h('div', 'side',
       h('div', { class: 'cover', style: 'background:' + T.color(a.artwork) }, T.img(T.art(a.artwork, 460))),
       h('div', 'nm', T.title(x)), by ? h('div', 'by', by) : null, h('div', 'meta'), h('div', 'nt', T.plain(T.notes(a))));
@@ -566,6 +633,25 @@
       const heroArt = ea.superHeroWide || ea.storeFlowcase || a.artwork;
       const facts = [a.origin, a.bornOrFormed, (a.genreNames || [])[0]].filter(Boolean).join(' · ');
       const top = view('top-songs');
+      // The view holds only the first handful: the full discography is paged from the artist's own albums.
+      const every = async (path, params) => {
+        let got = [], next = path, guard = 0;
+        while (next && guard++ < 8) {
+          const q = await soft(T.api(next, next.includes('offset') ? {} : params));
+          if (!q) break;
+          got = got.concat(q.data || []);
+          next = q.next;
+        }
+        return got;
+      };
+      const all = await every('/v1/catalog/{sf}/artists/' + x.id + '/albums', { limit: 100 });
+      const byId = new Map();
+      for (const al of view('full-albums').concat(all)) if (!byId.has(al.id)) byId.set(al.id, al);
+      const albums = [...byId.values()], isSingle = (al) => attrs(al).isSingle || /- (single|ep)$/i.test(attrs(al).name || '');
+      const full = albums.filter((al) => !isSingle(al) && !attrs(al).isCompilation), singles = albums.filter(isSingle);
+      const comps = albums.filter((al) => !isSingle(al) && attrs(al).isCompilation);
+      const byDate = (m, n) => String(attrs(n).releaseDate || '').localeCompare(String(attrs(m).releaseDate || ''));
+      full.sort(byDate); singles.sort(byDate); comps.sort(byDate);
       return [
         h('div', 'hero', T.img(T.art(heroArt, 1920, 460)), h('div', 'sh'),
           h('div', 'tx', h('div', 'nm', a.name), facts ? h('div', 'fx', facts) : null)),
@@ -575,8 +661,9 @@
           h('div', { class: 'btn f', onok: () => { T.mk().shuffleMode = 1; T.playSongs(top.slice().sort(() => Math.random() - 0.5), 0); } }, T.icon('shuffle'), T.t('Перемешать'))) : null,
         songShelf(T.t('Популярные песни'), top),
         T.shelf(T.t('Последний релиз'), view('latest-release'), { w: 160 }),
-        T.shelf(T.t('Альбомы'), view('full-albums')),
-        T.shelf(T.t('Синглы и EP'), view('singles')),
+        T.shelf(T.t('Альбомы'), full),
+        T.shelf(T.t('Синглы и EP'), singles.length ? singles : view('singles')),
+        T.shelf(T.t('Сборники'), comps),
         T.shelf(T.t('Плейлисты'), view('featured-playlists')),
         T.shelf(T.t('Похожие артисты'), view('similar-artists'), { w: 110, round: true }),
       ];

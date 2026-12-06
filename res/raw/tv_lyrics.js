@@ -32,6 +32,7 @@
       try { localStorage.setItem('amtv.' + k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v)); } catch (e) { /* ignore */ }
       if (k === 'explicit' || k === 'trlang' || k === 'extra' || k === 'mxm') { T.lyr.forget(); this.stamp = Date.now(); }
       if (k === 'explicit') T.art2.forget();
+      if (k === 'full' && T.rebuildTab) T.rebuildTab('now');
       return v;
     },
   };
@@ -586,10 +587,56 @@
     }));
     return lists.flat();
   }
-  const edgeMax = () => (lowMem() ? 1536 : 2048);
+  const edgeMax = () => (lowMem() ? 1536 : (navigator.deviceMemory || 4) >= 4 ? 3000 : 2048);   // covers are asked for at the master's size, within what is safe to decode
   const artCache = new Map();
   const motionCache = new Map();
   const reqKey = (r) => [r.title, r.artist, r.album, r.durationMs, T.cfg.get('explicit')].join('\u0000').toLowerCase();
+
+  // ---- animated covers from an album page: the flavors' balanced objects hold the HLS url.
+  const trustedMotion = (raw) => {
+    const u = String(raw).replace(/\\u0026/g, '&').replace(/\\\//g, '/').replace(/&amp;/g, '&');
+    try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(itunes\.apple\.com|mzstatic\.com|apple\.com)$/i.test(x.hostname) ? u : null; } catch (e) { return null; }
+  };
+  function flavorObjects(html, flavor) {
+    const out = [], needle = '"' + flavor + '"';
+    let at = 0;
+    while (at < html.length) {
+      const i = html.indexOf(needle, at);
+      if (i < 0) break;
+      at = i + needle.length;
+      const colon = html.indexOf(':', at);
+      if (colon < 0 || colon > at + 96) continue;
+      let st = colon + 1;
+      while (st < html.length && /\s/.test(html[st])) st++;
+      if (html[st] !== '{') continue;
+      let depth = 0, str = false, esc = false, end = -1;
+      for (let j = st; j < html.length && j < st + 60000; j++) {
+        const ch = html[j];
+        if (str) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') str = false; continue; }
+        if (ch === '"') str = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}' && --depth === 0) { end = j; break; }
+      }
+      if (end > 0) out.push(html.slice(st, end + 1));
+    }
+    return out;
+  }
+  const MOTION_FLAVORS = ['motionDetailSquare', 'motionSquareVideo1x1', 'motionDetailTall', 'motionTallVideo3x4', 'motionWideVideo21x9',
+    'motionMediumVideo16x9', 'motionArtistWide16x9', 'motionArtistSingular16x9'];
+  function motionFromHtml(html) {
+    if (!/"motion/.test(html) && /&quot;motion/.test(html)) html = html.replace(/&quot;/g, '"');
+    const re = /"video"\s*:\s*(?:"([^"]+?\.m3u8[^"]*)"|\{[\s\S]{0,5000}?"url"\s*:\s*"([^"]+?\.m3u8[^"]*)")|"assetUrl"\s*:\s*"([^"]+?\.m3u8[^"]*)"/i;
+    for (const f of MOTION_FLAVORS) {
+      for (const o of flavorObjects(html, f)) {
+        const m = re.exec(o);
+        const u = m && trustedMotion(m[1] || m[2] || m[3] || '');
+        if (u) return { video: u, flavor: f };
+      }
+    }
+    const a = /data-testid="video-artwork"[\s\S]{0,3000}?<amp-ambient-video[^>]+src="([^"]+?\.m3u8[^"]*)"/i.exec(html);
+    const u = a && trustedMotion(a[1]);
+    return u ? { video: u, flavor: 'ambient' } : null;
+  }
 
   T.art2 = {
     diag: [],
@@ -605,7 +652,7 @@
           if (!best) return [];
           const master = Math.min(best.width || 4000, best.height || best.width || 4000, 4000);
           const top = Math.min(master, edgeMax());
-          return [...new Set([top, 1400, 1000].filter((x) => x <= Math.max(top, 600)))].map((n) => best.template.replace('{w}', n).replace('{h}', n).replace('{f}', 'jpg'));
+          return [...new Set([top, 2048, 1400, 1000].filter((x) => x <= Math.max(top, 600)))].map((n) => best.template.replace('{w}', n).replace('{h}', n).replace('{f}', 'jpg'));
         })().catch(() => []));
         if (artCache.size > 8) artCache.delete(artCache.keys().next().value);
       }
@@ -617,28 +664,41 @@
       const r = request(np), k = reqKey(r);
       if (!motionCache.has(k)) {
         motionCache.set(k, (async () => {
+          const log = (m) => T.art2.log(m);
           if (!r.title) return null;
           const ids = albumIds(await storeSongs(r), r);
+          log('albums ' + (ids.join(',') || 'none') + ' for ' + r.title);
           const FL = ['motionSquareVideo1x1', 'motionDetailSquare', 'motionTallVideo3x4', 'motionDetailTall', 'motionWideVideo21x9', 'motionMediumVideo16x9'];
           for (const id of ids.slice(0, 4)) {
+            // 1) the catalogue API's editorialVideo
             for (const sf of [...new Set([T.sf(), 'us'])]) {
               try {
                 const res = await T.mk().api.music('/v1/catalog/' + sf + '/albums/' + id, { extend: 'editorialVideo' });
                 const ev = res.data && res.data.data && res.data.data[0] && res.data.data[0].attributes && res.data.data[0].attributes.editorialVideo;
-                if (!ev) continue;
+                if (!ev) { log('api ' + sf + '/' + id + ': no editorialVideo'); continue; }
                 for (const f of FL) {
                   const v = ev[f] && (ev[f].video || (ev[f].url));
-                  if (v && /\.m3u8/.test(v)) return { video: v, flavor: f, id };
+                  if (v && /\.m3u8/.test(v)) { log('api ' + f); return { video: v, flavor: f, id }; }
                 }
-              } catch (e) { /* this storefront has no such album */ }
+                log('api ' + sf + '/' + id + ': flavors ' + Object.keys(ev).join(','));
+              } catch (e) { log('api ' + sf + '/' + id + ' ' + String(e && (e.errorCode || e.message || e)).slice(0, 40)); }
+            }
+            // 2) the album's web page, which carries the same flavors in its serialized data
+            for (const sf of [...new Set(['th', 'us', T.sf()])]) {
+              const html = await net('https://music.apple.com/' + sf + '/album/' + id, 20000);
+              if (!html) { log('page ' + sf + '/' + id + ': no reply'); continue; }
+              const m = motionFromHtml(html);
+              log('page ' + sf + '/' + id + ': ' + html.length + ' B, ' + (m ? m.flavor : 'no motion'));
+              if (m) return { video: m.video, flavor: m.flavor, id };
             }
           }
           return null;
-        })().catch(() => null));
+        })().catch((e) => { T.art2.log('motion failed ' + (e && e.message)); return null; }));
         if (motionCache.size > 8) motionCache.delete(motionCache.keys().next().value);
       }
       return motionCache.get(k);
     },
+    log(m) { this.diag.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (this.diag.length > 40) this.diag.shift(); },
     // hls.js comes with the app (assets/web/hls.min.js); the Java side evaluates it on first use. The WebView
     // often cannot play HLS by itself, and Apple's animated covers are HLS.
     hls() {

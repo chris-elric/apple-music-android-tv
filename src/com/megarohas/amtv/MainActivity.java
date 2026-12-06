@@ -530,7 +530,8 @@ public class MainActivity extends Activity {
             if (!"https".equals(t.getScheme()) || t.getHost() == null || !NET_HOSTS.contains(t.getHost())) throw new IOException("host");
             c = (java.net.HttpURLConnection) new java.net.URL(t.toString()).openConnection();
             c.setConnectTimeout(5000);
-            c.setReadTimeout(9000);
+            boolean page = "music.apple.com".equals(t.getHost());     // album pages are big HTML (animated covers)
+            c.setReadTimeout(page ? 20000 : 9000);
             c.setInstanceFollowRedirects(true);
             c.setRequestProperty("Accept", "application/json, text/plain, */*");
             c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12; Smart TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36");
@@ -546,7 +547,7 @@ public class MainActivity extends Activity {
                 int n, total = 0;
                 while ((n = in.read(buf)) > 0) {
                     total += n;
-                    if (total > 4 * 1024 * 1024) throw new IOException("size");
+                    if (total > (page ? 12 : 4) * 1024 * 1024) throw new IOException("size");
                     out.write(buf, 0, n);
                 }
                 in.close();

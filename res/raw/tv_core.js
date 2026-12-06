@@ -257,7 +257,30 @@
   const spinner = (cls) => h('div', cls, h('div', 'sp', [0, 1, 2, 3, 4, 5, 6, 7].map((k) =>
     h('i', { style: 'transform:rotate(' + k * 45 + 'deg);opacity:' + (1 - k * 0.11).toFixed(2) }))));
   const busyEl = spinner('busy');
-  root.append(nav, stage, toastEl, layer, busyEl);
+  // The backdrop: two layers that cross-fade to the colour of whatever is focused (artwork colour).
+  const tintEl = h('div', 'tint', h('div', 'tl'), h('div', 'tl'));
+  root.append(tintEl, nav, stage, toastEl, layer, busyEl);
+  let tintKey = '', tintI = 0;
+  const hex3 = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '')); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const mixc = (c, k) => 'rgb(' + c.map((v) => Math.round(v * k)).join(',') + ')';
+  // Artwork colours run from near-white to near-black: both are pulled into a band that keeps white text readable.
+  T.tint = function (color) {
+    const c = hex3(color) || [44, 48, 72];
+    if (tintKey === c.join()) return;
+    tintKey = c.join();
+    const mx = Math.max.apply(null, c), mn = Math.min.apply(null, c), l = (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255;
+    let v = c;
+    if (mx - mn < 24) v = c.map((q) => Math.round(q * 0.5 + 20));                               // grey/white/black cover: a soft slate, not a glare
+    else if (l > 0.55) v = c.map((q) => Math.round(q * (0.55 / l)));
+    else if (l < 0.18) v = c.map((q) => Math.min(255, Math.round(q * 1.8 + 22)));
+    const top = mixc(v, 0.9), mid = mixc(v, 0.55), bot = mixc(v, 0.2);
+    tintI ^= 1;
+    const el = tintEl.children[tintI], old = tintEl.children[tintI ^ 1];
+    el.style.background = 'radial-gradient(130% 80% at 30% -10%, ' + top + ' 0%, transparent 70%), linear-gradient(180deg, ' + mid + ' 0%, ' + bot + ' 100%)';
+    el.style.opacity = '1';
+    old.style.opacity = '0';
+  };
+  T.tint('#2c3048');
 
   // Apple's activity spinner while something we asked for is on its way (shown only past 120 ms):
   // on the card/row/button that was pressed (faded under it), or mid-screen when nothing was.
@@ -302,72 +325,76 @@
 img { display: block; }
 [hidden] { display: none !important; }
 
+.tint { position: absolute; inset: 0; background: #0c0c0e; }
+.tint .tl { position: absolute; inset: 0; opacity: 0; transition: opacity .7s ease; }
 .nav { position: absolute; top: 0; left: 0; right: 0; height: 64px; z-index: 5; display: flex; justify-content: center;
-  align-items: center; background: #0a0a0a; transition: opacity .4s; }
+  align-items: center; background: transparent; transition: opacity .4s; }
 .nav.ghost:not(:focus-within):not(.has-focus) { opacity: 0; }
-.pill { display: flex; gap: 10px; padding: 6px 10px; border-radius: 999px; background: #1c1c1e; }
-.tab { padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 500; color: #9a9a9a; white-space: nowrap;
+.pill { display: flex; gap: 6px; padding: 5px 7px; border-radius: 999px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.tab { padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 500; color: rgba(255,255,255,.78); white-space: nowrap;
   display: flex; align-items: center; gap: 6px; transition: background-color .15s, color .15s, transform .15s, font-weight .25s; }
 .tab .ic { font-size: 15px; }
-.tab.sel { color: #fff; font-weight: 600; }
+.tab.sel { background: rgba(255,255,255,.94); color: #000; font-weight: 600; }
+.nav.has-focus .tab.sel:not(.focus) { background: rgba(255,255,255,.26); color: #fff; }
 /* A label is as wide as its bold self, so turning bold (a variable font eases into it) moves nothing. */
 .tab .lb { display: inline-flex; flex-direction: column; align-items: center; }
 .tab .lb::after { content: attr(data-t); font-weight: 600; height: 0; overflow: hidden; visibility: hidden; }
-.tab.focus { background: #fff; color: #000; transform: scale(1.06); }
+.tab.focus { background: #fff; color: #000; transform: scale(1.08); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
 .eq { display: flex; gap: 2px; align-items: flex-end; height: 11px; }
-.eq i { width: 2px; height: 100%; border-radius: 1px; background: #8e8e93; transform-origin: 50% 100%; transition: background-color .3s; }
-.playing .eq i { background: #fa233b; }
+.eq i { width: 2px; height: 100%; border-radius: 1px; background: rgba(255,255,255,.55); transform-origin: 50% 100%; transition: background-color .3s; }
+.playing .eq i { background: currentColor; }
 
 .stage { position: absolute; inset: 0; }
-.screen { position: absolute; inset: 64px 0 0 0; overflow: hidden; background: #000; }
+.screen { position: absolute; inset: 64px 0 0 0; overflow: hidden; background: transparent; }
 .screen.full { inset: 0; }
 .screen.enter { z-index: 3; opacity: 0; }
 .screen.enter.in { opacity: 1; transition: opacity .25s ease-out; }
 .page { position: relative; padding: 24px 0 100px; transition: transform .25s ease-out; will-change: transform; }
 
 h1 { font-size: 26px; font-weight: 700; letter-spacing: -.4px; margin: 4px 48px 18px; }
-h2 { font-size: 18px; font-weight: 600; margin: 0 48px 4px; color: #f2f2f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf { margin-bottom: 18px; }
 .vp { overflow: hidden; padding: 12px 0 10px; }
 .track { position: relative; display: flex; gap: 14px; padding: 0 48px; transition: transform .22s ease-out; }
 
 .card { flex: none; width: var(--w, 130px); transition: transform .15s ease-out; }
-.card .art { position: relative; width: var(--w, 130px); height: var(--h, var(--w, 130px)); border-radius: 10px; overflow: hidden; background: #1c1c1e; }
+.card .art { position: relative; width: var(--w, 130px); height: var(--h, var(--w, 130px)); border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.1); box-shadow: 0 6px 18px rgba(0,0,0,.28); }
 .card .art img, .card .art .noart { width: 100%; height: 100%; object-fit: cover; }
 .card.round .art { border-radius: 50%; }
-.card .t1 { margin-top: 7px; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .t2 { margin-top: 2px; font-size: 10.5px; color: #8a8a8e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card.focus { transform: scale(1.1); }
-.card.focus .art { box-shadow: 0 10px 24px rgba(0,0,0,.65); outline: 1.5px solid rgba(255,255,255,.7); }
-.card .badge { position: absolute; left: 6px; top: 6px; font-size: 9px; font-weight: 700; background: #fa233b; color: #fff; padding: 1px 5px; border-radius: 4px; }
-.noart { background: #2a2a2c; }
+.card .t1 { margin-top: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .t2 { margin-top: 2px; font-size: 11px; color: rgba(255,255,255,.58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.focus { transform: scale(1.09); }
+.card.focus .art { box-shadow: 0 14px 30px rgba(0,0,0,.5), 0 0 0 2px rgba(255,255,255,.9); }
+.card .badge { position: absolute; left: 6px; top: 6px; font-size: 9px; font-weight: 700; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff; padding: 2px 6px; border-radius: 5px; }
+.noart { background: rgba(255,255,255,.12); }
 
-.btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; border-radius: 12px; background: rgba(255,255,255,.12);
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; border-radius: 999px; background: rgba(255,255,255,.2); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
   font-size: 14px; font-weight: 600; transition: transform .15s, background-color .15s, color .15s; }
 .btn .ic { font-size: 16px; }
-.btn.red { background: #fa233b; }
-.btn.focus { transform: scale(1.07); background: #fff; color: #000; box-shadow: 0 8px 20px rgba(0,0,0,.5); }
+.btn.red { background: rgba(255,255,255,.92); color: #000; }
+.btn.focus { transform: scale(1.08); background: #fff; color: #000; box-shadow: 0 8px 22px rgba(0,0,0,.4), 0 0 0 3px rgba(255,255,255,.35); }
 .btns { display: flex; gap: 14px; padding: 6px 0; }
 
-.list .item { display: flex; align-items: center; gap: 14px; padding: 9px 12px; border-radius: 8px; font-size: 14px; }
-.list .item.focus { background: #f2f2f5; color: #000; }
-.list .item.focus .b, .list .item.focus .d, .list .item.focus .n { color: #555; }
-.item .ex { font-size: 10px; color: #8a8a8e; margin-left: 5px; vertical-align: -1px; }
-.item .n { width: 24px; text-align: right; color: #666; font-size: 13px; flex: none; }
-.item .th { width: 40px; height: 40px; border-radius: 5px; flex: none; object-fit: cover; }
+.list .item { display: flex; align-items: center; gap: 14px; padding: 9px 14px; border-radius: 14px; font-size: 14px; transition: background-color .12s; }
+.list .item.focus { background: rgba(255,250,242,.96); color: #000; box-shadow: 0 8px 22px rgba(0,0,0,.25); }
+.list .item.focus .b, .list .item.focus .d, .list .item.focus .n, .list .item.focus .ex { color: rgba(0,0,0,.55); }
+.item .ex { font-size: 10px; color: rgba(255,255,255,.6); margin-left: 5px; vertical-align: -1px; }
+.item .n { width: 24px; text-align: right; color: rgba(255,255,255,.5); font-size: 13px; flex: none; }
+.item .th { width: 44px; height: 44px; border-radius: 8px; flex: none; object-fit: cover; }
 .item .tx { flex: 1; min-width: 0; }
 .item .a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.item .b { font-size: 11.5px; color: #8a8a8e; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.item .d { color: #8a8a8e; font-size: 12px; flex: none; }
-.item.now .a { color: #fa233b; }
+.item .b { font-size: 11.5px; color: rgba(255,255,255,.6); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .d { color: rgba(255,255,255,.6); font-size: 12px; flex: none; }
+.item.now .a { font-weight: 700; }
+.item.now .a::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
 
-.msg { margin: 60px 48px; color: #8a8a8e; font-size: 16px; }
+.msg { margin: 60px 48px; color: rgba(255,255,255,.6); font-size: 16px; }
 .msg.err { color: #ff6b5e; }
 .skel { display: flex; gap: 14px; padding: 12px 48px; }
-.skel div { width: 130px; height: 130px; border-radius: 10px; background: #141416; flex: none; }
+.skel div { width: 130px; height: 130px; border-radius: 14px; background: rgba(255,255,255,.08); flex: none; }
 
 .busy { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 16px; z-index: 15;
-  background: rgba(28,28,30,.88); opacity: 0; transition: opacity .15s; pointer-events: none; }
+  background: rgba(50,50,56,.8); opacity: 0; transition: opacity .15s; pointer-events: none; }
 .busy.on { opacity: 1; }
 .busy .sp { position: absolute; inset: 0; animation: amtvspin .9s steps(8) infinite; will-change: transform; }
 .busy:not(.on) .sp { animation: none; }
@@ -382,15 +409,16 @@ h2 { font-size: 18px; font-weight: 600; margin: 0 48px 4px; color: #f2f2f5; whit
 .busy i { position: absolute; left: 30.5px; top: 14px; width: 3px; height: 9px; border-radius: 2px; background: #fff; transform-origin: 1.5px 18px; }
 @keyframes amtvspin { to { transform: rotate(360deg); } }
 .toast { position: absolute; left: 50%; bottom: 36px; transform: translate(-50%, 20px); opacity: 0; z-index: 20;
-  background: #2c2c2e; padding: 12px 22px; border-radius: 12px; font-size: 15px; transition: opacity .2s, transform .2s; max-width: 70%; }
+  background: rgba(60,60,66,.72); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); padding: 12px 22px; border-radius: 16px; font-size: 15px; transition: opacity .2s, transform .2s; max-width: 70%; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 .layer { position: absolute; inset: 0; z-index: 10; display: none; background: rgba(0,0,0,.6); align-items: center; justify-content: center; }
 .layer.on { display: flex; }
-.menu { width: 340px; max-height: 440px; overflow: hidden; background: #1c1c1e; border-radius: 14px; padding: 8px; }
+.menu { width: 360px; max-height: 440px; overflow: hidden; background: rgba(50,50,56,.78); -webkit-backdrop-filter: blur(34px) saturate(1.5); backdrop-filter: blur(34px) saturate(1.5); border-radius: 22px; padding: 10px; }
 .menu .hd { font-size: 13px; color: #999; padding: 10px 12px; border-bottom: 1px solid #2e2e30; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.menu .mi { padding: 12px 14px; border-radius: 8px; font-size: 15px; }
-.menu .mi.focus { background: #3a3a3c; }
+.menu .mi { padding: 12px 16px; border-radius: 12px; font-size: 15px; }
+.menu .mi.focus { background: rgba(255,255,255,.94); color: #000; }
+.menu .mi.focus.on::after { border-color: #000; }
 .menu .mi.on { display: flex; align-items: center; justify-content: space-between; }
 .menu .mi.on::after { content: ''; width: 6px; height: 12px; margin: -3px 6px 0 12px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 `);
@@ -417,6 +445,7 @@ h2 { font-size: 18px; font-weight: 600; margin: 0 48px 4px; color: #f2f2f5; whit
     if (row) { row._mem = el; ensureX(row, el); }
     const s = active();
     if (s && s.el.contains(el)) { s.focusEl = el; ensureY(s, row || el); }
+    if (el._tint) T.tint(el._tint);
     el._onfocus && el._onfocus(el);
   };
 
@@ -558,6 +587,7 @@ h2 { font-size: 18px; font-weight: 600; margin: 0 48px 4px; color: #f2f2f5; whit
       if (el !== s.el && (!prev || el !== prev.el)) el.hidden = true;
     }
     s.el.hidden = false;
+    T.tint(s.tint || (s.focusEl && s.focusEl._tint) || '#2c3048');
     if (prev) {
       s.el.classList.add('enter');
       void s.el.offsetWidth;
@@ -599,6 +629,17 @@ h2 { font-size: 18px; font-weight: 600; margin: 0 48px 4px; color: #f2f2f5; whit
       for (const k in tabEls) tabEls[k].classList.toggle('sel', k === id);
     }
     show(active(), focusContent || !inNav(cur));
+  };
+
+  // Throw a tab's screens away and build it again (a setting changed what it looks like).
+  T.rebuildTab = function (id) {
+    const st = stacks[id];
+    if (!st) return;
+    const here = tab === id;
+    if (here) tab = null;
+    for (const s of st) drop(s);
+    delete stacks[id];
+    if (here) T.tab(id, true);
   };
 
   // A detail page stays behind the card that opened it (spinner on the card) until it has its data,
@@ -744,11 +785,13 @@ h2 { font-size: 18px; font-weight: 600; margin: 0 48px 4px; color: #f2f2f5; whit
     const artwork = (opts.wide && (a.editorialArtwork && (a.editorialArtwork.superHeroWide || a.editorialArtwork.subscriptionHero))) || a.artwork
       || (x.relationships && x.relationships.catalog && x.relationships.catalog.data[0] && x.relationships.catalog.data[0].attributes.artwork);
     const sub = opts.sub != null ? opts.sub : (a.artistName || a.curatorName || (x.type === 'stations' ? T.t('Станция') : ''));
-    return h('div', { class: 'card f' + (opts.round || /artists/.test(x.type) ? ' round' : ''), style: '--w:' + w + 'px',
+    const card = h('div', { class: 'card f' + (opts.round || /artists/.test(x.type) ? ' round' : ''), style: '--w:' + w + 'px',
       onok: () => T.activate(x), onhold: () => T.itemMenu(x), onfocus: () => T.dwell(x) },
       h('div', { class: 'art', style: 'background:' + T.color(artwork) },
         T.img(T.art(artwork, w * 2, hh * 2)), x.type === 'stations' && a.isLive ? h('span', 'badge', 'LIVE') : null),
       h('div', 't1', T.title(x)), sub ? h('div', 't2', sub) : null);
+    card._tint = artwork && artwork.bgColor;
+    return card;
   };
 
   // Resting on a card for a moment fetches what its page needs, so OK opens it from the cache.

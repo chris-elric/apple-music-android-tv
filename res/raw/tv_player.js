@@ -18,7 +18,7 @@
 
   const LYRICS_PREF = 'amtv.lyrics';                          // on unless switched off ('0'); off shows Up next
 
-  const AMB_W = 128, AMB_H = 72;                              // the colour field: tiny, stretched by the GPU
+  const AMB_W = 192, AMB_H = 108;                             // the soft cover the field is made of, stretched by the GPU
   const PANE = 0.62;                                          // the sharp cover owns the left 62 % of the screen
   // Where the cover is still opaque on its way into the colour field, as a share of the screen's width.
   const PANE_FADE = [[0.28, 1], [0.32, 0.98], [0.36, 0.91], [0.40, 0.78], [0.44, 0.58], [0.48, 0.34], [0.52, 0.14], [0.56, 0.03], [0.60, 0]];
@@ -41,7 +41,7 @@
   font-family: "SF Pro Display", "AMTV Brand", Roboto, "Noto Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .np .amb { position: absolute; inset: 0; overflow: hidden; z-index: 0; }
 .np .amb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.np .amb .bloom { opacity: .48; }
+.np .amb .bloom { opacity: 0; }
 .np .shade { position: absolute; inset: 0; z-index: 1; background:
   linear-gradient(180deg, rgba(0,0,0,.34), rgba(0,0,0,.1) 38%, rgba(0,0,0,.06) 70%, rgba(0,0,0,.42)),
   linear-gradient(90deg, rgba(0,0,0,.14), rgba(0,0,0,.012) 48%, rgba(0,0,0,.17)),
@@ -110,7 +110,7 @@
 .np .right { position: absolute; left: 58.5%; right: 3.9%; top: calc(236 * var(--u)); bottom: calc(30 * var(--u)); overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 10%, #000 84%, transparent); mask-image: linear-gradient(180deg, transparent, #000 10%, #000 84%, transparent); }
 .np .lyr { position: absolute; left: 0; right: 0; top: 0; transition: transform .45s cubic-bezier(.2, .72, .2, 1); will-change: transform; }
-.np .ln { font-size: calc(72 * var(--u)); line-height: 1.17; font-weight: 700; letter-spacing: -.012em; margin: 0 0 calc(76 * var(--u));
+.np .ln { font-family: "SF Pro Display", "AMTV Brand", Roboto, "Noto Sans", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", system-ui, sans-serif; font-size: calc(72 * var(--u)); line-height: 1.17; font-weight: 700; letter-spacing: -.012em; margin: 0 0 calc(76 * var(--u));
   color: rgba(var(--paper), .42); transform: scale(.934); transform-origin: 0 50%; transition: transform .3s, color .25s, filter .35s; }
 .np .ln.act { transform: none; color: rgba(var(--paper), .5); }
 .np .ln.act.lt { color: rgba(var(--paper), .98); }
@@ -120,12 +120,16 @@
 .np .ln.act .w.sung { color: rgba(var(--paper), .98); }
 .np .ln.act .w.cur { color: transparent; -webkit-background-clip: text; background-clip: text;
   background-image: linear-gradient(90deg, rgba(var(--paper), .98) 45%, rgba(var(--paper), .5) 55%); background-size: 220% 100%; background-position: 100% 0; }
-.np .ln .xl.xr { font-weight: 500; font-style: normal; opacity: .85; margin-top: .2em; }
+.np .ln .xl.xr { font-weight: 700; font-style: normal; opacity: .85; margin-top: .2em; }
 .np .ln .xl + .xl { margin-top: .12em; }
 .np .ln .xl { display: block; font-size: .5em; line-height: 1.2; font-weight: 700; letter-spacing: 0; margin-top: .26em; color: rgba(var(--paper), .5); }
 .np .ln.act .xl { color: rgba(var(--paper), .8); }
-.np .ln .bgv { display: block; font-size: .6em; font-weight: 500; color: rgba(var(--paper), .35); margin-top: .1em; }
+.np .ln .bgv { display: block; font-size: .6em; font-weight: 700; color: rgba(var(--paper), .35); margin-top: .12em; }
 .np .ln.act .bgv { color: rgba(var(--paper), .7); }
+.np .ln .bgv .bgt { display: block; }
+.np .ln .bgv .xl { font-size: .78em; margin-top: .18em; }
+.np .ln.back { font-size: calc(54 * var(--u)); }
+.np .ln:lang(ja), .np .ln:lang(ko), .np .ln:lang(zh), .np .ln [lang] { font-synthesis: none; }
 .np .ln.b1 { filter: blur(calc(3.2 * var(--u))); }
 .np .ln.b2 { filter: blur(calc(5 * var(--u))); }
 .np .ln.b3 { filter: blur(calc(7 * var(--u))); }
@@ -164,6 +168,7 @@
 .np.std .ln.act .w.sung { color: rgba(var(--paper), .98); }
 .np.std .ln.act .w.cur { background-image: linear-gradient(90deg, rgba(var(--paper), .98) 45%, rgba(var(--acc), .62) 55%); }
 .np.std .ln .xl { color: rgba(var(--acc), .62); font-family: inherit; }
+.np.std .ln .bgv { color: rgba(var(--acc), .42); }
 .np.std .ln.act .xl { color: rgba(var(--paper), .85); }
 .np.std .foot { left: var(--cl); right: 4.5%; bottom: calc(44 * var(--u)); padding: 0; border-radius: 0; background: none; border: 0; box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none; z-index: 5; }
@@ -238,6 +243,19 @@
 
   const baseLang = (l) => String(l || '').toLowerCase().split('-')[0];
   const flat = (n) => n.textContent.replace(/\s+/g, ' ').trim();
+  const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const unparen = (t) => clean(t).replace(/^[(（\[]+\s*/, '').replace(/\s*[)）\]]+$/, '');
+  // A translation/romanization text of Apple's holds the line and, in a nested x-bg span, its backing vocal
+  // ("main (backing)"): told apart here so the backing part goes under the backing line, not under the main one.
+  function splitBg(x) {
+    let main = '', bg = '';
+    const walk = (n) => n.childNodes.forEach((c) => {
+      if (c.nodeType === 3) main += c.textContent;
+      else if (c.nodeType === 1) { if (isBg(c)) bg += ' ' + c.textContent; else walk(c); }
+    });
+    walk(x);
+    return { main: clean(main), bg: unparen(bg) };
+  }
   // opts.lang: the translation language wanted; opts.locs: Apple's extra TTML documents (ttmlLocalizations).
   function parseTTML(xml, opts) {
     opts = opts || {};
@@ -251,30 +269,55 @@
       // Translations: only the language asked for (when it is known), the first one for each line.
       [...d.getElementsByTagName('translation')].forEach((t) => {
         if (want && t.getAttribute('xml:lang') && baseLang(t.getAttribute('xml:lang')) !== want) return;
-        [...t.getElementsByTagName('text')].forEach((x) => { const k = x.getAttribute('for'); if (k && !trs[k] && flat(x)) trs[k] = flat(x); });
+        [...t.getElementsByTagName('text')].forEach((x) => { const k = x.getAttribute('for'); if (k && !trs[k] && flat(x)) trs[k] = splitBg(x); });
       });
       // Romanizations (<transliteration>): Latin script ("ja-Latn") first.
       const tl = [...d.getElementsByTagName('transliteration')].sort((a, b) => /-latn/i.test(b.getAttribute('xml:lang') || '') - /-latn/i.test(a.getAttribute('xml:lang') || ''));
       tl.forEach((t) => {
-        [...t.getElementsByTagName('text')].forEach((x) => { const k = x.getAttribute('for'); if (k && !rms[k] && flat(x)) rms[k] = flat(x); });
+        [...t.getElementsByTagName('text')].forEach((x) => { const k = x.getAttribute('for'); if (k && !rms[k] && flat(x)) rms[k] = splitBg(x); });
       });
     });
     return ps.map((p) => {
       const line = { s: ms(p.getAttribute('begin')), e: ms(p.getAttribute('end')), words: merge(leaves(p, [])), bg: null };
       if (isNaN(line.s)) line.s = -1;
       if (isNaN(line.e)) line.e = line.s >= 0 ? line.s + 5000 : -1;
-      line.rm = rms[p.getAttribute('itunes:key')] || '';
-      const inl = (re) => { const n = [...p.getElementsByTagName('*')].find((x) => isSpan(x) && re.test(x.getAttribute('ttm:role') || x.getAttribute('role') || '')); return n ? flat(n) : ''; };
-      const itr = inl(/x-translation/), irm = inl(/x-roman/);
+      const key = p.getAttribute('itunes:key');
+      const inl = (re) => { const n = [...p.getElementsByTagName('*')].find((x) => isSpan(x) && !isBg(x) && re.test(x.getAttribute('ttm:role') || x.getAttribute('role') || '')); return n ? flat(n) : ''; };
       const agent = p.getAttribute('ttm:agent');
       line.duet = !!(lead && agent && agent !== lead);
-      line.tr = trs[p.getAttribute('itunes:key')] || itr;
-      if (!line.rm) line.rm = irm;
-      const bg = [...p.getElementsByTagName('*')].find((n) => isSpan(n) && isBg(n));
-      if (bg) {
-        const bw = merge(leaves(bg, []));
-        line.bg = { s: ms(bg.getAttribute('begin')) || (bw[0] && bw[0].s), e: ms(bg.getAttribute('end')) || (bw.length && bw[bw.length - 1].e),
-          text: bw.length ? bw.map((w) => w.t).join(' ') : bg.textContent.trim() };
+      const bgEl = [...p.getElementsByTagName('*')].find((n) => isSpan(n) && isBg(n));
+      if (bgEl) {
+        const bw = merge(leaves(bgEl, []));
+        line.bg = { s: ms(bgEl.getAttribute('begin')) || (bw[0] && bw[0].s), e: ms(bgEl.getAttribute('end')) || (bw.length && bw[bw.length - 1].e),
+          text: unparen(bw.length ? bw.map((w) => w.t).join(' ') : bgEl.textContent), tr: '', rm: '' };
+      }
+      // Extras: the main part stays with the line, the backing part moves under the backing text.
+      const pick = (src, inline) => {
+        const v = src[key];
+        if (!v) return { main: inline || '', bg: '' };
+        let { main, bg } = v;
+        if (line.bg && !bg) {                                   // flat "main (backing)": split at the trailing parenthesis
+          const m = /^(.*?)\s*[(（]([^()（）]+)[)）]\s*$/.exec(main);
+          if (m && m[1]) { main = clean(m[1]); bg = clean(m[2]); }
+          else if (/^[(（].*[)）]$/.test(main)) { bg = unparen(main); main = ''; }
+        }
+        if (!line.bg) bg = '';
+        return { main, bg };
+      };
+      const rm = pick(rms, inl(/x-roman/)), tr = pick(trs, inl(/x-translation/));
+      line.rm = rm.main;
+      line.tr = tr.main;
+      if (line.bg) { line.bg.rm = rm.bg; line.bg.tr = tr.bg; }
+      // A line that is only a backing vocal stands on its own (and keeps its own translation).
+      if (!line.words.length && line.bg && line.bg.text) {
+        const bw = merge(leaves(bgEl, []));
+        if (bw.length) {
+          line.words = bw.map((w) => Object.assign({}, w, { t: unparen(w.t) || w.t }));
+          line.s = line.s >= 0 ? line.s : line.bg.s;
+          line.tr = line.tr || line.bg.tr; line.rm = line.rm || line.bg.rm;
+          line.bg = null;
+          line.back = true;
+        }
       }
       if (!line.words.length) line.text = p.textContent.replace(/\s+/g, ' ').trim();   // line-timed lyrics
       return line;
@@ -549,7 +592,32 @@
       x.globalCompositeOperation = 'source-over';
     }
 
-    // The same cover, blurred once on a tiny canvas; stretched over the screen it reads as a heavy blur.
+    // The field is the cover itself, cropped to the screen's shape, shrunk to 192 px and blurred by a box blur
+    // (radius 14, two rounds, edges held) — the way Airplay does it: shapes of the cover stay recognisable as soft
+    // light, and the sharp cover on the left dissolves into the very same picture. Then a scrim, tinted by the
+    // cover's own colour, makes the type readable: stronger the lighter the cover (white covers go slate, not glare).
+    function boxBlur(d, w, hh, r, rounds) {
+      const px = d.data, tmp = new Uint8ClampedArray(px.length);
+      const pass = (src, dst, len, lines, stepIn, stepLine) => {
+        const win = 2 * r + 1;
+        for (let ln = 0; ln < lines; ln++) {
+          const o = ln * stepLine;
+          for (let c = 0; c < 3; c++) {
+            let sum = 0;
+            for (let k = -r; k <= r; k++) sum += src[o + Math.max(0, Math.min(len - 1, k)) * stepIn + c];
+            for (let i = 0; i < len; i++) {
+              dst[o + i * stepIn + c] = sum / win;
+              sum += src[o + Math.min(len - 1, i + r + 1) * stepIn + c] - src[o + Math.max(0, i - r) * stepIn + c];
+            }
+          }
+          for (let i = 0; i < len; i++) dst[o + i * stepIn + 3] = 255;
+        }
+      };
+      for (let n = 0; n < rounds; n++) {
+        pass(px, tmp, w, hh, 4, w * 4);
+        pass(tmp, px, hh, w, w * 4, 4);
+      }
+    }
     function softOf(img) {
       const c = document.createElement('canvas');
       c.width = AMB_W;
@@ -558,24 +626,46 @@
       x.fillStyle = '#08090d';
       x.fillRect(0, 0, AMB_W, AMB_H);
       x.imageSmoothingQuality = 'high';
-      x.filter = 'blur(10px) saturate(' + (std ? '1.75' : '1.35') + ')';
-      const m = 28;                                            // overscan: a blur fades out towards the edges
-      const dw = AMB_W + 2 * m, dh = AMB_H + 2 * m;
-      const sc = Math.max(dw / img.width, dh / img.height), sw = dw / sc, sh = dh / sc;
-      x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, -m, -m, dw, dh);
-      x.filter = 'none';
-      // The field is always dimmed (type must read on it) and more so when the cover is light, as Apple does it.
-      // Reading the pixels is refused for a picture from another site without CORS: then the cover's own
-      // colour (Apple sends it) stands in for the measurement. The field must never end up blank.
-      let lum = bgLum;
+      const fit = (m) => {
+        const dw = AMB_W + 2 * m, dh = AMB_H + 2 * m;
+        const sc = Math.max(dw / img.width, dh / img.height), sw = dw / sc, sh = dh / sc;
+        x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, -m, -m, dw, dh);
+      };
+      fit(0);
+      let lum = bgLum, avg = null;
       try {
-        const px = x.getImageData(0, 0, AMB_W, AMB_H).data;
-        let sum = 0;
-        for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
-        lum = sum / (px.length / 4) / 255;
-      } catch (e) { /* tainted canvas */ }
-      const k = std ? Math.min(0.4, 0.05 + Math.max(0, lum - 0.42)) : Math.min(0.7, 0.3 + Math.max(0, lum - 0.4));
-      x.fillStyle = 'rgba(8,9,13,' + k.toFixed(3) + ')';
+        const d = x.getImageData(0, 0, AMB_W, AMB_H);
+        boxBlur(d, AMB_W, AMB_H, 14, std ? 3 : 2);
+        const p = d.data, sat = std ? 1.4 : 1.18;
+        let r = 0, g = 0, b = 0;
+        for (let i = 0; i < p.length; i += 4) {
+          const y = 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
+          r += p[i]; g += p[i + 1]; b += p[i + 2];
+          p[i] = Math.max(0, Math.min(255, y + (p[i] - y) * sat));
+          p[i + 1] = Math.max(0, Math.min(255, y + (p[i + 1] - y) * sat));
+          p[i + 2] = Math.max(0, Math.min(255, y + (p[i + 2] - y) * sat));
+        }
+        const n = p.length / 4;
+        avg = [r / n, g / n, b / n];
+        lum = (0.2126 * avg[0] + 0.7152 * avg[1] + 0.0722 * avg[2]) / 255;
+        x.putImageData(d, 0, 0);
+      } catch (e) {
+        // Pixels refused (a picture from another site without CORS): the browser's own blur, with the picture
+        // drawn larger so the blur has something to fade into at the edges.
+        x.fillStyle = '#08090d';
+        x.fillRect(0, 0, AMB_W, AMB_H);
+        try { x.filter = 'blur(12px) saturate(' + (std ? '1.4' : '1.18') + ')'; } catch (e2) { /* old engine: soft enough scaled down */ }
+        fit(30);
+        x.filter = 'none';
+      }
+      const base = avg || hexRgb(null).map(() => 40);
+      const dark = base.map((v) => Math.round(v * 0.16 + 6));
+      const k = std ? Math.min(0.42, 0.08 + Math.max(0, lum - 0.4) * 0.8)
+        : Math.min(0.74, 0.3 + Math.max(0, lum - 0.35) * 0.95);
+      const g = x.createLinearGradient(0, 0, AMB_W, 0);
+      g.addColorStop(0, 'rgba(' + dark.join(',') + ',' + (k * 0.55).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(' + dark.join(',') + ',' + Math.min(0.82, k * 1.15).toFixed(3) + ')');
+      x.fillStyle = g;
       x.fillRect(0, 0, AMB_W, AMB_H);
       return c;
     }
@@ -588,7 +678,7 @@
       from.width = AMB_W;
       from.height = AMB_H;
       from.getContext('2d').drawImage(ambBase, 0, 0);
-      const cb = ambBase.getContext('2d'), ck = ambBloom.getContext('2d');
+      const cb = ambBase.getContext('2d');
       const t0 = performance.now();
       cancelAnimationFrame(ambRaf);
       const step = (now) => {
@@ -597,14 +687,6 @@
         cb.drawImage(from, 0, 0);
         cb.globalAlpha = a;
         cb.drawImage(soft, 0, 0);
-        ck.save();
-        ck.translate(AMB_W, 0);
-        ck.scale(-1, 1);
-        ck.globalAlpha = 1;
-        ck.drawImage(from, 0, 0);
-        ck.globalAlpha = a;
-        ck.drawImage(soft, 0, 0);
-        ck.restore();
         cb.globalAlpha = 1;
         if (k < 1) ambRaf = requestAnimationFrame(step);
       };
@@ -650,7 +732,7 @@
       const x = b.getContext('2d');
       // The field as it is on screen (its CSS scale; the slow drift is small enough not to show at the seam).
       const FW = W / PANE;
-      [[ambBase, 1.22, 1], [ambBloom, 1.42, 0.48]].forEach(([cv, sc, al]) => {
+      [[ambBase, 1.08, 1]].forEach(([cv, sc, al]) => {
         x.globalAlpha = al;
         x.save();
         x.translate(FW / 2, H / 2);
@@ -740,47 +822,57 @@
       r: dial(el, 'rotate', -ar, ar, (v) => v + 'deg'),
       s: dial(el, 'scale', s0 - ds, s0 + ds, String),
     });
-    const ambA = dials(ambBase, 2.8, 3.2, 0.9, 1.22, 0.036);
-    const ambB = dials(ambBloom, 2.6, 3.9, 1.6, 1.42, 0.054);
+    const ambA = dials(ambBase, 1.4, 1.6, 0.1, 1.08, 0.02);
     function ambStep(t) {
-      const a = 2 * Math.PI * t / 30, b = a + Math.PI * 0.73;
-      ambA.x(2.71 * Math.cos(a * 0.87));
-      ambA.y(3.15 * Math.sin(a * 0.69));
-      ambA.r(0.85 * Math.sin(a * 0.57));
-      ambA.s(1.22 + 0.034 * Math.sin(a * 0.71));
-      ambB.x(-2.5 * Math.sin(b * 0.76));
-      ambB.y(3.9 * Math.cos(b * 0.63));
-      ambB.r(-1.55 * Math.cos(b * 0.49));
-      ambB.s(1.42 + 0.052 * Math.cos(b * 0.53));
+      if (bandEl) return;                                     // the band under the video was cut from this field: it stays put
+      const a = 2 * Math.PI * t / 40;
+      ambA.x(1.3 * Math.cos(a * 0.87));
+      ambA.y(1.5 * Math.sin(a * 0.69));
+      ambA.r(0.08 * Math.sin(a * 0.57));
+      ambA.s(1.08 + 0.018 * Math.sin(a * 0.71));
     }
 
     // ---- lyrics
     let lines = null, lineEls = [], active = -1, tickTimer = 0, lyricsId = '', loadSeq = 0, lyricsStamp = T.cfg.stamp;
     // Translation / romanization arrived after the lines: add them under each line without restarting anything.
+    // Script → language tag, so every line of a song (the lyric, its romanization, its translation, the backing
+    // vocal) is drawn from the same fonts and the CJK glyph variants are the right ones.
+    const scriptLang = (t, cjk) => /[぀-ヿ]/.test(t) ? 'ja' : /[가-힯]/.test(t) ? 'ko' : /[㐀-鿿]/.test(t) ? (cjk || 'zh')
+      : /[Ѐ-ӿ]/.test(t) ? 'ru' : /[؀-ۿ]/.test(t) ? 'ar' : /[฀-๿]/.test(t) ? 'th' : '';
+    let songCjk = '';
+    const tag = (el, txt, dflt) => { const l = scriptLang(txt, songCjk) || dflt; if (l) el.setAttribute('lang', l); return el; };
+    function fillExtras(el, l) {
+      [...el.children].forEach((c) => { if (c.classList.contains('xl') || c.classList.contains('bgv')) c.remove(); });
+      const tl = T.cfg.get('trlang');
+      if (l.rm) el.append(tag(h('span', 'xl xr', l.rm), l.rm, 'en'));
+      if (l.tr) el.append(tag(h('span', 'xl', l.tr), l.tr, tl));
+      if (l.bg && l.bg.text) {
+        const b = h('span', 'bgv', tag(h('span', 'bgt', l.bg.text), l.bg.text, ''));
+        if (l.bg.rm) b.append(tag(h('span', 'xl xr', l.bg.rm), l.bg.rm, 'en'));
+        if (l.bg.tr) b.append(tag(h('span', 'xl', l.bg.tr), l.bg.tr, tl));
+        el.append(b);
+      }
+    }
     function refresh(list) {
       if (lines !== list) return;
-      list.forEach((l, i) => {
-        const el = lineEls[i];
-        if (!el) return;
-        el.querySelectorAll('.xl').forEach((x) => x.remove());
-        const anchorEl = el.querySelector('.bgv');
-        const add = (cls, txt) => { if (txt) { const x = h('span', cls, txt); anchorEl ? el.insertBefore(x, anchorEl) : el.append(x); } };
-        add('xl xr', l.rm);
-        add('xl', l.tr);
-      });
+      list.forEach((l, i) => { if (lineEls[i]) fillExtras(lineEls[i], l); });
       if (!list.plainOnly) scrollTo(active >= 0 ? active : Math.max(0, lines.findIndex((l) => l.s > pos())), false);
     }
     function showLyrics(list) {
       lines = list;
       list.plainOnly = list.every((l) => !(l.s >= 0));
       active = -1;
+      // One CJK variant for the whole song: kana anywhere → Japanese, else hangul → Korean, else Chinese.
+      const all = list.map((l) => l.words.length ? l.words.map((w) => w.t).join('') : l.text || '').join('');
+      songCjk = /[぀-ヿ]/.test(all) ? 'ja' : /[가-힯]/.test(all) ? 'ko' : '';
       lineEls = list.map((l) => {
-        const el = h('div', 'ln' + (l.duet ? ' duet' : '') + (l.s >= 0 ? '' : ' plain') + (l.words.length ? '' : ' lt'));
+        const el = h('div', 'ln' + (l.duet ? ' duet' : '') + (l.s >= 0 ? '' : ' plain') + (l.words.length ? '' : ' lt') + (l.back ? ' back' : ''));
+        const body = l.words.length ? l.words.map((w) => w.t).join(' ') : l.text;
+        const lg = scriptLang(body, songCjk);
+        if (lg) el.setAttribute('lang', lg);
         if (l.words.length) l.words.forEach((w, i) => { el.append(w.el = h('span', 'w', w.t)); if (i < l.words.length - 1) el.append(' '); });
         else el.append(l.text);
-        if (l.rm) el.append(h('span', 'xl xr', l.rm));
-        if (l.tr) el.append(h('span', 'xl', l.tr));
-        if (l.bg) el.append(h('span', 'bgv', l.bg.text));
+        fillExtras(el, l);
         return el;
       });
       lyr.replaceChildren(...lineEls);
