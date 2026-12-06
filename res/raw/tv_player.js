@@ -1,7 +1,10 @@
-// Now Playing: cover, transport, progress, word-synced lyrics over a background made from the cover.
-// Built for a Mali-G31: the background is painted once per song (tiny blurred canvas, stretched),
-// lyrics advance on timers aimed at the next word instead of a per-frame loop, the progress bar is
-// one linear CSS transition. When nothing changes, nothing runs.
+// Now Playing, in the look of Airplay Speaker: the cover fills the left of the screen and dissolves into a
+// blurred colour field made from the same cover (which drifts slowly); the title, the word-synced lyrics
+// (or Up next) and the controls sit on the right, set in SF Pro Display when the build ships it.
+// Built for a Mali-G31: everything that is blurred or faded is painted once per song into a canvas (the
+// fade into the colour field is baked into the cover's own pixels: no mask layer), the colour field is a
+// 128x72 texture stretched by the GPU and moved at 10 Hz by paused animations, lyrics advance on timers
+// aimed at the next word instead of a per-frame loop. When nothing changes, nothing runs.
 (function () {
   'use strict';
   const T = window.__tv;
@@ -10,72 +13,128 @@
   const LEAD_MS = 200;                                        // lyrics a touch early read as in sync
   const CHROME_MS = 7000;
 
-  const LYRICS_PREF = 'amtv.lyrics';                          // off unless asked for
+  const LYRICS_PREF = 'amtv.lyrics';                          // off unless asked for (Up next is shown instead)
+
+  const AMB_W = 128, AMB_H = 72;                              // the colour field: tiny, stretched by the GPU
+  const PANE = 0.62;                                          // the sharp cover owns the left 62 % of the screen
+  // Where the cover is still opaque on its way into the colour field, as a share of the screen's width.
+  const PANE_FADE = [[0.28, 1], [0.32, 0.98], [0.36, 0.91], [0.40, 0.78], [0.44, 0.58], [0.48, 0.34], [0.52, 0.14], [0.56, 0.03], [0.60, 0]];
+
+  // SF Pro Display: three files in assets/fonts/ (served as /amtv/…, see MainActivity). They are optional and
+  // not part of this repository: without them the system font is used and nothing else changes.
+  (function () {
+    if (document.getElementById('amtv-sfpro')) return;
+    const faces = [['regular', 400], ['medium', 500], ['bold', 700]];
+    const st = document.createElement('style');
+    st.id = 'amtv-sfpro';
+    st.textContent = faces.map((f) => '@font-face{font-family:"SF Pro Display";src:url(/amtv/sf_pro_display_' + f[0]
+      + '.otf) format("opentype");font-weight:' + f[1] + ';font-display:swap}').join('');
+    document.head.append(st);
+    try { faces.forEach((f) => document.fonts.load(f[1] + ' 16px "SF Pro Display"').catch(() => {})); } catch (e) {}
+  })();
 
   T.css(`
-.np { background: #000; }
-.np .bg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s; }
-.np .bg.on { opacity: 1; }
-.np .veil { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.25), rgba(0,0,0,.45) 45%, rgba(0,0,0,.7)); }
-.np .page { position: absolute; inset: 0; padding: 0; transition: none; }
-.np .left { position: absolute; left: 64px; top: 0; bottom: 0; width: 320px; display: flex; flex-direction: column; justify-content: center;
-  align-items: center; transition: transform .6s ease; }
-.np.idle .left { transform: translateY(var(--dy, 50px)) scale(1.04); }
-.np.noanim .left, .np.noanim .chrome { transition: none !important; }
-.np .tb .ic { font-size: 26px; }
-.np .tb.big .ic { font-size: 34px; }
-.np .tb.sm .ic { font-size: 19px; }
-.np .tb.fav.on { color: #fa233b; }
-.np.idle .focus { background: transparent !important; box-shadow: none !important; }
-.np .cover { position: relative; width: 270px; height: 270px; border-radius: 16px; overflow: hidden; background: #1a1a2e; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
-.np .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .7s ease; }
-.np .ti, .np .ar { transition: opacity .25s ease; }
-.np .marq { text-overflow: clip; text-align: left; }
+.np { background: #08090d; isolation: isolate; --s: .88; --acc: 250,35,59; --tint: 0,0,0; --paper: 249,248,251;
+  font-family: "SF Pro Display", "AMTV Brand", Roboto, "Noto Sans", system-ui, sans-serif; }
+.np .amb { position: absolute; inset: 0; overflow: hidden; z-index: 0; }
+.np .amb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.np .amb .bloom { opacity: .48; }
+.np .shade { position: absolute; inset: 0; z-index: 1; background:
+  linear-gradient(180deg, rgba(0,0,0,.075), transparent 42%, rgba(0,0,0,.08) 72%, rgba(0,0,0,.46)),
+  linear-gradient(90deg, rgba(0,0,0,.14), rgba(0,0,0,.012) 48%, rgba(0,0,0,.17)),
+  radial-gradient(ellipse at 50% 50%, rgba(255,255,255,.055), transparent 46%, rgba(0,0,0,.1)); }
+.np .pane { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 2; opacity: 0; transition: opacity .9s ease; }
+.np .pane.on { opacity: 1; }
+.np .pane.top { z-index: 3; }
+.np .side { position: absolute; inset: 0; z-index: 4; background:
+  linear-gradient(90deg, rgba(0,0,0,0) 44%, rgba(0,0,0,.012) 50%, rgba(0,0,0,.05) 56%, rgba(0,0,0,.12) 64%, rgba(0,0,0,.19) 74%, rgba(0,0,0,.24) 88%, rgba(0,0,0,.26)),
+  linear-gradient(90deg, transparent 40%, rgba(var(--tint), .16)); }
+.np .page { position: absolute; inset: 0; padding: 0; transition: none; z-index: 5; }
+.np.noanim .foot { transition: none !important; }
+
+.np .head { position: absolute; left: 58.6%; right: calc(40px * var(--s)); top: 10.8%; }
+.np .live { display: inline-block; background: #fa233b; color: #fff; font-size: calc(11px * var(--s)); font-weight: 700; letter-spacing: 1.5px;
+  padding: 3px 10px; border-radius: 10px; margin-bottom: calc(8px * var(--s)); }
+.np .ti, .np .ar { transition: opacity .25s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.np .ti { padding: 2px 0 5px; font-size: calc(22px * var(--s)); line-height: calc(27px * var(--s)); font-weight: 700; color: rgb(var(--paper));
+  text-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.np .ar { margin-top: calc(3px * var(--s)); padding: 1px 0 3px; font-size: calc(15px * var(--s)); font-weight: 500; color: rgba(var(--paper), .78); }
+.np .marq { text-overflow: clip; }
 .np .marq > span { display: inline-block; will-change: transform; transition: opacity .35s; }
 .np .swap { opacity: 0; }
-.np .ti { margin-top: 6px; padding: 10px 14px 12px; font-size: 21px; font-weight: 700; text-align: center; max-width: 348px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
-.np .ar { margin-top: 3px; font-size: 15px; color: #ff5a6e; text-align: center; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 8px; border-radius: 6px; }
-.np .ar.focus { background: rgba(255,255,255,.12); }
-.np .chrome { width: 100%; transition: opacity .25s; }
-.np.idle .chrome { opacity: 0; transition: opacity 1.6s; }
-.np .tr { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 14px; }
-.np .tb { width: 50px; height: 50px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; transition: transform .15s, background-color .15s; }
-.np .tb.big { width: 60px; height: 60px; }
-.np .tb.sm { width: 40px; height: 40px; color: #8a8a8e; }
-.np .tb.on { color: #fa233b; }
-.np .tb.focus { background: rgba(255,255,255,.16); transform: scale(1.1); }
-.np .pr { margin-top: 14px; padding: 6px 0; }
-.np .bar { height: 4px; border-radius: 3px; background: rgba(255,255,255,.27); overflow: hidden; transition: height .15s; }
-.np .pr.focus .bar { height: 7px; }
-.np .fill { height: 100%; background: #fa233b; transform-origin: 0 50%; transform: scaleX(0); }
-.np .tm { display: flex; justify-content: space-between; font-size: 11px; color: #aaa; margin-top: 5px; font-variant-numeric: tabular-nums; }
-.np .live { background: #fa233b; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; padding: 3px 10px; border-radius: 10px; margin-bottom: 12px; }
 
-.np.nolyr .left { left: calc(50% - 160px); }
-.np.nolyr .cover { width: 300px; height: 300px; }
-.np.nolyr .right { display: none; }
-.np .right { position: absolute; left: 430px; right: 40px; top: 0; bottom: 0; overflow: hidden; }
-.np .lyr { position: absolute; left: 0; right: 0; top: 0; transition: transform .45s ease-out; will-change: transform; }
-.np .ln { font-size: 25px; font-weight: 700; line-height: 1.25; letter-spacing: -.3px; margin: 0 0 16px; color: #8e8e93;
-  opacity: .28; transform: scale(.78); transform-origin: 0 50%; transition: opacity .25s, transform .3s, color .25s; }
-.np .ln.past { color: #ccc; opacity: .18; }
-.np .ln.act { opacity: 1; transform: none; color: #76767c; }
+.np .foot { position: absolute; left: 58.6%; right: calc(28px * var(--s)); bottom: calc(22px * var(--s)); transition: opacity .25s; }
+.np.idle .foot { opacity: 0; transition: opacity 1.6s; }
+.np.idle .focus { background: transparent !important; box-shadow: none !important; border-color: transparent !important; }
+.np .tr { display: flex; justify-content: space-between; align-items: center; }
+.np .tb { width: calc(46px * var(--s)); height: calc(46px * var(--s)); border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: rgba(var(--paper), .9); border: 1px solid rgba(255,255,255,.28); box-shadow: 0 2px 8px rgba(0,0,0,.3);
+  background: radial-gradient(circle at 12% 0, rgba(255,255,255,.085), transparent 82%),
+    linear-gradient(135deg, rgba(255,255,255,.115), rgba(var(--acc), .07) 50%, rgba(7,16,25,.34));
+  transition: transform .15s, border-color .15s, color .15s; }
+.np .tb .ic { font-size: calc(24px * var(--s)); }
+.np .tb.big { width: calc(56px * var(--s)); height: calc(56px * var(--s)); }
+.np .tb.big .ic { font-size: calc(32px * var(--s)); }
+.np .tb.sm { width: calc(38px * var(--s)); height: calc(38px * var(--s)); color: rgba(var(--paper), .68); }
+.np .tb.sm .ic { font-size: calc(19px * var(--s)); }
+.np .tb.on { color: rgb(var(--acc)); }
+.np .tb.fav.on { color: #fa233b; }
+.np .tb.focus { transform: scale(1.1); border-color: rgba(255,255,255,.82); color: #fff;
+  background: radial-gradient(circle at 12% 0, rgba(255,255,255,.15), transparent 82%),
+    linear-gradient(135deg, rgba(255,255,255,.2), rgba(var(--acc), .15) 50%, rgba(7,16,25,.44));
+  box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 8px 20px rgba(0,0,0,.45); }
+.np .pr { margin-top: calc(14px * var(--s)); padding: 6px 0; }
+.np .bar { height: 3px; border-radius: 3px; background: rgba(var(--paper), .24); overflow: hidden; transition: height .15s; }
+.np .pr.focus .bar { height: 6px; }
+.np .fill { height: 100%; background: linear-gradient(90deg, rgba(var(--acc), .82), rgba(var(--paper), .96)); transform-origin: 0 50%; transform: scaleX(0); }
+.np .tm { display: flex; justify-content: space-between; font-size: calc(10px * var(--s)); font-weight: 500; color: rgba(var(--paper), .84);
+  margin-top: 5px; font-variant-numeric: tabular-nums; }
+
+.np .right { position: absolute; left: 58.6%; right: calc(28px * var(--s)); top: 21.5%; bottom: calc(112px * var(--s)); overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 9%, #000 90%, transparent); mask-image: linear-gradient(180deg, transparent, #000 9%, #000 90%, transparent); }
+.np .lyr { position: absolute; left: 0; right: 0; top: 0; transition: transform .45s cubic-bezier(.2, .72, .2, 1); will-change: transform; }
+.np .ln { font-size: calc(27px * var(--s)); line-height: 1.26; font-weight: 700; letter-spacing: -.2px; margin: 0 0 calc(18px * var(--s));
+  color: rgba(var(--paper), .35); transform: scale(.86); transform-origin: 0 50%; transition: transform .3s, color .25s, filter .35s; }
+.np .ln.act { transform: none; color: rgba(var(--paper), .48); }
+.np .ln.act.lt { color: rgba(var(--paper), .98); }
 .np .ln.duet { text-align: right; transform-origin: 100% 50%; }
-.np .ln.plain { opacity: .5; transform: scale(.85); color: #ddd; }
+.np .ln.plain { transform: scale(.92); color: rgba(var(--paper), .6); }
 .np .ln .w { white-space: pre; }
-.np .ln.act .w.sung { color: #fff; }
+.np .ln.act .w.sung { color: rgba(var(--paper), .98); }
 .np .ln.act .w.cur { color: transparent; -webkit-background-clip: text; background-clip: text;
-  background-image: linear-gradient(90deg, #fff 45%, #76767c 55%); background-size: 220% 100%; background-position: 100% 0; }
-.np .ln .bgv { display: block; font-size: 17px; font-weight: 600; color: #6e6e73; margin-top: 2px; }
-.np .ln.act .bgv { color: #d0d0d4; }
-.np .upn { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
-.np .upn h3 { font-size: 13px; color: #aaa; font-weight: 600; margin: 0 0 10px 12px; letter-spacing: .5px; text-transform: uppercase; }
-.np .upn .item { font-size: 14px; }
-.np .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #777; font-size: 18px; }
-.np .clock { position: absolute; right: 28px; top: 16px; font-size: 15px; color: rgba(255,255,255,.8); }
-.np .drift { display: flex; flex-direction: column; align-items: center; }
+  background-image: linear-gradient(90deg, rgba(var(--paper), .98) 45%, rgba(var(--paper), .48) 55%); background-size: 220% 100%; background-position: 100% 0; }
+.np .ln .bgv { display: block; font-size: .66em; font-weight: 500; color: rgba(var(--paper), .35); margin-top: 2px; }
+.np .ln.act .bgv { color: rgba(var(--paper), .7); }
+.np .ln.b2 { filter: blur(calc(1.2px * var(--s))); }
+.np .ln.b3 { filter: blur(calc(2.2px * var(--s))); }
+.np .ln.b4 { filter: blur(calc(3.2px * var(--s))); }
+.np .upn { position: absolute; left: 0; right: 0; top: 0; }
+.np .upn h3 { font-size: calc(12px * var(--s)); font-weight: 700; letter-spacing: .9px; text-transform: uppercase; color: rgba(var(--paper), .54);
+  margin: 0 0 calc(12px * var(--s)); }
+.np .upn .qi { padding: calc(7px * var(--s)) 0; }
+.np .upn .qa, .np .upn .qb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np .upn .qa { font-size: calc(18px * var(--s)); line-height: 1.25; font-weight: 700; color: rgba(var(--paper), .92); }
+.np .upn .qb { font-size: calc(13px * var(--s)); font-weight: 500; color: rgba(var(--paper), .58); margin-top: 1px; }
+.np .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(var(--paper), .5); font-size: 18px; }
+.np .clock { position: absolute; right: calc(27px * var(--s)); top: calc(24px * var(--s)); font-size: calc(15px * var(--s)); font-weight: 500; color: rgba(var(--paper), .8); }
 .np .float { will-change: transform; }
 `);
+
+  // ---------------------------------------------------------------- colour helpers
+
+  const hexRgb = (c) => {
+    const m = /^#?([0-9a-f]{6})/i.exec(c || '');
+    const n = m ? parseInt(m[1], 16) : 0x1c1c1e;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  // A dark cover still gets a visible accent: lifted until its brightest channel reaches 0.52.
+  const lift = (c) => {
+    const mx = Math.max(c[0], c[1], c[2]) / 255;
+    if (mx >= 0.52) return c;
+    const k = 0.52 / Math.max(mx, 0.1);
+    return c.map((v) => Math.min(255, Math.round(v * k)));
+  };
+  const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 
   // ---------------------------------------------------------------- lyrics: Apple TTML → lines of words
 
@@ -158,13 +217,20 @@
     s.el.classList.add('full', 'np');
     s.ghostNav = true;
     const mk = T.mk();
-    const bgA = h('canvas', { class: 'bg', width: 64, height: 36 }), bgB = h('canvas', { class: 'bg', width: 64, height: 36 });
-    s.el.insertBefore(bgB, s.page);
-    s.el.insertBefore(bgA, bgB);
-    s.el.insertBefore(h('div', 'veil'), s.page);
 
-    const cover = h('div', 'cover'), ti = h('div', 'ti'), live = h('div', 'live', 'LIVE');
-    const ar = h('div', 'ar');                                 // just a caption for now: focus skips it
+    // Layers, bottom to top: the colour field, a soft shade, the cover (two canvases, for the cross-fade),
+    // the tint and scrim on the lyrics side, then the page with everything that is read or pressed.
+    const ambBase = h('canvas', { class: 'base', width: AMB_W, height: AMB_H });
+    const ambBloom = h('canvas', { class: 'bloom', width: AMB_W, height: AMB_H });
+    const paneA = h('canvas', 'pane'), paneB = h('canvas', 'pane');
+    s.el.insertBefore(h('div', 'amb', ambBase, ambBloom), s.page);
+    s.el.insertBefore(h('div', 'shade'), s.page);
+    s.el.insertBefore(paneA, s.page);
+    s.el.insertBefore(paneB, s.page);
+    s.el.insertBefore(h('div', 'side'), s.page);
+
+    const ti = h('div', 'ti'), live = h('div', 'live', 'LIVE');
+    const ar = h('div', 'ar');                                 // just a caption: focus skips it
     const btn = (icon, cls, run) => h('div', { class: 'tb f ' + (cls || ''), onok: run }, T.icon(icon));
     const bShuffle = btn('shuffle', 'sm', () => { mk.shuffleMode = mk.shuffleMode ? 0 : 1; sync(); T.toast(mk.shuffleMode ? T.t('Перемешивание включено') : T.t('Перемешивание выключено')); });
     const bPrev = btn('prev', '', () => (mk.currentPlaybackTime > 8 ? mk.seekToTime(0) : mk.skipToPreviousItem()));
@@ -185,24 +251,28 @@
     const bRepeat = btn('repeat', 'sm', () => { mk.repeatMode = (mk.repeatMode + 1) % 3; sync(); T.toast([T.t('Повтор выключен'), T.t('Повтор песни'), T.t('Повтор всего')][mk.repeatMode]); });
     let showLyr = false;
     try { showLyr = localStorage.getItem(LYRICS_PREF) === '1'; } catch (e) {}
-    s.el.classList.toggle('nolyr', !showLyr);
     const bLyr = btn('lyrics', 'sm', () => {
       showLyr = !showLyr;
       try { localStorage.setItem(LYRICS_PREF, showLyr ? '1' : '0'); } catch (e) {}
-      s.el.classList.toggle('nolyr', !showLyr);
       bLyr.classList.toggle('on', showLyr);
       loadLyrics();
     });
     bLyr.classList.toggle('on', showLyr);
     const fill = h('div', 'fill'), tNow = h('span', null, '0:00'), tDur = h('span', null, '0:00');
     const pr = h('div', { class: 'pr f row', onok: () => bPlay._onok() }, h('div', 'bar', fill), h('div', 'tm', tNow, tDur));
-    const chrome = h('div', 'chrome', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr), pr);
-    const drift = h('div', 'drift', live, cover, ti, ar);
-    const left = h('div', 'left', drift, chrome);
+    const foot = h('div', 'foot', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr), pr);
+    const head = h('div', 'head', live, ti, ar);
     const lyr = h('div', 'lyr'), right = h('div', 'right', lyr);
     const empty = h('div', 'empty', T.t('Сейчас ничего не играет'));
     const clock = h('div', 'clock');
-    s.page.append(left, right, empty, clock);
+    s.page.append(head, right, foot, empty, clock);
+
+    // Everything is sized from the screen: 1 at 960 x 540 css px, a little less so that long lines fit.
+    function applyScale() {
+      const w = window.innerWidth || 960, hh = window.innerHeight || 540;
+      s.el.style.setProperty('--s', Math.max(0.74, Math.min(1.76, Math.min(w / 960, hh / 540) * 0.88)).toFixed(3));
+    }
+    applyScale();
 
     // Seek with left/right on the bar.
     // Scrubbing: every press moves a target by 10 s, shown at once; the one real seek follows 0.6 s
@@ -217,6 +287,7 @@
       fill.style.transition = 'transform .25s ease-out';      // the knob glides to the new spot
       fill.style.transform = 'scaleX(' + (scrubTo / dur) + ')';
       tNow.textContent = T.dur(scrubTo * 1000);
+      tDur.textContent = '-' + T.dur((dur - scrubTo) * 1000);
       clearTimeout(scrubTimer);
       scrubTimer = setTimeout(() => {
         const t = scrubTo;
@@ -235,17 +306,7 @@
     // ---- idle chrome: controls fade after a while, the first key only brings them back
     let idleTimer = 0;
     const idle = () => s.el.classList.contains('idle');
-    // Without its controls the cover block sits in the true middle: shift by what is left visible.
-    // Offsets inside the left column, whichever ancestors sit in between (the drift wrapper).
-    const yIn = (el) => { let t = 0; for (let e = el; e && e !== left; e = e.offsetParent) t += e.offsetTop; return t; };
-    function center() {
-      const top = yIn(live.hidden ? cover : live), bottom = yIn(ar) + ar.offsetHeight;
-      const mid = (top + bottom) / 2;
-      left.style.transformOrigin = '50% ' + mid + 'px';
-      left.style.setProperty('--dy', (left.clientHeight / 2 - mid) + 'px');
-    }
     function goIdle() {
-      center();
       s.el.classList.add('idle');
       if (s.el.contains(T.cur())) T.focus(bPlay);              // back from idle lands on play/pause
     }
@@ -273,6 +334,7 @@
     };
     s.marquee = marquee;                                       // (for tools/cdp.mjs experiments)
     s.onshow = () => {
+      applyScale();
       clockTick();
       marquee(ti);
       marquee(ar);
@@ -342,34 +404,159 @@
       }
       const now = T.dur(at);
       if (tNow.textContent !== now) tNow.textContent = now;
+      const left = dur ? '-' + T.dur(Math.max(0, dur - at)) : '';
+      if (tDur.textContent !== left) tDur.textContent = left;
     }
     function progress() {
       if (scrubTo != null) return;
       const dur = (mk.currentPlaybackDuration || 0) * 1000;
       fill.style.transition = 'none';
-      tDur.textContent = dur ? T.dur(dur) : '';
+      tDur.textContent = dur ? '-' + T.dur(dur) : '';
       lastFill = -1;
       paintProgress();
     }
 
-    // ---- background from the cover: a 64×36 blurred paint, stretched by the GPU for free
-    let front = bgA, bgFor = '';
-    function paintBackground(art) {
-      const url = T.art(art, 120);
-      if (!url || url === bgFor) return;
-      bgFor = url;
+    // ---- the cover and the colour field behind it
+    // The cover is drawn once per song into a canvas as big as its pane, and its right edge is made
+    // transparent in the same pass (destination-in): the dissolve into the colour field costs nothing
+    // while it is on screen, where a CSS mask would redraw a full-height layer.
+    function drawPane(cv, img) {
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.min(1280, Math.round((window.innerWidth || 960) * PANE * dpr));
+      const H = Math.min(1080, Math.round((window.innerHeight || 540) * dpr));
+      if (cv.width !== W) cv.width = W;
+      if (cv.height !== H) cv.height = H;
+      const x = cv.getContext('2d');
+      x.globalCompositeOperation = 'source-over';
+      x.clearRect(0, 0, W, H);
+      x.imageSmoothingQuality = 'high';
+      const sc = Math.max(W / img.width, H / img.height), sw = W / sc, sh = H / sc;
+      x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, W, H);
+      const g = x.createLinearGradient(0, 0, W / PANE, 0);     // across the whole screen, not just the pane
+      g.addColorStop(0, 'rgba(0,0,0,1)');
+      PANE_FADE.forEach((p) => g.addColorStop(p[0], 'rgba(0,0,0,' + p[1] + ')'));
+      x.globalCompositeOperation = 'destination-in';
+      x.fillStyle = g;
+      x.fillRect(0, 0, W, H);
+      x.globalCompositeOperation = 'source-over';
+    }
+
+    // The same cover, blurred once on a tiny canvas; stretched over the screen it reads as a heavy blur.
+    function softOf(img) {
+      const c = document.createElement('canvas');
+      c.width = AMB_W;
+      c.height = AMB_H;
+      const x = c.getContext('2d');
+      x.fillStyle = '#08090d';
+      x.fillRect(0, 0, AMB_W, AMB_H);
+      x.imageSmoothingQuality = 'high';
+      x.filter = 'blur(10px) saturate(1.35)';
+      const m = 28;                                            // overscan: a blur fades out towards the edges
+      const dw = AMB_W + 2 * m, dh = AMB_H + 2 * m;
+      const sc = Math.max(dw / img.width, dh / img.height), sw = dw / sc, sh = dh / sc;
+      x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, -m, -m, dw, dh);
+      x.filter = 'none';
+      // A light cover would leave white type on a pale field: darken it by how bright it is (Apple does too).
+      const px = x.getImageData(0, 0, AMB_W, AMB_H).data;
+      let sum = 0;
+      for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+      const lum = sum / (px.length / 4) / 255, k = Math.max(0, Math.min(0.62, (lum - 0.4) * 1.15));
+      if (k > 0.01) { x.fillStyle = 'rgba(8,9,13,' + k.toFixed(3) + ')'; x.fillRect(0, 0, AMB_W, AMB_H); }
+      return c;
+    }
+
+    // The field cross-fades to the next song's colours (1.65 s), two copies of it: the second one is
+    // mirrored, smaller in alpha and scaled and drifting differently, which gives the depth.
+    let ambRaf = 0;
+    function setAmbient(soft) {
+      const from = document.createElement('canvas');
+      from.width = AMB_W;
+      from.height = AMB_H;
+      from.getContext('2d').drawImage(ambBase, 0, 0);
+      const cb = ambBase.getContext('2d'), ck = ambBloom.getContext('2d');
+      const t0 = performance.now();
+      cancelAnimationFrame(ambRaf);
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / 1650), a = 1 - Math.pow(1 - k, 3);
+        cb.globalAlpha = 1;
+        cb.drawImage(from, 0, 0);
+        cb.globalAlpha = a;
+        cb.drawImage(soft, 0, 0);
+        ck.save();
+        ck.translate(AMB_W, 0);
+        ck.scale(-1, 1);
+        ck.globalAlpha = 1;
+        ck.drawImage(from, 0, 0);
+        ck.globalAlpha = a;
+        ck.drawImage(soft, 0, 0);
+        ck.restore();
+        cb.globalAlpha = 1;
+        if (k < 1) ambRaf = requestAnimationFrame(step);
+      };
+      ambRaf = requestAnimationFrame(step);
+    }
+
+    // The accent and the tint of the lyrics side come from the cover's own colour (Apple sends it with it).
+    function setColors(art) {
+      const base = lift(hexRgb(art && art.bgColor));
+      s.el.style.setProperty('--acc', mixRgb(base, [255, 255, 255], 0.42).join(','));
+      s.el.style.setProperty('--tint', base.join(','));
+    }
+
+    let paneFront = paneA, artFor = '', curImg = null, paneTimer = 0;
+    function paintArtwork(art) {
+      const url = T.art(art, 1080);
+      if (!url) return;
+      setColors(art);
+      if (url === artFor) return;
+      artFor = url;
       const img = new Image();
       img.onload = () => {
-        const back = front === bgA ? bgB : bgA, c = back.getContext('2d');
-        c.filter = 'blur(5px) saturate(1.5) brightness(.75)';
-        c.fillStyle = '#050505';
-        c.fillRect(0, 0, 64, 36);
-        c.drawImage(img, 0, img.height * 0.2, img.width, img.height * 0.56, -10, -10, 84, 56);
-        back.classList.add('on');
-        front.classList.remove('on');
-        front = back;
+        if (artFor !== url) return;                            // a newer song already asked
+        curImg = img;
+        const back = paneFront === paneA ? paneB : paneA, old = paneFront;
+        drawPane(back, img);
+        clearTimeout(paneTimer);
+        back.classList.add('on', 'top');                       // fades in over the old one…
+        old.classList.remove('top');
+        paneTimer = setTimeout(() => old.classList.remove('on'), 1000);   // …which goes once it is covered
+        paneFront = back;
+        setAmbient(softOf(img));
       };
+      img.onerror = () => { if (artFor === url) artFor = ''; };
       img.src = url;
+    }
+
+    // ---- the colour field drifts: two layers on slow paths (a Lissajous of periods around 30 s).
+    // An offset moved step by step from script. Chromium redoes the whole page's layering after any
+    // inline transform change (~1 ms on this box, ten times a second), but moves a layer driven by an
+    // animation directly: so each value is a paused animation whose clock is set instead. Translate,
+    // rotate and scale are separate properties, so each has its own, and the four never override each other.
+    function dial(el, key, from, to, fmt) {
+      const an = el.animate([{ [key]: fmt(from) }, { [key]: fmt(to) }], { duration: 1000, fill: 'both' });
+      an.pause();
+      const set = (v) => { an.currentTime = ((v - from) / (to - from)) * 1000; };
+      set((from + to) / 2);
+      return set;
+    }
+    const dials = (el, ax, ay, ar, s0, ds) => ({
+      x: dial(el, 'translate', -ax, ax, (v) => v + '% 0'),
+      y: dial(el, 'transform', -ay, ay, (v) => 'translateY(' + v + '%)'),
+      r: dial(el, 'rotate', -ar, ar, (v) => v + 'deg'),
+      s: dial(el, 'scale', s0 - ds, s0 + ds, String),
+    });
+    const ambA = dials(ambBase, 2.8, 3.2, 0.9, 1.22, 0.036);
+    const ambB = dials(ambBloom, 2.6, 3.9, 1.6, 1.42, 0.054);
+    function ambStep(t) {
+      const a = 2 * Math.PI * t / 30, b = a + Math.PI * 0.73;
+      ambA.x(2.71 * Math.cos(a * 0.87));
+      ambA.y(3.15 * Math.sin(a * 0.69));
+      ambA.r(0.85 * Math.sin(a * 0.57));
+      ambA.s(1.22 + 0.034 * Math.sin(a * 0.71));
+      ambB.x(-2.5 * Math.sin(b * 0.76));
+      ambB.y(3.9 * Math.cos(b * 0.63));
+      ambB.r(-1.55 * Math.cos(b * 0.49));
+      ambB.s(1.42 + 0.052 * Math.cos(b * 0.53));
     }
 
     // ---- lyrics
@@ -378,15 +565,28 @@
       lines = list;
       active = -1;
       lineEls = list.map((l) => {
-        const el = h('div', 'ln' + (l.duet ? ' duet' : '') + (l.s >= 0 ? '' : ' plain'));
+        const el = h('div', 'ln' + (l.duet ? ' duet' : '') + (l.s >= 0 ? '' : ' plain') + (l.words.length ? '' : ' lt'));
         if (l.words.length) l.words.forEach((w, i) => { el.append(w.el = h('span', 'w', w.t)); if (i < l.words.length - 1) el.append(' '); });
         else el.append(l.text);
         if (l.bg) el.append(h('span', 'bgv', l.bg.text));
         return el;
       });
       lyr.replaceChildren(...lineEls);
+      blurAround(0);
       scrollTo(0, false);
       tick();
+    }
+
+    // Lines far from the one being sung go soft, like Apple's: set when the line changes, never per frame.
+    function blurAround(c) {
+      lineEls.forEach((el, i) => {
+        // Only the lines that can be on screen (about seven) get a blurred layer: the rest stay plain.
+        const d = Math.abs(i - c), b = d > 6 ? '' : d >= 4 ? 'b4' : d >= 3 ? 'b3' : d >= 2 ? 'b2' : '';
+        if (el._b === b) return;
+        if (el._b) el.classList.remove(el._b);
+        if (b) el.classList.add(b);
+        el._b = b;
+      });
     }
 
     function upNext() {
@@ -394,14 +594,14 @@
       const items = (mk.queue && mk.queue.items) || [], at = (mk.queue && mk.queue.position) || 0;
       const next = items.slice(at + 1, at + 8);
       lyr.style.transform = '';
-      lyr.replaceChildren(next.length ? h('div', 'upn', h('h3', null, T.t('Далее')), h('div', 'list', next.map((it) =>
-        h('div', 'item', h('div', 'tx', h('div', 'a', it.title || (it.attributes && it.attributes.name) || ''),
-          h('div', 'b', it.artistName || (it.attributes && it.attributes.artistName) || '')))))) : '');
+      lyr.replaceChildren(next.length ? h('div', 'upn', h('h3', null, T.t('Далее')), next.map((it) =>
+        h('div', 'qi', h('div', 'qa', it.title || (it.attributes && it.attributes.name) || ''),
+          h('div', 'qb', it.artistName || (it.attributes && it.attributes.artistName) || '')))) : '');
     }
 
     function scrollTo(i, animate) {
       const el = lineEls[i];
-      const y = el ? el.offsetTop - right.clientHeight * 0.3 : 0;
+      const y = el ? el.offsetTop - right.clientHeight * 0.32 : 0;
       lyr.style.transition = animate === false ? 'none' : '';
       lyr.style.transform = 'translateY(' + (-Math.max(0, y)) + 'px)';
     }
@@ -423,7 +623,7 @@
         active = now;
         lineEls.forEach((el, i) => el.classList.toggle('past', i < passed && i !== active));
         if (active >= 0) lineEls[active].classList.add('act');
-        if (passed >= 0) scrollTo(active >= 0 ? active : passed);
+        if (passed >= 0) { blurAround(active >= 0 ? active : passed); scrollTo(active >= 0 ? active : passed); }
       }
       let next = Infinity;
       if (active >= 0) {
@@ -451,18 +651,7 @@
       if (playing() && next < Infinity) tickTimer = setTimeout(tick, Math.max(20, next - t));
     }
 
-    // ---- track changes flow: the new cover fades in over the old one, the captions fade through
-    function swapCover(url) {
-      if (!url) return;
-      const img = h('img', { src: url, alt: '', decoding: 'async' });
-      img.style.opacity = '0';
-      cover.append(img);
-      const show = () => requestAnimationFrame(() => {
-        img.style.opacity = '1';
-        setTimeout(() => { while (cover.firstChild && cover.firstChild !== img) cover.firstChild.remove(); }, 800);
-      });
-      if (img.complete) show(); else img.onload = img.onerror = show;
-    }
+    // ---- track changes flow: the new cover dissolves over the old one, the captions fade through
     function swapText(el, text) {
       if (el.textContent === text) return;
       if (!el.textContent) { el.textContent = text; marquee(el); return; }
@@ -516,7 +705,7 @@
     async function onItem() {
       const np = mk.nowPlayingItem;
       empty.hidden = !!np;
-      left.hidden = right.hidden = !np;
+      head.hidden = right.hidden = foot.hidden = !np;
       if (!np) return;
       const a = np.attributes || {};
       const key = np.id + '|' + (a.name || np.title);
@@ -524,27 +713,26 @@
       swapText(ti, a.name || np.title || '');
       swapText(ar, a.artistName || np.artistName || a.curatorName || '');
       live.hidden = !(np.isLiveRadioStation || (np.type === 'stations' && a.isLive) || np.playbackType === 4);
-      if (idle()) center();                                    // the LIVE badge may have come or gone
       if (key === itemKey) return;
       itemKey = key;
-      swapCover(T.art(art, 600));
+      paintArtwork(art);
       favId = np.songId || (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(np.id) ? np.id : '');
       bFav.classList.remove('on');
       bFav.hidden = !favId;
       if (favId) T.isFavorite(favId).then((on) => { if (favId === (np.songId || (a.playParams && a.playParams.catalogId) || np.id)) bFav.classList.toggle('on', on); });
-      paintBackground(art);
       sync();
       return loadLyrics();
     }
 
-    // Lyrics only when switched on: otherwise nothing is fetched and nothing ticks.
+    // Lyrics only when switched on: otherwise nothing is fetched and nothing ticks (Up next fills the space).
     async function loadLyrics() {
       clearTimeout(tickTimer);
       lines = null;
       lyricsId = '';
       lyr.replaceChildren();
       const np = mk.nowPlayingItem;
-      if (!showLyr || !np) return;
+      if (!np) return;
+      if (!showLyr) return upNext();
       const a = np.attributes || {};
       const id = np.songId || (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(np.id) ? np.id : '');
       lyricsId = id;
@@ -589,10 +777,8 @@
     T.on('queueItemsDidChange', () => { if (!lines) upNext(); }, s);
 
     function relayout() { anchor(); onItem().then(() => { progress(); tick(); }); }
-    // An offset moved step by step from script. Chromium redoes the whole page's layering after any
-    // inline transform change (~1 ms on this box, ten times a second), but moves a layer driven by an
-    // animation directly: so each offset is a paused linear animation whose clock is set instead.
-    // Across goes on `translate`, up/down on `transform`, so the two never override each other.
+    // An offset moved step by step from script (see the colour field above). Across goes on `translate`,
+    // up/down on `transform`, so the two never override each other.
     function mover(el, axis, reach) {
       reach = Math.max(1, reach);
       const at = (v) => axis === 'x' ? { translate: v + 'px 0' } : { transform: 'translateY(' + v + 'px)' };
@@ -603,12 +789,12 @@
       return move;
     }
 
-    // Burn-in care: the cover block (badge, cover, title, artist) and the clock float together, on one
-    // slow path (two sines, periods of a minute or two). Ten sub-pixel steps a second on two GPU layers
-    // read as a smooth drift, at the cost of ten composites a second — not a 60 fps animation.
+    // Burn-in care: the title block and the clock float together, on one slow path (two sines, periods of
+    // a minute or two). Ten sub-pixel steps a second on two GPU layers read as a smooth drift, at the
+    // cost of ten composites a second — not a 60 fps animation. The same tick moves the colour field.
     // (The title's padding leaves room for its shadow: overflow:hidden, needed for the ellipsis, clips.)
     const FLOAT_X = 12, FLOAT_Y = 8, FLOAT_PX = 97, FLOAT_PY = 131;   // reach (px), periods (s)
-    const floaters = [drift, clock].map((el) => {
+    const floaters = [head, clock].map((el) => {
       el.classList.add('float');
       return { mx: mover(el, 'x', FLOAT_X), my: mover(el, 'y', FLOAT_Y) };
     });
@@ -620,11 +806,28 @@
       const t = (performance.now() - floatFrom) / 1000;
       const x = FLOAT_X * Math.sin(2 * Math.PI * t / FLOAT_PX), y = FLOAT_Y * Math.sin(2 * Math.PI * t / FLOAT_PY + 1.3);
       for (const f of floaters) { f.mx(x); f.my(y); }
+      ambStep(t);
       paintProgress();
       driftTimer = setTimeout(driftStep, marqStep(performance.now()) ? 50 : 100);
     }
 
-    s.ondrop = () => { clearTimeout(idleTimer); clearTimeout(clockTimer); clearTimeout(tickTimer); clearTimeout(driftTimer); };
+    let resizeTimer = 0;
+    const onResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        applyScale();
+        if (curImg) drawPane(paneFront, curImg);
+        marquee(ti);
+        marquee(ar);
+      }, 200);
+    };
+    window.addEventListener('resize', onResize);
+
+    s.ondrop = () => {
+      clearTimeout(idleTimer); clearTimeout(clockTimer); clearTimeout(tickTimer); clearTimeout(driftTimer);
+      clearTimeout(resizeTimer); clearTimeout(paneTimer); cancelAnimationFrame(ambRaf);
+      window.removeEventListener('resize', onResize);
+    };
     relayout();
     s.focusEl = bPlay;
   };

@@ -497,7 +497,8 @@ public class MainActivity extends Activity {
         try {
             String name = path.substring("/amtv/".length());
             if (!name.matches("[A-Za-z0-9._-]+")) return null;
-            String type = name.endsWith(".woff2") ? "font/woff2" : "application/octet-stream";
+            String type = name.endsWith(".woff2") ? "font/woff2" : name.endsWith(".otf") ? "font/otf"
+                    : name.endsWith(".ttf") ? "font/ttf" : "application/octet-stream";
             WebResourceResponse r = new WebResourceResponse(type, null, getAssets().open("fonts/" + name));
             java.util.Map<String, String> h = new java.util.HashMap<>();
             h.put("Cache-Control", "max-age=31536000");
@@ -505,7 +506,11 @@ public class MainActivity extends Activity {
             r.setResponseHeaders(h);
             return r;
         } catch (IOException e) {
-            return null;
+            // A font this build does not ship (the Now Playing screen asks for SF Pro Display, which is
+            // optional): a quiet 404 from here, not a trip to Apple's servers for a file that isn't there.
+            WebResourceResponse r = new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
+            r.setStatusCodeAndReasonPhrase(404, "Not Found");
+            return r;
         }
     }
 
