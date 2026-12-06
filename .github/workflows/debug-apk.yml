@@ -1,0 +1,67 @@
+name: Debug APK (TV test)
+
+on:
+  push:
+    branches:
+      - now-playing-airplay-style
+    paths:
+      - '.github/workflows/debug-apk.yml'
+      - 'AndroidManifest.xml'
+      - 'Makefile'
+      - 'src/**'
+      - 'res/**'
+      - 'assets/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    name: Build and verify debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: now-playing-airplay-style
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Create temporary Android debug keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Build APK using repository Makefile
+        run: make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" all
+
+      - name: Verify APK signature and package
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose build/amtv.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/amtv.apk | tee build/apk-metadata.txt
+          grep -q "package: name='com.megarohas.amtv'" build/apk-metadata.txt
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMTV-debug-${{ github.sha }}
+          path: build/amtv.apk
+          if-no-files-found: error
+          retention-days: 14
