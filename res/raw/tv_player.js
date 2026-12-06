@@ -49,6 +49,9 @@
 .np .pane { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 2; opacity: 0; transition: opacity .9s ease; }
 .np .pane.on { opacity: 1; }
 .np .pane.top { z-index: 3; }
+.np .vid { position: absolute; left: 0; top: 0; width: 62%; height: 100%; object-fit: cover; z-index: 3; opacity: 0; transition: opacity .9s ease; background: #000; }
+.np .vid.on { opacity: 1; }
+.np .band { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 3; pointer-events: none; }
 .np .side { position: absolute; inset: 0; z-index: 4; background:
   linear-gradient(90deg, rgba(0,0,0,0) 44%, rgba(0,0,0,.02) 50%, rgba(0,0,0,.08) 56%, rgba(0,0,0,.2) 64%, rgba(0,0,0,.33) 74%, rgba(0,0,0,.43) 88%, rgba(0,0,0,.47)),
   linear-gradient(90deg, transparent 40%, rgba(var(--tint), .16)); }
@@ -64,7 +67,8 @@
 .np .sub { display: flex; align-items: center; gap: calc(20 * var(--u)); margin-top: calc(2 * var(--u)); }
 .np .ar { flex: 0 1 auto; min-width: 0; padding: 1px 0 3px; font-size: calc(26 * var(--u)); line-height: calc(34 * var(--u)); font-weight: 500;
   color: rgba(var(--paper), .82); }
-.np .atm { flex: none; font-size: calc(28 * var(--u)); font-weight: 500; letter-spacing: .01em; color: rgba(var(--paper), .7); white-space: nowrap; }
+.np .atm { flex: none; display: flex; align-items: center; color: rgba(var(--paper), .78); }
+.np .atm svg { display: block; height: calc(26 * var(--u)); width: calc(26 * var(--u) * 265 / 36); }
 .np .marq { text-overflow: clip; }
 .np .marq > span { display: inline-block; will-change: transform; transition: opacity .35s; }
 .np .swap { opacity: 0; }
@@ -116,6 +120,8 @@
 .np .ln.act .w.sung { color: rgba(var(--paper), .98); }
 .np .ln.act .w.cur { color: transparent; -webkit-background-clip: text; background-clip: text;
   background-image: linear-gradient(90deg, rgba(var(--paper), .98) 45%, rgba(var(--paper), .5) 55%); background-size: 220% 100%; background-position: 100% 0; }
+.np .ln .xl.xr { font-weight: 500; font-style: normal; opacity: .85; margin-top: .2em; }
+.np .ln .xl + .xl { margin-top: .12em; }
 .np .ln .xl { display: block; font-size: .5em; line-height: 1.2; font-weight: 700; letter-spacing: 0; margin-top: .26em; color: rgba(var(--paper), .5); }
 .np .ln.act .xl { color: rgba(var(--paper), .8); }
 .np .ln .bgv { display: block; font-size: .6em; font-weight: 500; color: rgba(var(--paper), .35); margin-top: .1em; }
@@ -197,9 +203,15 @@
     [...doc.getElementsByTagName('translation')].forEach((t) => {
       [...t.getElementsByTagName('text')].forEach((x) => { if (x.getAttribute('for')) trs[x.getAttribute('for')] = x.textContent.trim(); });
     });
+    const rms = {};
+    [...doc.getElementsByTagName('transliteration')].forEach((t) => {
+      [...t.getElementsByTagName('text')].forEach((x) => { if (x.getAttribute('for') && !rms[x.getAttribute('for')]) rms[x.getAttribute('for')] = x.textContent.replace(/\s+/g, ' ').trim(); });
+    });
     return ps.map((p) => {
       const line = { s: ms(p.getAttribute('begin')), e: ms(p.getAttribute('end')), words: merge(leaves(p, [])), bg: null };
-      if (isNaN(line.e)) line.e = line.s + 5000;
+      if (isNaN(line.s)) line.s = -1;
+      if (isNaN(line.e)) line.e = line.s >= 0 ? line.s + 5000 : -1;
+      line.rm = rms[p.getAttribute('itunes:key')] || '';
       const agent = p.getAttribute('ttm:agent');
       line.duet = !!(lead && agent && agent !== lead);
       line.tr = trs[p.getAttribute('itunes:key')] || '';
@@ -214,32 +226,10 @@
     }).filter((l) => l.words.length || l.text);
   }
 
-  const lyricsCache = new Map();
-  async function lyricsFor(id) {
-    if (lyricsCache.has(id)) return lyricsCache.get(id);
-    const p = (async () => {
-      // In the TV's own language when it is not English (that is when the translation under each line is useful).
-      const lang = String(navigator.language || '').replace('_', '-');
-      const asks = lang && !/^en\b/i.test(lang) ? [{ l: lang }, {}] : [{}];
-      for (const kind of ['syllable-lyrics', 'lyrics']) {
-        for (const q of asks) {
-          try {
-            const r = await T.mk().api.music('/v1/catalog/' + T.sf() + '/songs/' + id + '/' + kind, q);
-            const ttml = r.data && r.data.data && r.data.data[0] && r.data.data[0].attributes.ttml;
-            if (ttml) { const lines = parseTTML(ttml); if (lines.length) return lines; }
-          } catch (e) { /* 404 when a song has none, or the language is not offered: ask again plainly */ }
-        }
-      }
-      return null;
-    })();
-    lyricsCache.set(id, p);
-    if (lyricsCache.size > 30) lyricsCache.delete(lyricsCache.keys().next().value);
-    return p;
-  }
-
+  T.parseTTML = parseTTML;
   // ---------------------------------------------------------------- the screen
 
-  T.screens.now = function (s) {
+  T.screens.nowFull = function (s) {
     s.el.classList.add('full', 'np');
     s.ghostNav = true;
     const mk = T.mk();
@@ -257,7 +247,8 @@
 
     const ti = h('div', 'ti'), live = h('div', 'live', 'LIVE');
     const ar = h('div', 'ar');                                 // just a caption: focus skips it
-    const atm = h('div', 'atm', 'Dolby Atmos');
+    const atm = h('div', 'atm');
+    atm.append(T.atmosLogo());
     atm.hidden = true;
     const btn = (icon, cls, run) => h('div', { class: 'tb f ' + (cls || ''), onok: run }, T.icon(icon));
     const bShuffle = btn('shuffle', 'sm', () => { mk.shuffleMode = mk.shuffleMode ? 0 : 1; sync(); T.toast(mk.shuffleMode ? T.t('Перемешивание включено') : T.t('Перемешивание выключено')); });
@@ -364,6 +355,7 @@
     s.marquee = marquee;                                       // (for tools/cdp.mjs experiments)
     s.onshow = () => {
       applyScale();
+      if (lyricsStamp !== T.cfg.stamp) { lyricsStamp = T.cfg.stamp; loadLyrics(); }
       clockTick();
       marquee(ti);
       marquee(ar);
@@ -534,24 +526,78 @@
     }
 
     let paneFront = paneA, artFor = '', curImg = null, paneTimer = 0;
-    function paintArtwork(art) {
+    let vidEl = null, bandEl = null;
+    function dropVideo() {
+      if (vidEl) { vidEl._stop && vidEl._stop(); vidEl.remove(); vidEl = null; }
+      if (bandEl) { bandEl.remove(); bandEl = null; }
+    }
+    // The band that carries the video's right edge into the colour field: the same field, opaque exactly
+    // where the cover fades (static; the sharp video sits under it).
+    function drawBand(img) {
+      const b = h('canvas', 'band');
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.min(1280, Math.round((window.innerWidth || 960) * PANE * dpr)), H = Math.min(1080, Math.round((window.innerHeight || 540) * dpr));
+      b.width = W; b.height = H;
+      const x = b.getContext('2d');
+      x.drawImage(ambBase, 0, 0, AMB_W * PANE, AMB_H, 0, 0, W, H);
+      const g = x.createLinearGradient(0, 0, W / PANE, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      PANE_FADE.forEach((p) => g.addColorStop(p[0], 'rgba(0,0,0,' + (1 - p[1]).toFixed(3) + ')'));
+      x.globalCompositeOperation = 'destination-in';
+      x.fillStyle = g;
+      x.fillRect(0, 0, W, H);
+      return b;
+    }
+    // After the cover: the exact edition's sharpest still (catalogue, up to 2048 px), then its animated cover.
+    function upgradeArt(np, key) {
+      T.art2.still(np).then(async (urls) => {
+        for (const u of urls) {
+          if (itemKey !== key) return;
+          const ok = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
+          if (!ok) continue;
+          if (itemKey !== key) return;
+          showImg(ok, 'hq:' + u, false);
+          break;
+        }
+      }).catch(() => {});
+      if (!T.cfg.get('anim')) return;
+      T.art2.motion(np).then((m) => {
+        if (!m || itemKey !== key) return;
+        const v = T.art2.video(m.video, () => { dropVideo(); });
+        v.className = 'vid';
+        vidEl = v;
+        s.el.insertBefore(v, s.page.previousSibling || s.page);
+        v.addEventListener('playing', () => {
+          if (vidEl !== v || itemKey !== key) return;
+          bandEl = drawBand();
+          s.el.insertBefore(bandEl, s.page.previousSibling || s.page);
+          requestAnimationFrame(() => { v.classList.add('on'); });
+        }, { once: true });
+      }).catch(() => {});
+    }
+    function showImg(img, url, ambient) {
+      curImg = img;
+      const back = paneFront === paneA ? paneB : paneA, old = paneFront;
+      drawPane(back, img);
+      clearTimeout(paneTimer);
+      back.classList.add('on', 'top');                         // fades in over the old one…
+      old.classList.remove('top');
+      paneTimer = setTimeout(() => old.classList.remove('on'), 1000);   // …which goes once it is covered
+      paneFront = back;
+      if (ambient) setAmbient(softOf(img));
+    }
+    function paintArtwork(art, np) {
       const url = T.art(art, 1080);
       if (!url) return;
       setColors(art);
       if (url === artFor) return;
       artFor = url;
+      dropVideo();
+      if (np) setTimeout(() => upgradeArt(np, itemKey), 400);
       const img = new Image();
       img.onload = () => {
         if (artFor !== url) return;                            // a newer song already asked
-        curImg = img;
-        const back = paneFront === paneA ? paneB : paneA, old = paneFront;
-        drawPane(back, img);
-        clearTimeout(paneTimer);
-        back.classList.add('on', 'top');                       // fades in over the old one…
-        old.classList.remove('top');
-        paneTimer = setTimeout(() => old.classList.remove('on'), 1000);   // …which goes once it is covered
-        paneFront = back;
-        setAmbient(softOf(img));
+        showImg(img, url, true);
       };
       img.onerror = () => { if (artFor === url) artFor = ''; };
       img.src = url;
@@ -590,19 +636,36 @@
     }
 
     // ---- lyrics
-    let lines = null, lineEls = [], active = -1, tickTimer = 0, lyricsId = '';
+    let lines = null, lineEls = [], active = -1, tickTimer = 0, lyricsId = '', loadSeq = 0, lyricsStamp = T.cfg.stamp;
+    // Translation / romanization arrived after the lines: add them under each line without restarting anything.
+    function refresh(list) {
+      if (lines !== list) return;
+      list.forEach((l, i) => {
+        const el = lineEls[i];
+        if (!el) return;
+        el.querySelectorAll('.xl').forEach((x) => x.remove());
+        const anchorEl = el.querySelector('.bgv');
+        const add = (cls, txt) => { if (txt) { const x = h('span', cls, txt); anchorEl ? el.insertBefore(x, anchorEl) : el.append(x); } };
+        add('xl xr', l.rm);
+        add('xl', l.tr);
+      });
+      if (!list.plainOnly) scrollTo(active >= 0 ? active : Math.max(0, lines.findIndex((l) => l.s > pos())), false);
+    }
     function showLyrics(list) {
       lines = list;
+      list.plainOnly = list.every((l) => !(l.s >= 0));
       active = -1;
       lineEls = list.map((l) => {
         const el = h('div', 'ln' + (l.duet ? ' duet' : '') + (l.s >= 0 ? '' : ' plain') + (l.words.length ? '' : ' lt'));
         if (l.words.length) l.words.forEach((w, i) => { el.append(w.el = h('span', 'w', w.t)); if (i < l.words.length - 1) el.append(' '); });
         else el.append(l.text);
+        if (l.rm) el.append(h('span', 'xl xr', l.rm));
         if (l.tr) el.append(h('span', 'xl', l.tr));
         if (l.bg) el.append(h('span', 'bgv', l.bg.text));
         return el;
       });
       lyr.replaceChildren(...lineEls);
+      if (list.plainOnly) { lineEls.forEach((el) => el.classList.add('plain')); plainScroll(); return; }
       blurAround(0);
       scrollTo(0, false);
       tick();
@@ -637,11 +700,29 @@
       lyr.style.transform = 'translateY(' + (-y) + 'px)';
     }
 
+    // Lyrics without timing: they glide up slowly, one linear move that ends together with the song.
+    function plainScroll() {
+      if (!lines || !lines.plainOnly) return;
+      const dur = (mk.currentPlaybackDuration || 0) * 1000;
+      const first = lineEls[0] ? lineEls[0].offsetTop : 0, anchorY = s.el.clientHeight * 0.438 - right.offsetTop;
+      const range = Math.max(0, lyr.offsetHeight - first - s.el.clientHeight * 0.3);
+      const p = dur > 0 ? Math.max(0, Math.min(1, pos() / dur)) : 0;
+      const at = (f) => 'translateY(' + (-(first - anchorY + range * f)) + 'px)';
+      lyr.style.transition = 'none';
+      lyr.style.transform = at(p);
+      if (playing() && dur > 0 && p < 1) {
+        void lyr.offsetWidth;
+        lyr.style.transition = 'transform ' + Math.max(100, dur - pos()) + 'ms linear';
+        lyr.style.transform = at(1);
+      }
+    }
+
     // Light the line and words due now, then sleep until the next word or line changes anything.
     function tick() {
       clearTimeout(tickTimer);
       if (!lines || s.el.hidden) return;
-      const t = pos() + LEAD_MS;
+      if (lines.plainOnly) return plainScroll();
+      const t = pos() + LEAD_MS + T.lyr.delay();
       let passed = -1;
       for (let i = 0; i < lines.length; i++) { if (lines[i].s >= 0 && lines[i].s <= t) passed = i; else if (lines[i].s > t) break; }
       const L = lines[passed];
@@ -742,13 +823,16 @@
       const key = np.id + '|' + (a.name || np.title);
       const art = a.artwork || np.artwork;
       const traits = a.audioTraits || np.audioTraits || [];
-      atm.hidden = !(traits.includes('atmos') || traits.includes('spatial'));
+      const atmNow = traits.includes('atmos') || traits.includes('spatial');
+      if (atmNow) atm.hidden = false;
       swapText(ti, a.name || np.title || '');
       swapText(ar, a.artistName || np.artistName || a.curatorName || '');
       live.hidden = !(np.isLiveRadioStation || (np.type === 'stations' && a.isLive) || np.playbackType === 4);
       if (key === itemKey) return;
       itemKey = key;
-      paintArtwork(art);
+      atm.hidden = !atmNow;
+      if (!atmNow) T.lyr.atmos(np).then((v) => { if (itemKey === key) atm.hidden = !v; });
+      paintArtwork(art, np);
       favId = np.songId || (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(np.id) ? np.id : '');
       bFav.classList.remove('on');
       bFav.hidden = !favId;
@@ -769,11 +853,11 @@
       const a = np.attributes || {};
       const id = np.songId || (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(np.id) ? np.id : '');
       lyricsId = id;
-      if (id && a.hasLyrics !== false) {
-        const list = await lyricsFor(id);
-        if (lyricsId !== id || !showLyr) return;
-        if (list) return showLyrics(list);
-      }
+      const mine = ++loadSeq;
+      const res = await T.lyr.load(np, (r) => { if (mine === loadSeq && lines && r.lines === lines) refresh(r.lines); });
+      if (mine !== loadSeq || !showLyr) return;
+      lyricsStamp = T.cfg.stamp;
+      if (res && res.lines.length) return showLyrics(res.lines);
       upNext();
     }
 
@@ -860,12 +944,18 @@
       clearTimeout(idleTimer); clearTimeout(clockTimer); clearTimeout(tickTimer); clearTimeout(driftTimer);
       clearTimeout(resizeTimer); clearTimeout(paneTimer); cancelAnimationFrame(ambRaf);
       window.removeEventListener('resize', onResize);
+      dropVideo(); loadSeq++;
     };
     relayout();
     s.focusEl = bPlay;
   };
 
   // Starting something from anywhere: go to Now Playing.
+  // One screen, two layouts: the full-screen animated one (this file) or the standard one (tv_player_std.js),
+  // chosen in Settings. Rebuilt whenever Now Playing is opened, so a change applies at once.
+  T.screens.now = function (s, params) {
+    return (T.cfg.get('full') ? T.screens.nowFull : T.screens.nowStd)(s, params);
+  };
   T.onPlay = () => { T.calmNext = true; T.tab('now', true); };
 
 })();

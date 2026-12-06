@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
         // re-running the scripts would tear the interface down and build it again.
         signinJs = raw("signin");
         pageJs = "window.__amtvVersion=" + js(versionName()) + ";\nif(!window.__amtvLoaded){window.__amtvLoaded=true;\n" + raw("page") + "\n" + raw("brand") + "\n" + raw("tv_i18n") + "\n" + raw("tv_core")
-                + "\n" + raw("tv_screens") + "\n" + raw("tv_player") + "\nwindow.__tv&&__tv.boot();\n}";
+                + "\n" + raw("tv_screens") + "\n" + raw("tv_lyrics") + "\n" + raw("tv_player_std") + "\n" + raw("tv_player") + "\nwindow.__tv&&__tv.boot();\n}";
         web.loadUrl(home());
         playFrom(getIntent());
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
@@ -514,11 +514,68 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Third-party lyric and translation services answer without CORS headers, so the page asks for them here
+    // (https://music.apple.com/amtv/net?u=<url>). Only these hosts, only GET, only https, 4 MB at most.
+    private static final java.util.Set<String> NET_HOSTS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "itunes.apple.com", "music.163.com", "c.y.qq.com", "lrclib.net", "lyricsplus.binimum.org",
+            "lyrics.paxsenix.org", "apic-desktop.musixmatch.com", "translate.googleapis.com",
+            "lyrics-api.boidu.dev", "lyrics.kugou.com", "mobileservice.kugou.com", "api.lyrics.ovh",
+            "music.apple.com", "amp-api.music.apple.com"));
+
+    private WebResourceResponse proxy(String target) {
+        int code = 400;
+        java.net.HttpURLConnection c = null;
+        try {
+            Uri t = Uri.parse(target == null ? "" : target);
+            if (!"https".equals(t.getScheme()) || t.getHost() == null || !NET_HOSTS.contains(t.getHost())) throw new IOException("host");
+            c = (java.net.HttpURLConnection) new java.net.URL(t.toString()).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(9000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("Accept", "application/json, text/plain, */*");
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12; Smart TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36");
+            String host = t.getHost();
+            if (host.equals("c.y.qq.com")) c.setRequestProperty("Referer", "https://y.qq.com/");
+            else if (host.equals("music.163.com")) c.setRequestProperty("Referer", "https://music.163.com/");
+            else if (host.equals("apic-desktop.musixmatch.com")) c.setRequestProperty("Cookie", "AWSELBCORS=0; AWSELB=0");
+            code = c.getResponseCode();
+            java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            if (in != null) {
+                byte[] buf = new byte[8192];
+                int n, total = 0;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > 4 * 1024 * 1024) throw new IOException("size");
+                    out.write(buf, 0, n);
+                }
+                in.close();
+            }
+            String ct = c.getContentType();
+            WebResourceResponse r = new WebResourceResponse(ct == null ? "text/plain" : ct.replaceAll(";.*", ""), "utf-8",
+                    new java.io.ByteArrayInputStream(out.toByteArray()));
+            r.setStatusCodeAndReasonPhrase(code, code < 400 ? "OK" : "Error");
+            java.util.Map<String, String> h = new java.util.HashMap<>();
+            h.put("Access-Control-Allow-Origin", "*");
+            r.setResponseHeaders(h);
+            return r;
+        } catch (IOException | RuntimeException e) {
+            WebResourceResponse r = new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
+            r.setStatusCodeAndReasonPhrase(code >= 400 ? code : 502, "Bad Gateway");
+            return r;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     private final WebViewClient client = new WebViewClient() {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
-            if ("music.apple.com".equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith("/amtv/")) return asset(u.getPath());
+            if ("music.apple.com".equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith("/amtv/")) {
+                if ("/amtv/net".equals(u.getPath())) return proxy(u.getQueryParameter("u"));
+                return asset(u.getPath());
+            }
             if (useless(u)) return empty();
             return null;
         }

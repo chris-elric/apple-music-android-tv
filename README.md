@@ -57,6 +57,7 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 - 📚 **Library** — recently added, playlists, albums, artists, songs.
 - 🔍 **Search** — artists, songs, albums, playlists and stations, with search history.
 - 💿 **Album, playlist and artist pages** — Play, Shuffle, Add to Library; popular tracks are marked like in Apple Music.
+- 🎼 **Lyrics and covers (Settings → Now Playing options)** — Apple Music word-by-word lyrics through your own session, then QQ Music, NetEase, LRCLIB, BetterLyrics, Kugou and lyrics.ovh as fallbacks (unsynced text scrolls so it ends with the song); optional translation / romanization line, lyrics delay (±3 s), explicit-version preference, sharpest cover of the exact edition, animated covers and a full-screen cover layout (off = the classic layout). Third-party lyric services are reached through an allowlisted proxy inside the app.
 - 🎵 **Now Playing** — big cover, smooth track changes, background tinted by the artwork; controls hide by themselves, **←/→ skip tracks** while they are hidden, scrubbing with a smooth knob. Long titles scroll; the cover, title, artist and clock slowly float together, so nothing stays burned into the screen. The TV's screensaver stays away while music plays, and the bars on the Now Playing tab move while it does.
 - ⭐ **Favorites** — the star in the player (same as ⭐ in Apple Music).
 - 📝 **Lyrics** — word-by-word synced lyrics from Apple Music (switch them on with the lyrics button in the player).

@@ -381,11 +381,70 @@
   S.settings = function (s) {
     const mk = T.mk();
     const item = (label, sub, run) => h('div', { class: 'item f row', onok: run }, h('div', 'tx', h('div', 'a', label), sub ? h('div', 'b', sub) : null));
+    const cfg = T.cfg, onoff = (v) => (v ? T.t('Вкл') : T.t('Выкл'));
+    // A card whose value changes with OK, and with left/right when it has a range.
+    const card = (label, value, ok, adjust) => {
+      const b = h('div', 'b', value());
+      const el = h('div', { class: 'item f row', onok: () => { ok && ok(); b.textContent = value(); } }, h('div', 'tx', h('div', 'a', label), b));
+      el._onkey = (k) => {
+        if (!adjust || (k !== 'left' && k !== 'right')) return false;
+        adjust(k === 'right' ? 1 : -1);
+        b.textContent = value();
+        return true;
+      };
+      return el;
+    };
+    const toggle = (label, key, hint) => card(label, () => onoff(cfg.get(key)) + (hint ? ' · ' + hint : ''), () => cfg.set(key, !cfg.get(key)), () => cfg.set(key, !cfg.get(key)));
+    const cycle = (label, key, opts) => card(label, () => (opts.find((o) => o[0] === cfg.get(key)) || opts[0])[1], () => {
+      const i = opts.findIndex((o) => o[0] === cfg.get(key));
+      cfg.set(key, opts[(i + 1) % opts.length][0]);
+    }, (d) => {
+      const i = Math.max(0, opts.findIndex((o) => o[0] === cfg.get(key)));
+      cfg.set(key, opts[(i + d + opts.length) % opts.length][0]);
+    });
+    // Text values (token, language code) are typed in place, like the search box; Enter keeps, Back drops.
+    const typed = (label, key, secret, shown) => {
+      const input = h('input', { type: secret ? 'password' : 'text', enterkeyhint: 'done', autocomplete: 'off', spellcheck: 'false' });
+      const b = h('div', 'b', shown());
+      let editing = false;
+      const el = h('div', { class: 'item f row', onok: () => {
+        if (editing) return;
+        editing = true;
+        input.value = secret ? '' : String(cfg.get(key));
+        b.replaceChildren(input);
+        input.focus();
+        T.native.keyboard();
+      } }, h('div', 'tx', h('div', 'a', label), b));
+      const done = (save) => {
+        if (!editing) return;
+        editing = false;
+        if (save) cfg.set(key, input.value.trim());
+        input.blur();
+        b.replaceChildren(shown());
+      };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(true); } });
+      el._onkey = (k) => {
+        if (k === 'back' && editing) { done(false); return true; }
+        if ((k === 'up' || k === 'down') && editing) done(true);
+        return false;
+      };
+      return el;
+    };
+    const now = [
+      typed(T.t('Токен Musixmatch'), 'mxm', true, () => (cfg.get('mxm') ? T.t('Задан') : T.t('Не задан — для перевода, если его нет у Apple'))),
+      cycle(T.t('Дополнительная строка'), 'extra', [['none', T.t('Нет')], ['translation', T.t('Перевод')], ['romanization', T.t('Романизация')], ['both', T.t('Романизация и перевод')]]),
+      typed(T.t('Язык перевода'), 'trlang', false, () => String(cfg.get('trlang'))),
+      card(T.t('Задержка текста'), () => (cfg.get('delay') > 0 ? '+' : '') + cfg.get('delay') + ' ' + T.t('мс') + '  ‹ ›', null, (d) => cfg.set('delay', cfg.get('delay') + d * 50)),
+      toggle(T.t('Предпочитать версии Explicit'), 'explicit'),
+      toggle(T.t('Анимированные обложки'), 'anim'),
+      toggle(T.t('Полноэкранная обложка'), 'full'),
+    ];
     s.page.append(h('h1', null, T.t('Настройки')), h('div', 'list set',
       item(T.t('Режим сайта'), T.t('Сайт Apple Music с курсором. «Назад» вернёт сюда.'), () => T.site()),
       // Every language under its own name: the item can be found from any of them, and each is one step away.
       item(T.t('Язык'), T.LANGS.map((l) => l[1]).join(' · '), () => T.menu(T.t('Язык'), T.LANGS.map(([id, name]) => (
         { label: name, on: id === T.lang, run: () => { if (id !== T.lang) T.setLang(id); } })))),
+      ...now,
       item(T.t('Обновить данные'), T.t('Сбросить кэш подборок и медиатеки'), () => { T.forget(''); T.toast(T.t('Кэш сброшен')); }),
       item(T.t('Выйти из Apple ID'), null, () => T.menu(T.t('Выйти из Apple ID?'), [
         { label: T.t('Отмена'), run: () => {} },
