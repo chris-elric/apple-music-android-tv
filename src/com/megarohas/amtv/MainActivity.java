@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
         // re-running the scripts would tear the interface down and build it again.
         signinJs = raw("signin");
         pageJs = "window.__amtvVersion=" + js(versionName()) + ";\nif(!window.__amtvLoaded){window.__amtvLoaded=true;\n" + raw("page") + "\n" + raw("brand") + "\n" + raw("tv_i18n") + "\n" + raw("tv_core")
-                + "\n" + raw("tv_screens") + "\n" + raw("tv_lyrics") + "\n" + raw("tv_player_std") + "\n" + raw("tv_player") + "\nwindow.__tv&&__tv.boot();\n}";
+                + "\n" + raw("tv_screens") + "\n" + raw("tv_lyrics") + "\n" + raw("tv_player") + "\nwindow.__tv&&__tv.boot();\n}";
         web.loadUrl(home());
         playFrom(getIntent());
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
@@ -679,6 +679,20 @@ public class MainActivity extends Activity {
 
     /** What the injected TV interface may ask of the app. Nothing here touches data or the network. */
     private final class Bridge {
+        /** hls.js (assets/web/hls.min.js), run in the page the first time an animated cover needs it. */
+        @JavascriptInterface
+        public void loadHls() {
+            try (InputStream in = getAssets().open("web/hls.min.js")) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                final String src = out.toString("UTF-8");
+                runOnUiThread(() -> web.evaluateJavascript("if(!window.Hls){" + src + "\n}", null));
+            } catch (IOException e) {
+                Log.w(TAG, "hls.js is not in this build");
+            }
+        }
+
         @JavascriptInterface
         public void mode(String m) {
             runOnUiThread(() -> setTv("tv".equals(m)));

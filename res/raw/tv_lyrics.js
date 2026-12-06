@@ -195,27 +195,55 @@
   const result = (lines, source, synced) => (lines && lines.length ? { lines, source, synced } : null);
 
   // ---------------------------------------------------------------- the sources
-  async function fromApple(r, wantTr) {
+  // Apple wants a region with the language ("es" -> "es-MX"); the same table as the Airplay Speaker app.
+  const APPLE_TAG = { es: 'es-MX', en: 'en-US', pt: 'pt-BR', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-Hans-CN', ru: 'ru-RU' };
+  const appleTag = (l) => { const c = String(l || '').trim(); return !c || c.includes('-') ? c : (APPLE_TAG[c.toLowerCase()] || c); };
+  // Every TTML document Apple attaches as `ttmlLocalizations` (a string, a list or a map): translations and romanizations.
+  function localizationDocs(attrs) {
+    const out = [];
+    const walk = (v) => {
+      if (typeof v === 'string') { if (v.includes('<')) out.push(v); }
+      else if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === 'object') Object.keys(v).forEach((k) => walk(v[k]));
+    };
+    walk(attrs && attrs.ttmlLocalizations);
+    return out;
+  }
+  // Apple first, for everything: the words, and (when the mode asks) its own translation and romanization,
+  // requested with l[lyrics] / l[script] and extend=ttmlLocalizations, like music.apple.com does.
+  async function fromApple(r, wantTr, wantRm) {
     const ids = [];
     const cands = await candidates(r);
     cands.slice(0, 4).forEach((c) => ids.push(c.id));
     if (r.id && !ids.includes(r.id)) { if (r.rating) ids.unshift(r.id); else ids.push(r.id); }
-    const lang = wantTr ? T.cfg.get('trlang') : '';
+    const lang = T.cfg.get('trlang');
+    const ask = {};
+    if (wantTr) ask['l[lyrics]'] = appleTag(lang);
+    if (wantRm) ask['l[script]'] = 'en-Latn';
+    const extended = Object.keys(ask).length ? Object.assign({ extend: 'ttmlLocalizations' }, ask) : null;
+    let first = null;
+    const missing = (res) => (wantTr && !res.lines.some((l) => l.tr)) || (wantRm && !res.lines.some((l) => l.rm));
     for (const id of ids.slice(0, 5)) {
       for (const kind of ['syllable-lyrics', 'lyrics']) {
-        for (const params of (lang ? [{ l: lang }, {}] : [{}])) {
-          try {
-            const res = await T.mk().api.music('/v1/catalog/' + T.sf() + '/songs/' + id + '/' + kind, params);
-            const ttml = res.data && res.data.data && res.data.data[0] && res.data.data[0].attributes.ttml;
-            if (ttml) {
-              const lines = T.parseTTML(ttml);
-              if (lines.length) return result(lines, 'Apple Music', lines.some((l) => l.s >= 0));
-            }
-          } catch (e) { /* 404: no lyrics for this id/language, try the next */ }
+        const path = '/v1/catalog/' + T.sf() + '/songs/' + id + '/' + kind;
+        let res = null;
+        for (const params of (extended ? [extended, {}] : [{}])) {
+          try { res = await T.mk().api.music(path, params); break; } catch (e) { res = null; /* refused or none: plain next */ }
         }
+        const attrs = res && res.data && res.data.data && res.data.data[0] && res.data.data[0].attributes;
+        if (!attrs) continue;
+        const locs = localizationDocs(attrs);
+        const ttml = attrs.ttml || (typeof attrs.ttmlLocalizations === 'string' ? attrs.ttmlLocalizations : '');
+        if (!ttml) continue;
+        const lines = T.parseTTML(ttml, { lang, locs });
+        if (!lines.length) continue;
+        const got = result(lines, 'Apple Music', lines.some((l) => l.s >= 0));
+        if (!first) first = got;
+        if (!missing(got)) return got;
+        break;                                                  // this edit has none of the extra lines: try its twin
       }
     }
-    return null;
+    return first;
   }
 
   async function fromQq(r) {
@@ -450,11 +478,11 @@
       let p = lyrCache.get(key);
       if (!p) {
         p = (async () => {
-          const wantTr = ['translation', 'both'].includes(T.cfg.get('extra'));
+          const wantTr = ['translation', 'both'].includes(T.cfg.get('extra')), wantRm = ['romanization', 'both'].includes(T.cfg.get('extra'));
           let plain = null;
           for (const [name, fn] of SOURCES) {
             let got = null;
-            try { got = await withTimeout(name === 'Apple' ? fromApple(r, wantTr) : fn(r), name === 'Apple' ? 14000 : 9000); } catch (e) { got = null; }
+            try { got = await withTimeout(name === 'Apple' ? fromApple(r, wantTr, wantRm) : fn(r), name === 'Apple' ? 18000 : 9000); } catch (e) { got = null; }
             if (!got || !got.lines.length) continue;
             if (got.synced) { plain = null; return got; }
             if (!plain) plain = got;
@@ -611,32 +639,63 @@
       }
       return motionCache.get(k);
     },
-    // A looping, muted video element for [video]. Native HLS only (WebView's own player); if it cannot play, or
-    // drops frames (the guard), [fail] is called once and the still stays. page.js lets the motion host through
-    // while this runs.
+    // hls.js comes with the app (assets/web/hls.min.js); the Java side evaluates it on first use. The WebView
+    // often cannot play HLS by itself, and Apple's animated covers are HLS.
+    hls() {
+      if (window.Hls && window.Hls.isSupported && window.Hls.isSupported()) return Promise.resolve(window.Hls);
+      if (this._hls) return this._hls;
+      this._hls = new Promise((res) => {
+        try { window.AmtvNative && window.AmtvNative.loadHls && window.AmtvNative.loadHls(); } catch (e) { /* none */ }
+        let n = 0;
+        const t = setInterval(() => {
+          if (window.Hls && window.Hls.isSupported && window.Hls.isSupported()) { clearInterval(t); res(window.Hls); }
+          else if (++n > 40) { clearInterval(t); res(null); }
+        }, 100);
+      });
+      return this._hls;
+    },
+    // A looping, muted video element for [src]. Played with hls.js (MediaSource) when the WebView cannot play HLS
+    // itself; if it cannot play at all, or drops frames (the guard), [fail] is called once and the still stays.
+    // page.js lets the motion host through while this runs.
     video(src, fail) {
       const v = document.createElement('video');
       v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
       v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
       const log = (m) => { T.art2.diag.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (T.art2.diag.length > 30) T.art2.diag.shift(); };
-      let dead = false;
-      const kill = (why) => { if (dead) return; dead = true; log('stop: ' + why); clearInterval(guard); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } window.__amtvMotion = false; fail && fail(why); };
-      if (!v.canPlayType('application/vnd.apple.mpegurl') && !v.canPlayType('application/x-mpegURL')) { setTimeout(() => kill('no HLS support'), 0); return v; }
+      let dead = false, engine = null, guard = 0, triedHls = false;
+      const stop = () => { clearInterval(guard); try { engine && engine.destroy(); } catch (e) { /* ignore */ } engine = null; try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } window.__amtvMotion = false; };
+      const kill = (why) => { if (dead) return; dead = true; log('stop: ' + why); stop(); fail && fail(why); };
+      v._stop = () => { if (!dead) { dead = true; stop(); } };
       window.__amtvMotion = true;
-      v.addEventListener('error', () => kill('error ' + (v.error && v.error.code)));
+      const useHls = () => {
+        if (triedHls || dead) return kill('no HLS playback');
+        triedHls = true;
+        T.art2.hls().then((Hls) => {
+          if (dead) return;
+          if (!Hls) return kill('hls.js unavailable');
+          log('hls.js');
+          engine = new Hls({ maxBufferLength: 8, maxMaxBufferLength: 12, capLevelToPlayerSize: false, startLevel: -1, enableWorker: false });
+          engine.on(Hls.Events.ERROR, (ev, d) => { log('hls ' + (d && d.details)); if (d && d.fatal) kill('hls ' + d.details); });
+          engine.on(Hls.Events.MANIFEST_PARSED, () => { const p = v.play(); if (p && p.catch) p.catch(() => {}); });
+          engine.loadSource(src);
+          engine.attachMedia(v);
+        });
+      };
+      v.addEventListener('error', () => { log('error ' + (v.error && v.error.code)); if (!engine) { try { v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } useHls(); } });
       v.addEventListener('stalled', () => log('stalled'));
       v.addEventListener('playing', () => log('playing ' + v.videoWidth + 'x' + v.videoHeight));
       let lastDropped = 0, lastTotal = 0, bad = 0;
-      const guard = setInterval(() => {
+      guard = setInterval(() => {
         if (dead || !v.getVideoPlaybackQuality) return;
         const qy = v.getVideoPlaybackQuality(), dd = qy.droppedVideoFrames - lastDropped, tt = qy.totalVideoFrames - lastTotal;
         lastDropped = qy.droppedVideoFrames; lastTotal = qy.totalVideoFrames;
         if (tt > 20 && dd / tt > 0.3) { bad++; log('dropped ' + dd + '/' + tt); } else bad = 0;
         if (bad >= 2) kill('too many dropped frames');
       }, 3000);
-      v.src = src;
-      const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
-      v._stop = () => { if (!dead) { dead = true; clearInterval(guard); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } window.__amtvMotion = false; } };
+      if (v.canPlayType('application/vnd.apple.mpegurl') || v.canPlayType('application/x-mpegURL')) {
+        v.src = src;
+        const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
+      } else useHls();
       return v;
     },
   };

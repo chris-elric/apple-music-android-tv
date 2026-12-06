@@ -139,6 +139,48 @@
 .np .upn .qb { font-size: calc(26 * var(--u)); font-weight: 500; color: rgba(var(--paper), .58); margin-top: 2px; }
 .np .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(var(--paper), .5); font-size: calc(36 * var(--u)); }
 .np .float { will-change: transform; }
+/* ---- the classic layout (Apple TV's lyrics screen): rounded cover on the left, title and artist under it,
+   lyrics on the right; controls at the bottom right while shown, gone a few seconds later ---- */
+.np.std .shade { background: linear-gradient(180deg, rgba(0,0,0,.12), rgba(0,0,0,0) 30%, rgba(0,0,0,.05) 70%, rgba(0,0,0,.2)); }
+.np.std .cvbox { position: absolute; left: var(--cl); top: var(--ct); width: var(--cs); height: var(--cs); z-index: 2; will-change: transform; }
+.np.std .cvsh { position: absolute; inset: 0; border-radius: calc(16 * var(--u)); box-shadow: 0 calc(30 * var(--u)) calc(90 * var(--u)) rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06); }
+.np.std .pane { left: 0; top: 0; width: 100%; height: 100%; border-radius: calc(16 * var(--u)); }
+.np.std .vid { left: 0; top: 0; width: 100%; height: 100%; border-radius: calc(16 * var(--u)); }
+.np.std .scrimb { position: absolute; left: 0; right: 0; bottom: 0; height: 36%; z-index: 3; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.4)); transition: opacity .9s ease; }
+.np.std.idle .scrimb { opacity: 0; }
+.np.std .clock { display: none; }
+.np.std .head { left: var(--cl); width: var(--cs); right: auto; top: calc(var(--ct) + var(--cs) + 30 * var(--u)); text-align: center; }
+.np.std .ti, .np.std .ar { text-align: center; }
+.np.std .marq { text-align: left; }
+.np.std .ti { font-size: calc(36 * var(--u)); line-height: calc(44 * var(--u)); }
+.np.std .ar { font-size: calc(30 * var(--u)); line-height: calc(38 * var(--u)); color: rgba(var(--paper), .66); }
+.np.std .sub { justify-content: center; gap: calc(16 * var(--u)); }
+.np.std .right { left: 43.7%; right: 4.5%; top: calc(60 * var(--u)); bottom: calc(40 * var(--u)); }
+.np.std:not(.idle) .right { -webkit-mask-image: linear-gradient(180deg, transparent, #000 10%, #000 52%, transparent 72%); mask-image: linear-gradient(180deg, transparent, #000 10%, #000 52%, transparent 72%); }
+.np.std .ln { font-size: calc(68 * var(--u)); margin-bottom: calc(60 * var(--u)); color: rgba(var(--acc), .5); }
+.np.std .ln.act { color: rgba(var(--acc), .62); }
+.np.std .ln.act.lt { color: rgba(var(--paper), .98); }
+.np.std .ln.act .w.sung { color: rgba(var(--paper), .98); }
+.np.std .ln.act .w.cur { background-image: linear-gradient(90deg, rgba(var(--paper), .98) 45%, rgba(var(--acc), .62) 55%); }
+.np.std .ln .xl { color: rgba(var(--acc), .62); font-family: inherit; }
+.np.std .ln.act .xl { color: rgba(var(--paper), .85); }
+.np.std .foot { left: var(--cl); right: 4.5%; bottom: calc(44 * var(--u)); padding: 0; border-radius: 0; background: none; border: 0; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; z-index: 5; }
+.np.std .tr { justify-content: flex-end; gap: calc(28 * var(--u)); }
+.np.std .tr2 { display: flex; justify-content: flex-end; gap: calc(28 * var(--u)); margin-top: calc(10 * var(--u)); }
+.np.std .tb { width: calc(68 * var(--u)); height: calc(68 * var(--u)); background: rgba(255,255,255,.16); box-shadow: none; }
+.np.std .tb .ic { font-size: calc(34 * var(--u)); }
+.np.std .tb.sm { width: calc(68 * var(--u)); height: calc(68 * var(--u)); }
+.np.std .tb.big { width: calc(84 * var(--u)); height: calc(84 * var(--u)); background: rgba(255,255,255,.96); color: #17131f; }
+.np.std .tb.big .ic { font-size: calc(44 * var(--u)); }
+.np.std .tb.on { background: rgba(255,255,255,.34); }
+.np.std .tb.focus { background: rgba(255,255,255,.98); color: #17131f; }
+.np.std .pr { margin-top: calc(14 * var(--u)); }
+.np.std .bar { height: calc(9 * var(--u)); background: rgba(255,255,255,.22); }
+.np.std .pr.focus .bar { height: calc(14 * var(--u)); }
+.np.std .fill { background: linear-gradient(90deg, rgba(var(--acc), .98), rgba(255,255,255,.96)); }
+.np.std .tm { font-size: calc(26 * var(--u)); color: rgba(var(--paper), .66); }
 `);
 
   // ---------------------------------------------------------------- colour helpers
@@ -172,7 +214,7 @@
   function leaves(node, out) {
     const kids = [...node.childNodes];
     kids.forEach((c, i) => {
-      if (!isSpan(c) || isBg(c)) return;
+      if (!isSpan(c) || isBg(c) || /x-(translation|roman)/.test(c.getAttribute('ttm:role') || c.getAttribute('role') || '')) return;
       if ([...c.childNodes].some((k) => isSpan(k) && !isBg(k))) return leaves(c, out);
       let ends = /\s$/.test(c.textContent);
       for (let j = i + 1; j < kids.length && !ends; j++) {
@@ -194,27 +236,40 @@
     return out.length === 1 && entries.length > 3 ? entries.map((e) => Object.assign({}, e, { t: e.t.trim() })) : out;
   }
 
-  function parseTTML(xml) {
+  const baseLang = (l) => String(l || '').toLowerCase().split('-')[0];
+  const flat = (n) => n.textContent.replace(/\s+/g, ' ').trim();
+  // opts.lang: the translation language wanted; opts.locs: Apple's extra TTML documents (ttmlLocalizations).
+  function parseTTML(xml, opts) {
+    opts = opts || {};
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     const ps = [...doc.getElementsByTagName('p')];
     const lead = ps.length && ps[0].getAttribute('ttm:agent');
-    // Apple puts the translation in the head, keyed by the line ("L1"…), when the request asked for a language.
-    const trs = {};
-    [...doc.getElementsByTagName('translation')].forEach((t) => {
-      [...t.getElementsByTagName('text')].forEach((x) => { if (x.getAttribute('for')) trs[x.getAttribute('for')] = x.textContent.trim(); });
-    });
-    const rms = {};
-    [...doc.getElementsByTagName('transliteration')].forEach((t) => {
-      [...t.getElementsByTagName('text')].forEach((x) => { if (x.getAttribute('for') && !rms[x.getAttribute('for')]) rms[x.getAttribute('for')] = x.textContent.replace(/\s+/g, ' ').trim(); });
+    const trs = {}, rms = {};
+    const want = baseLang(opts.lang);
+    const docs = [doc].concat((opts.locs || []).map((x) => new DOMParser().parseFromString(x, 'application/xml')));
+    docs.forEach((d) => {
+      // Translations: only the language asked for (when it is known), the first one for each line.
+      [...d.getElementsByTagName('translation')].forEach((t) => {
+        if (want && t.getAttribute('xml:lang') && baseLang(t.getAttribute('xml:lang')) !== want) return;
+        [...t.getElementsByTagName('text')].forEach((x) => { const k = x.getAttribute('for'); if (k && !trs[k] && flat(x)) trs[k] = flat(x); });
+      });
+      // Romanizations (<transliteration>): Latin script ("ja-Latn") first.
+      const tl = [...d.getElementsByTagName('transliteration')].sort((a, b) => /-latn/i.test(b.getAttribute('xml:lang') || '') - /-latn/i.test(a.getAttribute('xml:lang') || ''));
+      tl.forEach((t) => {
+        [...t.getElementsByTagName('text')].forEach((x) => { const k = x.getAttribute('for'); if (k && !rms[k] && flat(x)) rms[k] = flat(x); });
+      });
     });
     return ps.map((p) => {
       const line = { s: ms(p.getAttribute('begin')), e: ms(p.getAttribute('end')), words: merge(leaves(p, [])), bg: null };
       if (isNaN(line.s)) line.s = -1;
       if (isNaN(line.e)) line.e = line.s >= 0 ? line.s + 5000 : -1;
       line.rm = rms[p.getAttribute('itunes:key')] || '';
+      const inl = (re) => { const n = [...p.getElementsByTagName('*')].find((x) => isSpan(x) && re.test(x.getAttribute('ttm:role') || x.getAttribute('role') || '')); return n ? flat(n) : ''; };
+      const itr = inl(/x-translation/), irm = inl(/x-roman/);
       const agent = p.getAttribute('ttm:agent');
       line.duet = !!(lead && agent && agent !== lead);
-      line.tr = trs[p.getAttribute('itunes:key')] || '';
+      line.tr = trs[p.getAttribute('itunes:key')] || itr;
+      if (!line.rm) line.rm = irm;
       const bg = [...p.getElementsByTagName('*')].find((n) => isSpan(n) && isBg(n));
       if (bg) {
         const bw = merge(leaves(bg, []));
@@ -229,8 +284,9 @@
   T.parseTTML = parseTTML;
   // ---------------------------------------------------------------- the screen
 
-  T.screens.nowFull = function (s) {
+  const build = function (s, std) {
     s.el.classList.add('full', 'np');
+    if (std) s.el.classList.add('std');
     s.ghostNav = true;
     const mk = T.mk();
 
@@ -241,9 +297,16 @@
     const paneA = h('canvas', 'pane'), paneB = h('canvas', 'pane');
     s.el.insertBefore(h('div', 'amb', ambBase, ambBloom), s.page);
     s.el.insertBefore(h('div', 'shade'), s.page);
-    s.el.insertBefore(paneA, s.page);
-    s.el.insertBefore(paneB, s.page);
-    s.el.insertBefore(h('div', 'side'), s.page);
+    // The classic layout: a rounded cover (with its animated cover) on the left, lyrics on the right.
+    const cvbox = h('div', 'cvbox', h('div', 'cvsh'), paneA, paneB);
+    if (std) {
+      s.el.insertBefore(cvbox, s.page);
+      s.el.insertBefore(h('div', 'scrimb'), s.page);
+    } else {
+      s.el.insertBefore(paneA, s.page);
+      s.el.insertBefore(paneB, s.page);
+      s.el.insertBefore(h('div', 'side'), s.page);
+    }
 
     const ti = h('div', 'ti'), live = h('div', 'live', 'LIVE');
     const ar = h('div', 'ar');                                 // just a caption: focus skips it
@@ -270,16 +333,22 @@
     const bRepeat = btn('repeat', 'sm', () => { mk.repeatMode = (mk.repeatMode + 1) % 3; sync(); T.toast([T.t('Повтор выключен'), T.t('Повтор песни'), T.t('Повтор всего')][mk.repeatMode]); });
     let showLyr = true;
     try { showLyr = localStorage.getItem(LYRICS_PREF) !== '0'; } catch (e) {}
-    const bLyr = btn('lyrics', 'sm', () => {
-      showLyr = !showLyr;
+    const setLyr = (v) => {
+      showLyr = v;
       try { localStorage.setItem(LYRICS_PREF, showLyr ? '1' : '0'); } catch (e) {}
       bLyr.classList.toggle('on', showLyr);
+      if (bQueue) bQueue.classList.toggle('on', !showLyr);
       loadLyrics();
-    });
+    };
+    const bLyr = btn('lyrics', 'sm', () => setLyr(std ? true : !showLyr));
+    const bQueue = std ? btn('queue', 'sm', () => setLyr(false)) : null;
     bLyr.classList.toggle('on', showLyr);
+    if (bQueue) bQueue.classList.toggle('on', !showLyr);
     const fill = h('div', 'fill'), tNow = h('span', null, '0:00'), tDur = h('span', null, '0:00');
     const pr = h('div', { class: 'pr f row', onok: () => bPlay._onok() }, h('div', 'bar', fill), h('div', 'tm', tNow, tDur));
-    const foot = h('div', 'foot', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr), pr);
+    const foot = std
+      ? h('div', 'foot', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat), pr, h('div', 'tr2 row', bLyr, bQueue))
+      : h('div', 'foot', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr), pr);
     const head = h('div', 'head', live, ti, h('div', 'sub', ar, atm));
     const lyr = h('div', 'lyr'), right = h('div', 'right', lyr);
     const empty = h('div', 'empty', T.t('Сейчас ничего не играет'));
@@ -290,6 +359,11 @@
     function applyScale() {
       const hh = window.innerHeight || 540;
       s.el.style.setProperty('--u', Math.max(0.45, Math.min(2.2, hh / 1080)).toFixed(4) + 'px');
+      // The classic layout's cover: 27.5 % of the width, square, from 9.5 % across and 20.5 % down (as on Apple TV).
+      const ww = window.innerWidth || 960;
+      s.el.style.setProperty('--cs', Math.round(ww * 0.275) + 'px');
+      s.el.style.setProperty('--cl', Math.round(ww * 0.095) + 'px');
+      s.el.style.setProperty('--ct', Math.round(hh * 0.205) + 'px');
     }
     try { document.fonts.ready.then(() => { marquee(ti); marquee(ar); }); } catch (e) {}   // measured again once SF Pro is in
     applyScale();
@@ -441,7 +515,20 @@
     // The cover is drawn once per song into a canvas as big as its pane, and its right edge is made
     // transparent in the same pass (destination-in): the dissolve into the colour field costs nothing
     // while it is on screen, where a CSS mask would redraw a full-height layer.
+    // The classic layout's cover: the whole picture, square, as sharp as the screen allows.
+    function drawSquare(cv, img) {
+      const dpr = window.devicePixelRatio || 1;
+      const S = Math.max(64, Math.min(1100, Math.round((window.innerWidth || 960) * 0.275 * dpr)));
+      if (cv.width !== S) cv.width = S;
+      if (cv.height !== S) cv.height = S;
+      const x = cv.getContext('2d');
+      x.clearRect(0, 0, S, S);
+      x.imageSmoothingQuality = 'high';
+      const m = Math.min(img.width, img.height);
+      x.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+    }
     function drawPane(cv, img) {
+      if (std) return drawSquare(cv, img);
       const dpr = window.devicePixelRatio || 1;
       const W = Math.min(1280, Math.round((window.innerWidth || 960) * PANE * dpr));
       const H = Math.min(1080, Math.round((window.innerHeight || 540) * dpr));
@@ -471,17 +558,23 @@
       x.fillStyle = '#08090d';
       x.fillRect(0, 0, AMB_W, AMB_H);
       x.imageSmoothingQuality = 'high';
-      x.filter = 'blur(10px) saturate(1.35)';
+      x.filter = 'blur(10px) saturate(' + (std ? '1.75' : '1.35') + ')';
       const m = 28;                                            // overscan: a blur fades out towards the edges
       const dw = AMB_W + 2 * m, dh = AMB_H + 2 * m;
       const sc = Math.max(dw / img.width, dh / img.height), sw = dw / sc, sh = dh / sc;
       x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, -m, -m, dw, dh);
       x.filter = 'none';
       // The field is always dimmed (type must read on it) and more so when the cover is light, as Apple does it.
-      const px = x.getImageData(0, 0, AMB_W, AMB_H).data;
-      let sum = 0;
-      for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
-      const lum = sum / (px.length / 4) / 255, k = Math.min(0.7, 0.3 + Math.max(0, lum - 0.4));
+      // Reading the pixels is refused for a picture from another site without CORS: then the cover's own
+      // colour (Apple sends it) stands in for the measurement. The field must never end up blank.
+      let lum = bgLum;
+      try {
+        const px = x.getImageData(0, 0, AMB_W, AMB_H).data;
+        let sum = 0;
+        for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+        lum = sum / (px.length / 4) / 255;
+      } catch (e) { /* tainted canvas */ }
+      const k = std ? Math.min(0.4, 0.05 + Math.max(0, lum - 0.42)) : Math.min(0.7, 0.3 + Math.max(0, lum - 0.4));
       x.fillStyle = 'rgba(8,9,13,' + k.toFixed(3) + ')';
       x.fillRect(0, 0, AMB_W, AMB_H);
       return c;
@@ -519,13 +612,29 @@
     }
 
     // The accent and the tint of the lyrics side come from the cover's own colour (Apple sends it with it).
+    let bgLum = 0.35;
     function setColors(art) {
-      const base = lift(hexRgb(art && art.bgColor));
+      const raw = hexRgb(art && art.bgColor);
+      bgLum = (0.2126 * raw[0] + 0.7152 * raw[1] + 0.0722 * raw[2]) / 255;
+      const base = lift(raw);
       s.el.style.setProperty('--acc', mixRgb(base, [255, 255, 255], 0.6).join(','));
       s.el.style.setProperty('--tint', base.join(','));
     }
 
     let paneFront = paneA, artFor = '', curImg = null, paneTimer = 0;
+    // Covers come from another site: asked for with CORS first (so the pixels may be measured), plainly if refused.
+    function loadImg(url) {
+      return new Promise((res) => {
+        const go = (cors) => {
+          const im = new Image();
+          if (cors) im.crossOrigin = 'anonymous';
+          im.onload = () => res(im);
+          im.onerror = () => (cors ? go(false) : res(null));
+          im.src = url;
+        };
+        go(true);
+      });
+    }
     let vidEl = null, bandEl = null;
     function dropVideo() {
       if (vidEl) { vidEl._stop && vidEl._stop(); vidEl.remove(); vidEl = null; }
@@ -539,7 +648,17 @@
       const W = Math.min(1280, Math.round((window.innerWidth || 960) * PANE * dpr)), H = Math.min(1080, Math.round((window.innerHeight || 540) * dpr));
       b.width = W; b.height = H;
       const x = b.getContext('2d');
-      x.drawImage(ambBase, 0, 0, AMB_W * PANE, AMB_H, 0, 0, W, H);
+      // The field as it is on screen (its CSS scale; the slow drift is small enough not to show at the seam).
+      const FW = W / PANE;
+      [[ambBase, 1.22, 1], [ambBloom, 1.42, 0.48]].forEach(([cv, sc, al]) => {
+        x.globalAlpha = al;
+        x.save();
+        x.translate(FW / 2, H / 2);
+        x.scale(sc, sc);
+        x.drawImage(cv, -FW / 2, -H / 2, FW, H);
+        x.restore();
+      });
+      x.globalAlpha = 1;
       const g = x.createLinearGradient(0, 0, W / PANE, 0);
       g.addColorStop(0, 'rgba(0,0,0,0)');
       PANE_FADE.forEach((p) => g.addColorStop(p[0], 'rgba(0,0,0,' + (1 - p[1]).toFixed(3) + ')'));
@@ -553,7 +672,7 @@
       T.art2.still(np).then(async (urls) => {
         for (const u of urls) {
           if (itemKey !== key) return;
-          const ok = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = u; });
+          const ok = await loadImg(u);
           if (!ok) continue;
           if (itemKey !== key) return;
           showImg(ok, 'hq:' + u, false);
@@ -566,11 +685,13 @@
         const v = T.art2.video(m.video, () => { dropVideo(); });
         v.className = 'vid';
         vidEl = v;
-        s.el.insertBefore(v, s.page.previousSibling || s.page);
+        if (std) cvbox.append(v); else s.el.insertBefore(v, s.page.previousSibling || s.page);
         v.addEventListener('playing', () => {
           if (vidEl !== v || itemKey !== key) return;
-          bandEl = drawBand();
-          s.el.insertBefore(bandEl, s.page.previousSibling || s.page);
+          if (!std) {
+            bandEl = drawBand();
+            s.el.insertBefore(bandEl, s.page.previousSibling || s.page);
+          }
           requestAnimationFrame(() => { v.classList.add('on'); });
         }, { once: true });
       }).catch(() => {});
@@ -594,13 +715,11 @@
       artFor = url;
       dropVideo();
       if (np) setTimeout(() => upgradeArt(np, itemKey), 400);
-      const img = new Image();
-      img.onload = () => {
+      loadImg(url).then((img) => {
         if (artFor !== url) return;                            // a newer song already asked
+        if (!img) { artFor = ''; return; }
         showImg(img, url, true);
-      };
-      img.onerror = () => { if (artFor === url) artFor = ''; };
-      img.src = url;
+      });
     }
 
     // ---- the colour field drifts: two layers on slow paths (a Lissajous of periods around 30 s).
@@ -695,7 +814,7 @@
 
     function scrollTo(i, animate) {
       const el = lineEls[i];
-      const y = el ? el.offsetTop - (s.el.clientHeight * 0.438 - right.offsetTop) : 0;
+      const y = el ? el.offsetTop - (s.el.clientHeight * (std ? 0.375 : 0.438) - right.offsetTop) : 0;
       lyr.style.transition = animate === false ? 'none' : '';
       lyr.style.transform = 'translateY(' + (-y) + 'px)';
     }
@@ -704,7 +823,7 @@
     function plainScroll() {
       if (!lines || !lines.plainOnly) return;
       const dur = (mk.currentPlaybackDuration || 0) * 1000;
-      const first = lineEls[0] ? lineEls[0].offsetTop : 0, anchorY = s.el.clientHeight * 0.438 - right.offsetTop;
+      const first = lineEls[0] ? lineEls[0].offsetTop : 0, anchorY = s.el.clientHeight * (std ? 0.375 : 0.438) - right.offsetTop;
       const range = Math.max(0, lyr.offsetHeight - first - s.el.clientHeight * 0.3);
       const p = dur > 0 ? Math.max(0, Math.min(1, pos() / dur)) : 0;
       const at = (f) => 'translateY(' + (-(first - anchorY + range * f)) + 'px)';
@@ -911,7 +1030,7 @@
     // cost of ten composites a second — not a 60 fps animation. The same tick moves the colour field.
     // (The title's padding leaves room for its shadow: overflow:hidden, needed for the ellipsis, clips.)
     const FLOAT_X = 12, FLOAT_Y = 8, FLOAT_PX = 97, FLOAT_PY = 131;   // reach (px), periods (s)
-    const floaters = [head, clock].map((el) => {
+    const floaters = (std ? [head, right, cvbox] : [head, right, clock]).map((el) => {
       el.classList.add('float');
       return { mx: mover(el, 'x', FLOAT_X), my: mover(el, 'y', FLOAT_Y) };
     });
@@ -953,9 +1072,7 @@
   // Starting something from anywhere: go to Now Playing.
   // One screen, two layouts: the full-screen animated one (this file) or the standard one (tv_player_std.js),
   // chosen in Settings. Rebuilt whenever Now Playing is opened, so a change applies at once.
-  T.screens.now = function (s, params) {
-    return (T.cfg.get('full') ? T.screens.nowFull : T.screens.nowStd)(s, params);
-  };
+  T.screens.now = function (s, params) { return build(s, !T.cfg.get('full')); };
   T.onPlay = () => { T.calmNext = true; T.tab('now', true); };
 
 })();

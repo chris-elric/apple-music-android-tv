@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-debug-apk:
@@ -40,6 +40,13 @@ jobs:
 
       - name: Install Android platform and build tools
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Use a current hls.js for animated covers (the repository carries an older fallback)
+        run: |
+          curl -fsSL --retry 3 https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js -o "$RUNNER_TEMP/hls.min.js" \
+            && [ "$(stat -c %s "$RUNNER_TEMP/hls.min.js")" -gt 200000 ] \
+            && cp "$RUNNER_TEMP/hls.min.js" assets/web/hls.min.js \
+            && echo "hls.js 1.5.17 in use" || echo "keeping the bundled hls.js"
 
       - name: Create temporary Android debug keystore
         run: |
@@ -67,3 +74,14 @@ jobs:
           path: build/amtv.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish the APK as a pre-release (easy to download on a phone)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/amtv.apk "$RUNNER_TEMP/AMTV-debug.apk"
+          gh release delete debug-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create debug-latest "$RUNNER_TEMP/AMTV-debug.apk" -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "AMTV debug (latest build of now-playing-airplay-style)" \
+            --notes "Debug build of commit $GITHUB_SHA. Install with adb or a file manager."
