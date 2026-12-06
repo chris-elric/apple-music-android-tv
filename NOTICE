@@ -11,7 +11,9 @@ Version 2.0: https://github.com/google/material-design-icons/blob/master/LICENSE
 Trademarks
 ----------
 Apple, Apple Music and Apple ID are trademarks of Apple Inc. This project is not
-affiliated with, authorized or endorsed by Apple Inc. It contains no Apple fonts,
-icons or logos (the Now Playing screen uses SF Pro Display if you place its three .otf files in
-assets/fonts/ yourself: they are git-ignored, not part of this project, and their license is Apple's), and it does not circumvent DRM: playback is done by Apple's own web
+affiliated with, authorized or endorsed by Apple Inc. It contains no Apple icons or logos. The Now Playing screen is set in SF Pro Display
+(assets/fonts/SF-Pro-Display-Regular|Medium|Bold.otf), (c) Apple Inc.: those three files are NOT
+covered by this project's MIT license, they remain under Apple's own font license (the text is
+embedded in each file), and whoever redistributes this repository is responsible for having the
+right to do so. Delete them and the screen falls back to the system font. It does not circumvent DRM: playback is done by Apple's own web
 player (music.apple.com) with the device's Widevine.

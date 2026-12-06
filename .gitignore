@@ -3,7 +3,3 @@ build-dev/
 shots/
 local.mk
 .DS_Store
-
-# SF Pro Display for the Now Playing screen: optional, Apple's font, never committed (see NOTICE)
-assets/fonts/*.otf
-assets/fonts/*.ttf

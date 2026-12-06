@@ -1,6 +1,9 @@
 // Now Playing, in the look of Airplay Speaker: the cover fills the left of the screen and dissolves into a
 // blurred colour field made from the same cover (which drifts slowly); the title, the word-synced lyrics
-// (or Up next) and the controls sit on the right, set in SF Pro Display when the build ships it.
+// (with Apple's translation under each line when it sends one) and the controls sit on the right, set in
+// SF Pro Display. The controls live on a frosted-glass panel that appears on the first key and fades away
+// again after a few seconds, leaving only the cover, the title and the lyrics.
+// All sizes are in "1080p pixels" (--u = one of them), so the screen looks the same on any TV resolution.
 // Built for a Mali-G31: everything that is blurred or faded is painted once per song into a canvas (the
 // fade into the colour field is baked into the cover's own pixels: no mask layer), the colour field is a
 // 128x72 texture stretched by the GPU and moved at 10 Hz by paused animations, lyrics advance on timers
@@ -11,112 +14,124 @@
   if (!T) return;
   const h = T.h;
   const LEAD_MS = 200;                                        // lyrics a touch early read as in sync
-  const CHROME_MS = 7000;
+  const CHROME_MS = 5000;
 
-  const LYRICS_PREF = 'amtv.lyrics';                          // off unless asked for (Up next is shown instead)
+  const LYRICS_PREF = 'amtv.lyrics';                          // on unless switched off ('0'); off shows Up next
 
   const AMB_W = 128, AMB_H = 72;                              // the colour field: tiny, stretched by the GPU
   const PANE = 0.62;                                          // the sharp cover owns the left 62 % of the screen
   // Where the cover is still opaque on its way into the colour field, as a share of the screen's width.
   const PANE_FADE = [[0.28, 1], [0.32, 0.98], [0.36, 0.91], [0.40, 0.78], [0.44, 0.58], [0.48, 0.34], [0.52, 0.14], [0.56, 0.03], [0.60, 0]];
 
-  // SF Pro Display: three files in assets/fonts/ (served as /amtv/…, see MainActivity). They are optional and
-  // not part of this repository: without them the system font is used and nothing else changes.
+  // SF Pro Display: three files in assets/fonts/ (served as /amtv/…, see MainActivity and NOTICE). Should one
+  // be missing the system font takes its place and nothing else changes.
   (function () {
     if (document.getElementById('amtv-sfpro')) return;
-    const faces = [['regular', 400], ['medium', 500], ['bold', 700]];
+    const faces = [['Regular', 400], ['Medium', 500], ['Bold', 700]];
     const st = document.createElement('style');
     st.id = 'amtv-sfpro';
-    st.textContent = faces.map((f) => '@font-face{font-family:"SF Pro Display";src:url(/amtv/sf_pro_display_' + f[0]
+    st.textContent = faces.map((f) => '@font-face{font-family:"SF Pro Display";src:url(/amtv/SF-Pro-Display-' + f[0]
       + '.otf) format("opentype");font-weight:' + f[1] + ';font-display:swap}').join('');
     document.head.append(st);
     try { faces.forEach((f) => document.fonts.load(f[1] + ' 16px "SF Pro Display"').catch(() => {})); } catch (e) {}
   })();
 
   T.css(`
-.np { background: #08090d; isolation: isolate; --s: .88; --acc: 250,35,59; --tint: 0,0,0; --paper: 249,248,251;
-  font-family: "SF Pro Display", "AMTV Brand", Roboto, "Noto Sans", system-ui, sans-serif; }
+.np { background: #08090d; isolation: isolate; --u: .5px; --acc: 168,176,255; --tint: 22,24,44; --paper: 255,255,255;
+  font-family: "SF Pro Display", "AMTV Brand", Roboto, "Noto Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .np .amb { position: absolute; inset: 0; overflow: hidden; z-index: 0; }
 .np .amb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .np .amb .bloom { opacity: .48; }
 .np .shade { position: absolute; inset: 0; z-index: 1; background:
-  linear-gradient(180deg, rgba(0,0,0,.075), transparent 42%, rgba(0,0,0,.08) 72%, rgba(0,0,0,.46)),
+  linear-gradient(180deg, rgba(0,0,0,.34), rgba(0,0,0,.1) 38%, rgba(0,0,0,.06) 70%, rgba(0,0,0,.42)),
   linear-gradient(90deg, rgba(0,0,0,.14), rgba(0,0,0,.012) 48%, rgba(0,0,0,.17)),
   radial-gradient(ellipse at 50% 50%, rgba(255,255,255,.055), transparent 46%, rgba(0,0,0,.1)); }
 .np .pane { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 2; opacity: 0; transition: opacity .9s ease; }
 .np .pane.on { opacity: 1; }
 .np .pane.top { z-index: 3; }
 .np .side { position: absolute; inset: 0; z-index: 4; background:
-  linear-gradient(90deg, rgba(0,0,0,0) 44%, rgba(0,0,0,.012) 50%, rgba(0,0,0,.05) 56%, rgba(0,0,0,.12) 64%, rgba(0,0,0,.19) 74%, rgba(0,0,0,.24) 88%, rgba(0,0,0,.26)),
+  linear-gradient(90deg, rgba(0,0,0,0) 44%, rgba(0,0,0,.02) 50%, rgba(0,0,0,.08) 56%, rgba(0,0,0,.2) 64%, rgba(0,0,0,.33) 74%, rgba(0,0,0,.43) 88%, rgba(0,0,0,.47)),
   linear-gradient(90deg, transparent 40%, rgba(var(--tint), .16)); }
 .np .page { position: absolute; inset: 0; padding: 0; transition: none; z-index: 5; }
-.np.noanim .foot { transition: none !important; }
 
-.np .head { position: absolute; left: 58.6%; right: calc(40px * var(--s)); top: 10.8%; }
-.np .live { display: inline-block; background: #fa233b; color: #fff; font-size: calc(11px * var(--s)); font-weight: 700; letter-spacing: 1.5px;
-  padding: 3px 10px; border-radius: 10px; margin-bottom: calc(8px * var(--s)); }
+/* title, artist, Dolby Atmos */
+.np .head { position: absolute; left: 58.5%; right: calc(70 * var(--u)); top: calc(112 * var(--u)); }
+.np .live { display: inline-block; background: rgba(255,255,255,.9); color: rgba(0,0,0,.82); font-size: calc(20 * var(--u)); font-weight: 700;
+  letter-spacing: .14em; padding: calc(3 * var(--u)) calc(14 * var(--u)); border-radius: 99px; margin-bottom: calc(14 * var(--u)); }
 .np .ti, .np .ar { transition: opacity .25s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-.np .ti { padding: 2px 0 5px; font-size: calc(22px * var(--s)); line-height: calc(27px * var(--s)); font-weight: 700; color: rgb(var(--paper));
-  text-shadow: 0 2px 10px rgba(0,0,0,.4); }
-.np .ar { margin-top: calc(3px * var(--s)); padding: 1px 0 3px; font-size: calc(15px * var(--s)); font-weight: 500; color: rgba(var(--paper), .78); }
+.np .ti { padding: 2px 0 calc(6 * var(--u)); font-size: calc(39 * var(--u)); line-height: calc(46 * var(--u)); font-weight: 700; letter-spacing: -.01em;
+  color: rgb(var(--paper)); text-shadow: 0 2px 14px rgba(0,0,0,.35); }
+.np .sub { display: flex; align-items: center; gap: calc(20 * var(--u)); margin-top: calc(2 * var(--u)); }
+.np .ar { flex: 0 1 auto; min-width: 0; padding: 1px 0 3px; font-size: calc(26 * var(--u)); line-height: calc(34 * var(--u)); font-weight: 500;
+  color: rgba(var(--paper), .82); }
+.np .atm { flex: none; font-size: calc(28 * var(--u)); font-weight: 500; letter-spacing: .01em; color: rgba(var(--paper), .7); white-space: nowrap; }
 .np .marq { text-overflow: clip; }
 .np .marq > span { display: inline-block; will-change: transform; transition: opacity .35s; }
 .np .swap { opacity: 0; }
+.np .clock { position: absolute; right: calc(56 * var(--u)); top: calc(48 * var(--u)); font-size: calc(30 * var(--u)); font-weight: 500;
+  color: rgba(var(--paper), .8); transition: opacity .45s ease; }
+.np.idle .clock { opacity: 0; transition: opacity .9s ease; }
 
-.np .foot { position: absolute; left: 58.6%; right: calc(28px * var(--s)); bottom: calc(22px * var(--s)); transition: opacity .25s; }
-.np.idle .foot { opacity: 0; transition: opacity 1.6s; }
-.np.idle .focus { background: transparent !important; box-shadow: none !important; border-color: transparent !important; }
+/* the controls: a frosted-glass panel that blurs whatever is behind it, only while it is shown */
+.np .foot { position: absolute; left: calc(58.5% - 40 * var(--u)); right: calc(3.9% - 40 * var(--u)); bottom: calc(48 * var(--u));
+  padding: calc(34 * var(--u)) calc(40 * var(--u)) calc(26 * var(--u)); border-radius: calc(54 * var(--u));
+  background: linear-gradient(180deg, rgba(255,255,255,.17), rgba(255,255,255,.07)), rgba(var(--tint), .3);
+  -webkit-backdrop-filter: blur(calc(40 * var(--u))) saturate(1.7); backdrop-filter: blur(calc(40 * var(--u))) saturate(1.7);
+  border: 1px solid rgba(255,255,255,.2);
+  box-shadow: 0 calc(26 * var(--u)) calc(80 * var(--u)) rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.3);
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity .45s ease, transform .6s cubic-bezier(.2,.8,.2,1); }
+.np.idle .foot { opacity: 0; visibility: hidden; transform: translateY(calc(26 * var(--u)));
+  transition: opacity .9s ease, transform .9s ease, visibility 0s linear .9s; }
+.np.noanim .foot { transition: none !important; }
 .np .tr { display: flex; justify-content: space-between; align-items: center; }
-.np .tb { width: calc(46px * var(--s)); height: calc(46px * var(--s)); border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  color: rgba(var(--paper), .9); border: 1px solid rgba(255,255,255,.28); box-shadow: 0 2px 8px rgba(0,0,0,.3);
-  background: radial-gradient(circle at 12% 0, rgba(255,255,255,.085), transparent 82%),
-    linear-gradient(135deg, rgba(255,255,255,.115), rgba(var(--acc), .07) 50%, rgba(7,16,25,.34));
-  transition: transform .15s, border-color .15s, color .15s; }
-.np .tb .ic { font-size: calc(24px * var(--s)); }
-.np .tb.big { width: calc(56px * var(--s)); height: calc(56px * var(--s)); }
-.np .tb.big .ic { font-size: calc(32px * var(--s)); }
-.np .tb.sm { width: calc(38px * var(--s)); height: calc(38px * var(--s)); color: rgba(var(--paper), .68); }
-.np .tb.sm .ic { font-size: calc(19px * var(--s)); }
-.np .tb.on { color: rgb(var(--acc)); }
-.np .tb.fav.on { color: #fa233b; }
-.np .tb.focus { transform: scale(1.1); border-color: rgba(255,255,255,.82); color: #fff;
-  background: radial-gradient(circle at 12% 0, rgba(255,255,255,.15), transparent 82%),
-    linear-gradient(135deg, rgba(255,255,255,.2), rgba(var(--acc), .15) 50%, rgba(7,16,25,.44));
-  box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 8px 20px rgba(0,0,0,.45); }
-.np .pr { margin-top: calc(14px * var(--s)); padding: 6px 0; }
-.np .bar { height: 3px; border-radius: 3px; background: rgba(var(--paper), .24); overflow: hidden; transition: height .15s; }
-.np .pr.focus .bar { height: 6px; }
-.np .fill { height: 100%; background: linear-gradient(90deg, rgba(var(--acc), .82), rgba(var(--paper), .96)); transform-origin: 0 50%; transform: scaleX(0); }
-.np .tm { display: flex; justify-content: space-between; font-size: calc(10px * var(--s)); font-weight: 500; color: rgba(var(--paper), .84);
-  margin-top: 5px; font-variant-numeric: tabular-nums; }
+.np .tb { width: calc(84 * var(--u)); height: calc(84 * var(--u)); border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: rgba(var(--paper), .92); background: rgba(255,255,255,.13); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14);
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), background .18s, color .18s, box-shadow .18s; }
+.np .tb .ic { font-size: calc(42 * var(--u)); }
+.np .tb.big { width: calc(108 * var(--u)); height: calc(108 * var(--u)); }
+.np .tb.big .ic { font-size: calc(56 * var(--u)); }
+.np .tb.sm { width: calc(70 * var(--u)); height: calc(70 * var(--u)); color: rgba(var(--paper), .72); }
+.np .tb.sm .ic { font-size: calc(34 * var(--u)); }
+.np .tb.on { background: rgba(255,255,255,.27); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.32); }
+.np .tb.focus { transform: scale(1.14); background: rgba(255,255,255,.95); color: #0b0c10; box-shadow: 0 calc(14 * var(--u)) calc(36 * var(--u)) rgba(0,0,0,.4); }
+.np .pr { margin-top: calc(26 * var(--u)); padding: calc(10 * var(--u)) 0; }
+.np .bar { height: calc(7 * var(--u)); min-height: 3px; border-radius: 99px; background: rgba(255,255,255,.28); overflow: hidden; transition: height .15s; }
+.np .pr.focus .bar { height: calc(13 * var(--u)); }
+.np .fill { height: 100%; background: rgba(255,255,255,.96); transform-origin: 0 50%; transform: scaleX(0); }
+.np .tm { display: flex; justify-content: space-between; font-size: calc(22 * var(--u)); font-weight: 500; color: rgba(var(--paper), .72);
+  margin-top: calc(10 * var(--u)); font-variant-numeric: tabular-nums; }
 
-.np .right { position: absolute; left: 58.6%; right: calc(28px * var(--s)); top: 21.5%; bottom: calc(112px * var(--s)); overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, transparent, #000 9%, #000 90%, transparent); mask-image: linear-gradient(180deg, transparent, #000 9%, #000 90%, transparent); }
+/* lyrics: the line being sung sits at 44 % of the height, as on Apple's own screens */
+.np .right { position: absolute; left: 58.5%; right: 3.9%; top: calc(236 * var(--u)); bottom: calc(30 * var(--u)); overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 10%, #000 84%, transparent); mask-image: linear-gradient(180deg, transparent, #000 10%, #000 84%, transparent); }
 .np .lyr { position: absolute; left: 0; right: 0; top: 0; transition: transform .45s cubic-bezier(.2, .72, .2, 1); will-change: transform; }
-.np .ln { font-size: calc(27px * var(--s)); line-height: 1.26; font-weight: 700; letter-spacing: -.2px; margin: 0 0 calc(18px * var(--s));
-  color: rgba(var(--paper), .35); transform: scale(.86); transform-origin: 0 50%; transition: transform .3s, color .25s, filter .35s; }
-.np .ln.act { transform: none; color: rgba(var(--paper), .48); }
+.np .ln { font-size: calc(72 * var(--u)); line-height: 1.17; font-weight: 700; letter-spacing: -.012em; margin: 0 0 calc(76 * var(--u));
+  color: rgba(var(--paper), .42); transform: scale(.934); transform-origin: 0 50%; transition: transform .3s, color .25s, filter .35s; }
+.np .ln.act { transform: none; color: rgba(var(--paper), .5); }
 .np .ln.act.lt { color: rgba(var(--paper), .98); }
 .np .ln.duet { text-align: right; transform-origin: 100% 50%; }
 .np .ln.plain { transform: scale(.92); color: rgba(var(--paper), .6); }
 .np .ln .w { white-space: pre; }
 .np .ln.act .w.sung { color: rgba(var(--paper), .98); }
 .np .ln.act .w.cur { color: transparent; -webkit-background-clip: text; background-clip: text;
-  background-image: linear-gradient(90deg, rgba(var(--paper), .98) 45%, rgba(var(--paper), .48) 55%); background-size: 220% 100%; background-position: 100% 0; }
-.np .ln .bgv { display: block; font-size: .66em; font-weight: 500; color: rgba(var(--paper), .35); margin-top: 2px; }
+  background-image: linear-gradient(90deg, rgba(var(--paper), .98) 45%, rgba(var(--paper), .5) 55%); background-size: 220% 100%; background-position: 100% 0; }
+.np .ln .xl { display: block; font-size: .5em; line-height: 1.2; font-weight: 700; letter-spacing: 0; margin-top: .26em; color: rgba(var(--paper), .5); }
+.np .ln.act .xl { color: rgba(var(--paper), .8); }
+.np .ln .bgv { display: block; font-size: .6em; font-weight: 500; color: rgba(var(--paper), .35); margin-top: .1em; }
 .np .ln.act .bgv { color: rgba(var(--paper), .7); }
-.np .ln.b2 { filter: blur(calc(1.2px * var(--s))); }
-.np .ln.b3 { filter: blur(calc(2.2px * var(--s))); }
-.np .ln.b4 { filter: blur(calc(3.2px * var(--s))); }
+.np .ln.b1 { filter: blur(calc(3.2 * var(--u))); }
+.np .ln.b2 { filter: blur(calc(5 * var(--u))); }
+.np .ln.b3 { filter: blur(calc(7 * var(--u))); }
+.np .ln.b4 { filter: blur(calc(9 * var(--u))); }
 .np .upn { position: absolute; left: 0; right: 0; top: 0; }
-.np .upn h3 { font-size: calc(12px * var(--s)); font-weight: 700; letter-spacing: .9px; text-transform: uppercase; color: rgba(var(--paper), .54);
-  margin: 0 0 calc(12px * var(--s)); }
-.np .upn .qi { padding: calc(7px * var(--s)) 0; }
+.np .upn h3 { font-size: calc(24 * var(--u)); font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: rgba(var(--paper), .54);
+  margin: 0 0 calc(24 * var(--u)); }
+.np .upn .qi { padding: calc(14 * var(--u)) 0; }
 .np .upn .qa, .np .upn .qb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np .upn .qa { font-size: calc(18px * var(--s)); line-height: 1.25; font-weight: 700; color: rgba(var(--paper), .92); }
-.np .upn .qb { font-size: calc(13px * var(--s)); font-weight: 500; color: rgba(var(--paper), .58); margin-top: 1px; }
-.np .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(var(--paper), .5); font-size: 18px; }
-.np .clock { position: absolute; right: calc(27px * var(--s)); top: calc(24px * var(--s)); font-size: calc(15px * var(--s)); font-weight: 500; color: rgba(var(--paper), .8); }
+.np .upn .qa { font-size: calc(36 * var(--u)); line-height: 1.25; font-weight: 700; color: rgba(var(--paper), .92); }
+.np .upn .qb { font-size: calc(26 * var(--u)); font-weight: 500; color: rgba(var(--paper), .58); margin-top: 2px; }
+.np .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(var(--paper), .5); font-size: calc(36 * var(--u)); }
 .np .float { will-change: transform; }
 `);
 
@@ -177,11 +192,17 @@
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     const ps = [...doc.getElementsByTagName('p')];
     const lead = ps.length && ps[0].getAttribute('ttm:agent');
+    // Apple puts the translation in the head, keyed by the line ("L1"…), when the request asked for a language.
+    const trs = {};
+    [...doc.getElementsByTagName('translation')].forEach((t) => {
+      [...t.getElementsByTagName('text')].forEach((x) => { if (x.getAttribute('for')) trs[x.getAttribute('for')] = x.textContent.trim(); });
+    });
     return ps.map((p) => {
       const line = { s: ms(p.getAttribute('begin')), e: ms(p.getAttribute('end')), words: merge(leaves(p, [])), bg: null };
       if (isNaN(line.e)) line.e = line.s + 5000;
       const agent = p.getAttribute('ttm:agent');
       line.duet = !!(lead && agent && agent !== lead);
+      line.tr = trs[p.getAttribute('itunes:key')] || '';
       const bg = [...p.getElementsByTagName('*')].find((n) => isSpan(n) && isBg(n));
       if (bg) {
         const bw = merge(leaves(bg, []));
@@ -197,12 +218,17 @@
   async function lyricsFor(id) {
     if (lyricsCache.has(id)) return lyricsCache.get(id);
     const p = (async () => {
+      // In the TV's own language when it is not English (that is when the translation under each line is useful).
+      const lang = String(navigator.language || '').replace('_', '-');
+      const asks = lang && !/^en\b/i.test(lang) ? [{ l: lang }, {}] : [{}];
       for (const kind of ['syllable-lyrics', 'lyrics']) {
-        try {
-          const r = await T.mk().api.music('/v1/catalog/' + T.sf() + '/songs/' + id + '/' + kind, {});
-          const ttml = r.data && r.data.data && r.data.data[0] && r.data.data[0].attributes.ttml;
-          if (ttml) { const lines = parseTTML(ttml); if (lines.length) return lines; }
-        } catch (e) { /* 404 when a song has none */ }
+        for (const q of asks) {
+          try {
+            const r = await T.mk().api.music('/v1/catalog/' + T.sf() + '/songs/' + id + '/' + kind, q);
+            const ttml = r.data && r.data.data && r.data.data[0] && r.data.data[0].attributes.ttml;
+            if (ttml) { const lines = parseTTML(ttml); if (lines.length) return lines; }
+          } catch (e) { /* 404 when a song has none, or the language is not offered: ask again plainly */ }
+        }
       }
       return null;
     })();
@@ -231,6 +257,8 @@
 
     const ti = h('div', 'ti'), live = h('div', 'live', 'LIVE');
     const ar = h('div', 'ar');                                 // just a caption: focus skips it
+    const atm = h('div', 'atm', 'Dolby Atmos');
+    atm.hidden = true;
     const btn = (icon, cls, run) => h('div', { class: 'tb f ' + (cls || ''), onok: run }, T.icon(icon));
     const bShuffle = btn('shuffle', 'sm', () => { mk.shuffleMode = mk.shuffleMode ? 0 : 1; sync(); T.toast(mk.shuffleMode ? T.t('Перемешивание включено') : T.t('Перемешивание выключено')); });
     const bPrev = btn('prev', '', () => (mk.currentPlaybackTime > 8 ? mk.seekToTime(0) : mk.skipToPreviousItem()));
@@ -249,8 +277,8 @@
     });
     T.onFavorite = (id, on) => { if (id === favId) bFav.classList.toggle('on', on !== false); };
     const bRepeat = btn('repeat', 'sm', () => { mk.repeatMode = (mk.repeatMode + 1) % 3; sync(); T.toast([T.t('Повтор выключен'), T.t('Повтор песни'), T.t('Повтор всего')][mk.repeatMode]); });
-    let showLyr = false;
-    try { showLyr = localStorage.getItem(LYRICS_PREF) === '1'; } catch (e) {}
+    let showLyr = true;
+    try { showLyr = localStorage.getItem(LYRICS_PREF) !== '0'; } catch (e) {}
     const bLyr = btn('lyrics', 'sm', () => {
       showLyr = !showLyr;
       try { localStorage.setItem(LYRICS_PREF, showLyr ? '1' : '0'); } catch (e) {}
@@ -261,17 +289,18 @@
     const fill = h('div', 'fill'), tNow = h('span', null, '0:00'), tDur = h('span', null, '0:00');
     const pr = h('div', { class: 'pr f row', onok: () => bPlay._onok() }, h('div', 'bar', fill), h('div', 'tm', tNow, tDur));
     const foot = h('div', 'foot', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr), pr);
-    const head = h('div', 'head', live, ti, ar);
+    const head = h('div', 'head', live, ti, h('div', 'sub', ar, atm));
     const lyr = h('div', 'lyr'), right = h('div', 'right', lyr);
     const empty = h('div', 'empty', T.t('Сейчас ничего не играет'));
     const clock = h('div', 'clock');
     s.page.append(head, right, foot, empty, clock);
 
-    // Everything is sized from the screen: 1 at 960 x 540 css px, a little less so that long lines fit.
+    // Everything is sized from the screen's height: --u is one pixel of a 1080p screen, whatever the TV reports.
     function applyScale() {
-      const w = window.innerWidth || 960, hh = window.innerHeight || 540;
-      s.el.style.setProperty('--s', Math.max(0.74, Math.min(1.76, Math.min(w / 960, hh / 540) * 0.88)).toFixed(3));
+      const hh = window.innerHeight || 540;
+      s.el.style.setProperty('--u', Math.max(0.45, Math.min(2.2, hh / 1080)).toFixed(4) + 'px');
     }
+    try { document.fonts.ready.then(() => { marquee(ti); marquee(ar); }); } catch (e) {}   // measured again once SF Pro is in
     applyScale();
 
     // Seek with left/right on the bar.
@@ -456,12 +485,13 @@
       const sc = Math.max(dw / img.width, dh / img.height), sw = dw / sc, sh = dh / sc;
       x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, -m, -m, dw, dh);
       x.filter = 'none';
-      // A light cover would leave white type on a pale field: darken it by how bright it is (Apple does too).
+      // The field is always dimmed (type must read on it) and more so when the cover is light, as Apple does it.
       const px = x.getImageData(0, 0, AMB_W, AMB_H).data;
       let sum = 0;
       for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
-      const lum = sum / (px.length / 4) / 255, k = Math.max(0, Math.min(0.62, (lum - 0.4) * 1.15));
-      if (k > 0.01) { x.fillStyle = 'rgba(8,9,13,' + k.toFixed(3) + ')'; x.fillRect(0, 0, AMB_W, AMB_H); }
+      const lum = sum / (px.length / 4) / 255, k = Math.min(0.7, 0.3 + Math.max(0, lum - 0.4));
+      x.fillStyle = 'rgba(8,9,13,' + k.toFixed(3) + ')';
+      x.fillRect(0, 0, AMB_W, AMB_H);
       return c;
     }
 
@@ -499,7 +529,7 @@
     // The accent and the tint of the lyrics side come from the cover's own colour (Apple sends it with it).
     function setColors(art) {
       const base = lift(hexRgb(art && art.bgColor));
-      s.el.style.setProperty('--acc', mixRgb(base, [255, 255, 255], 0.42).join(','));
+      s.el.style.setProperty('--acc', mixRgb(base, [255, 255, 255], 0.6).join(','));
       s.el.style.setProperty('--tint', base.join(','));
     }
 
@@ -568,6 +598,7 @@
         const el = h('div', 'ln' + (l.duet ? ' duet' : '') + (l.s >= 0 ? '' : ' plain') + (l.words.length ? '' : ' lt'));
         if (l.words.length) l.words.forEach((w, i) => { el.append(w.el = h('span', 'w', w.t)); if (i < l.words.length - 1) el.append(' '); });
         else el.append(l.text);
+        if (l.tr) el.append(h('span', 'xl', l.tr));
         if (l.bg) el.append(h('span', 'bgv', l.bg.text));
         return el;
       });
@@ -581,7 +612,7 @@
     function blurAround(c) {
       lineEls.forEach((el, i) => {
         // Only the lines that can be on screen (about seven) get a blurred layer: the rest stay plain.
-        const d = Math.abs(i - c), b = d > 6 ? '' : d >= 4 ? 'b4' : d >= 3 ? 'b3' : d >= 2 ? 'b2' : '';
+        const d = Math.abs(i - c), b = d > 6 ? '' : d >= 4 ? 'b4' : d >= 3 ? 'b3' : d >= 2 ? 'b2' : d >= 1 ? 'b1' : '';
         if (el._b === b) return;
         if (el._b) el.classList.remove(el._b);
         if (b) el.classList.add(b);
@@ -601,9 +632,9 @@
 
     function scrollTo(i, animate) {
       const el = lineEls[i];
-      const y = el ? el.offsetTop - right.clientHeight * 0.32 : 0;
+      const y = el ? el.offsetTop - (s.el.clientHeight * 0.438 - right.offsetTop) : 0;
       lyr.style.transition = animate === false ? 'none' : '';
-      lyr.style.transform = 'translateY(' + (-Math.max(0, y)) + 'px)';
+      lyr.style.transform = 'translateY(' + (-y) + 'px)';
     }
 
     // Light the line and words due now, then sleep until the next word or line changes anything.
@@ -710,6 +741,8 @@
       const a = np.attributes || {};
       const key = np.id + '|' + (a.name || np.title);
       const art = a.artwork || np.artwork;
+      const traits = a.audioTraits || np.audioTraits || [];
+      atm.hidden = !(traits.includes('atmos') || traits.includes('spatial'));
       swapText(ti, a.name || np.title || '');
       swapText(ar, a.artistName || np.artistName || a.curatorName || '');
       live.hidden = !(np.isLiveRadioStation || (np.type === 'stations' && a.isLive) || np.playbackType === 4);
