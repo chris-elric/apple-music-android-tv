@@ -47,7 +47,7 @@
 .np .pane { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 2; opacity: 0; transition: opacity .9s ease; }
 .np .pane.on { opacity: 1; }
 .np .pane.top { z-index: 3; }
-.np .vid { position: absolute; left: 0; top: 0; width: 62%; height: 100%; object-fit: cover; z-index: 3; opacity: 0; transition: opacity .9s ease; background: #000; }
+.np .vid { position: absolute; left: 0; top: 0; width: 62%; height: 100%; object-fit: cover; z-index: 3; opacity: 0; transition: opacity .9s ease; background: transparent; }
 .np .vid.on { opacity: 1; }
 .np .band { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 3; pointer-events: none; }
 .np .side { position: absolute; inset: 0; z-index: 4; background: linear-gradient(90deg, transparent 40%, rgba(var(--tint), .12)); }
@@ -336,6 +336,7 @@
     // Layers, bottom to top: the colour field, a soft shade, the cover (two canvases, for the cross-fade),
     // the tint and scrim on the lyrics side, then the page with everything that is read or pressed.
     const ambBase = h('canvas', { class: 'base', width: AMB_W, height: AMB_H });
+    { const g0 = ambBase.getContext('2d'); g0.fillStyle = '#1b1c21'; g0.fillRect(0, 0, AMB_W, AMB_H); }    // dark grey until the cover's own field exists
     const ambBloom = h('canvas', { class: 'bloom', width: AMB_W, height: AMB_H });
     const paneA = h('canvas', 'pane'), paneB = h('canvas', 'pane');
     s.el.insertBefore(h('div', 'amb', ambBase, ambBloom), s.page);
@@ -751,11 +752,11 @@
     let vidEl = null, bandEl = null;
     function dropVideo() {
       if (vidEl) { vidEl._stop && vidEl._stop(); vidEl.remove(); vidEl = null; }
-      if (bandEl) { bandEl.remove(); bandEl = null; }
+      if (bandEl) { bandEl.remove(); bandEl = null; ambHeld = false; }
     }
     // The band that carries the video's right edge into the colour field: the same field, opaque exactly
     // where the cover fades (static; the sharp video sits under it).
-    function drawBand(img) {
+    function drawBand(fieldCv) {
       const b = h('canvas', 'band');
       const dpr = window.devicePixelRatio || 1;
       const W = Math.min(1280, Math.round((window.innerWidth || 960) * PANE * dpr)), H = Math.min(1080, Math.round((window.innerHeight || 540) * dpr));
@@ -768,7 +769,7 @@
         x.save();
         x.translate(FW / 2, H / 2);
         x.scale(sc, sc);
-        x.drawImage(cv, -FW / 2, -H / 2, FW, H);
+        x.drawImage(fieldCv || cv, -FW / 2, -H / 2, FW, H);
         x.restore();
       });
       x.globalAlpha = 1;
@@ -792,10 +793,22 @@
         if (std) cvbox.append(v); else s.el.insertBefore(v, s.page.previousSibling || s.page);
         v.addEventListener('playing', () => {
           if (vidEl !== v || itemKey !== key) return;
+          // The field is made again from the animated cover itself (a frame of it), so the blur and the video agree.
+          let soft = null;
+          try {
+            const fr = document.createElement('canvas');
+            fr.width = 384; fr.height = Math.max(2, Math.round(384 * (v.videoHeight || 1) / Math.max(1, v.videoWidth || 1)));
+            fr.getContext('2d').drawImage(v, 0, 0, fr.width, fr.height);
+            fr.getContext('2d').getImageData(0, 0, 2, 2);                    // throws if the frame is off-limits
+            soft = softOf(fr);
+          } catch (e) { soft = null; }
           if (!std) {
-            bandEl = drawBand();
+            ambHeld = false;
+            if (soft) setAmbient(soft);
+            ambA.x(0); ambA.y(0); ambA.r(0); ambA.s(1.08); ambHeld = true;
+            bandEl = drawBand(soft || ambBase);
             s.el.insertBefore(bandEl, s.page.previousSibling || s.page);
-          }
+          } else if (soft) setAmbient(soft);
           requestAnimationFrame(() => { v.classList.add('on'); });
         }, { once: true });
       }).catch(() => {});
@@ -859,8 +872,9 @@
       s: dial(el, 'scale', s0 - ds, s0 + ds, String),
     });
     const ambA = dials(ambBase, 1.4, 1.6, 0.1, 1.08, 0.02);
+    let ambHeld = false;
     function ambStep(t) {
-      if (bandEl) return;                                     // the band under the video was cut from this field: it stays put
+      if (bandEl) { if (!ambHeld) { ambHeld = true; ambA.x(0); ambA.y(0); ambA.r(0); ambA.s(1.08); } return; }   // the band under the video was cut from this field at exactly this pose
       const a = 2 * Math.PI * t / 40;
       ambA.x(1.3 * Math.cos(a * 0.87));
       ambA.y(1.5 * Math.sin(a * 0.69));

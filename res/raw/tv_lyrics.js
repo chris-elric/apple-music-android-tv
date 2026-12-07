@@ -719,7 +719,7 @@
     // page.js lets the motion host through while this runs.
     video(src, fail) {
       const v = document.createElement('video');
-      v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
+      v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = false; v.preload = 'auto'; v.disablePictureInPicture = true;
       v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
       const log = (m) => { T.art2.diag.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (T.art2.diag.length > 30) T.art2.diag.shift(); };
       const native = (on) => { try { window.AmtvNative && window.AmtvNative.motion && window.AmtvNative.motion(on); } catch (e) { /* ignore */ } };
@@ -736,8 +736,28 @@
           if (dead) return;
           if (!Hls) return kill('hls.js unavailable');
           log('hls.js');
-          engine = new Hls({ maxBufferLength: 20, maxMaxBufferLength: 30, capLevelToPlayerSize: false, startLevel: -1, enableWorker: false,
-            nudgeMaxRetry: 8, nudgeOffset: 0.2, maxBufferHole: 0.6, highBufferWatchdogPeriod: 2, manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 3, fragLoadingMaxRetry: 6 });
+          // Download once, loop from memory: the whole clip is buffered (and never trimmed), one quality is chosen and
+          // kept (no switching, so nothing is fetched twice), and playback only starts when enough is in hand that the
+          // line cannot run dry — after that the loop never touches the network again.
+          engine = new Hls({ maxBufferLength: 120, maxMaxBufferLength: 180, maxBufferSize: 220 * 1000 * 1000, backBufferLength: Infinity,
+            capLevelToPlayerSize: false, startFragPrefetch: true, enableWorker: false, startLevel: -1,
+            nudgeMaxRetry: 8, nudgeOffset: 0.2, maxBufferHole: 0.6, highBufferWatchdogPeriod: 2, manifestLoadingMaxRetry: 3,
+            levelLoadingMaxRetry: 3, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 600 });
+          let started = false;
+          const bufEnd = () => { try { const b = v.buffered; return b.length ? b.end(b.length - 1) : 0; } catch (e) { return 0; } };
+          const go = (why) => {
+            if (started || dead) return;
+            started = true;
+            log('start (' + why + ') buffered ' + bufEnd().toFixed(1) + 's of ' + (isFinite(v.duration) ? v.duration.toFixed(1) : '?') + 's');
+            const p = v.play(); if (p && p.catch) p.catch(() => {});
+          };
+          const check = () => {
+            const d = isFinite(v.duration) ? v.duration : 0, be = bufEnd();
+            if (d && be >= d - 0.35) go('whole clip');
+            else if (be >= 24) go('24 s');
+          };
+          engine.on(Hls.Events.FRAG_BUFFERED, check);
+          setTimeout(() => { if (!started && !dead) { if (bufEnd() >= 3) go('timeout'); else setTimeout(() => go('late'), 15000); } }, 20000);
           let recovered = 0, stalls = 0, stallAt = [];
           engine.on(Hls.Events.ERROR, (ev, d) => {
             log('hls ' + (d && d.details));
@@ -748,12 +768,11 @@
               stallAt.push(now);
               if (stallAt.length >= 4 && engine._order && engine._ceil > 0) {          // a burst: one rung down
                 engine._ceil--; T.art2.ceil = engine._ceil; stallAt = [];
-                engine.autoLevelCapping = engine._order[engine._ceil];
-                engine.nextLevel = engine._order[engine._ceil];
+                engine.currentLevel = engine._order[engine._ceil];
                 log('stalls: cap ' + (engine._lv[engine._order[engine._ceil]].height || '?') + 'p');
               }
               if (++stalls % 2 === 0) { try { v.currentTime = v.currentTime + 0.05; } catch (e) { /* ignore */ } }
-              const p = v.play(); if (p && p.catch) p.catch(() => {});
+              if (started) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
               return;
             }
             if (d.fatal) {
@@ -769,11 +788,10 @@
               const lv = (data && data.levels) || engine.levels || [];
               const order = lv.map((l, i) => i).sort((p, q) => (lv[p].height || 0) - (lv[q].height || 0));
               const ceil = Math.min(T.art2.ceil == null ? order.length - 1 : T.art2.ceil, order.length - 1);
-              engine.autoLevelCapping = order[ceil];
-              if (ceil < order.length - 1) log('level cap ' + lv[order[ceil]].height + 'p (earlier stalls)');
+              engine.currentLevel = order[ceil];                      // one fixed quality for the whole loop
+              log('level ' + (lv[order[ceil]].width || '?') + 'x' + (lv[order[ceil]].height || '?') + (ceil < order.length - 1 ? ' (cap from earlier stalls)' : ''));
               engine._order = order; engine._ceil = ceil; engine._lv = lv;
             } catch (e) { /* adaptive keeps its own choice */ }
-            const p = v.play(); if (p && p.catch) p.catch(() => {});
           });
           engine.loadSource(src);
           engine.attachMedia(v);
