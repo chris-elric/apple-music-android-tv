@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - now-playing-airplay-style
+      - video-atmos-alac
     paths:
       - '.github/workflows/debug-apk.yml'
       - 'AndroidManifest.xml'
@@ -25,7 +26,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
         with:
-          ref: now-playing-airplay-style
+          ref: ${{ github.sha }}
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -80,8 +81,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp build/amtv.apk "$RUNNER_TEMP/AMTV-debug.apk"
-          gh release delete debug-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create debug-latest "$RUNNER_TEMP/AMTV-debug.apk" -R "$GITHUB_REPOSITORY" \
+          TAG=debug-latest
+          [ "$GITHUB_REF_NAME" = "now-playing-airplay-style" ] || TAG="debug-$GITHUB_REF_NAME"
+          gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create "$TAG" "$RUNNER_TEMP/AMTV-debug.apk" -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease \
-            --title "AMTV debug (latest build of now-playing-airplay-style)" \
+            --title "AMTV debug (latest build of $GITHUB_REF_NAME)" \
             --notes "Debug build of commit $GITHUB_SHA. Install with adb or a file manager."
