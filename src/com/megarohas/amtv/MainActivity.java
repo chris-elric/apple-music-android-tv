@@ -478,10 +478,13 @@ public class MainActivity extends Activity {
 
     // What the hidden site would fetch for itself and we never show: its animated artwork (video),
     // its own artwork (webp; ours is always jpg) and Apple's analytics. Answered empty, never sent.
+    // True while our own animated cover is playing: its HLS comes from the very host the hidden site's videos use.
+    private static volatile boolean motionOn = false;
+
     private static boolean useless(Uri u) {
         String host = u.getHost(), path = u.getPath();
         if (host == null || path == null) return false;
-        if (host.equals("mvod.itunes.apple.com") && path.startsWith("/itunes-assets/")) return true;
+        if (host.equals("mvod.itunes.apple.com") && path.startsWith("/itunes-assets/")) return !motionOn;
         if (host.endsWith("mzstatic.com") && path.endsWith(".webp")) return true;
         return host.equals("xp.apple.com");
     }
@@ -681,6 +684,9 @@ public class MainActivity extends Activity {
     /** What the injected TV interface may ask of the app. Nothing here touches data or the network. */
     private final class Bridge {
         /** hls.js (assets/web/hls.min.js), run in the page the first time an animated cover needs it. */
+        @JavascriptInterface
+        public void motion(boolean on) { motionOn = on; }
+
         @JavascriptInterface
         public void loadHls() {
             try (InputStream in = getAssets().open("web/hls.min.js")) {

@@ -722,11 +722,13 @@
       v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
       v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
       const log = (m) => { T.art2.diag.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (T.art2.diag.length > 30) T.art2.diag.shift(); };
+      const native = (on) => { try { window.AmtvNative && window.AmtvNative.motion && window.AmtvNative.motion(on); } catch (e) { /* ignore */ } };
       let dead = false, engine = null, guard = 0, triedHls = false;
-      const stop = () => { clearInterval(guard); try { engine && engine.destroy(); } catch (e) { /* ignore */ } engine = null; try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } window.__amtvMotion = false; };
+      const stop = () => { clearInterval(guard); try { engine && engine.destroy(); } catch (e) { /* ignore */ } engine = null; try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } window.__amtvMotion = false; native(false); };
       const kill = (why) => { if (dead) return; dead = true; log('stop: ' + why); stop(); fail && fail(why); };
       v._stop = () => { if (!dead) { dead = true; stop(); } };
       window.__amtvMotion = true;
+      native(true);
       const useHls = () => {
         if (triedHls || dead) return kill('no HLS playback');
         triedHls = true;

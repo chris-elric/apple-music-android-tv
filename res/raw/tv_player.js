@@ -125,7 +125,9 @@
 .np .ln .xl { display: block; font-size: .5em; line-height: 1.2; font-weight: 700; letter-spacing: 0; margin-top: .26em; color: rgba(var(--paper), .5); }
 .np .ln.act .xl { color: rgba(var(--paper), .8); }
 .np .ln .bgv { display: block; font-size: .6em; font-weight: 700; color: rgba(var(--paper), .35); margin-top: .12em; }
-.np .ln.act .bgv { color: rgba(var(--paper), .7); }
+.np .ln.act .bgv { color: rgba(var(--paper), .42); }
+.np .ln .bgv .w { white-space: pre; }
+.np .ln.act .bgv .w.sung { color: rgba(var(--paper), .9); }
 .np .ln .bgv .bgt { display: block; }
 .np .ln .bgv .xl { font-size: .78em; margin-top: .18em; }
 .np .ln.back { font-size: calc(54 * var(--u)); }
@@ -161,7 +163,7 @@
 .np.std .ar { font-size: calc(30 * var(--u)); line-height: calc(38 * var(--u)); color: rgba(var(--paper), .66); }
 .np.std .sub { justify-content: center; gap: calc(16 * var(--u)); }
 .np.std .right { left: 43.7%; right: 4.5%; top: calc(60 * var(--u)); bottom: calc(40 * var(--u)); }
-.np.std:not(.idle) .right { -webkit-mask-image: linear-gradient(180deg, transparent, #000 10%, #000 52%, transparent 72%); mask-image: linear-gradient(180deg, transparent, #000 10%, #000 52%, transparent 72%); }
+.np.std:not(.idle) .right { -webkit-mask-image: linear-gradient(180deg, transparent calc(var(--ct) - 70 * var(--u)), #000 calc(var(--ct) - 10 * var(--u)), #000 52%, transparent 72%); mask-image: linear-gradient(180deg, transparent calc(var(--ct) - 70 * var(--u)), #000 calc(var(--ct) - 10 * var(--u)), #000 52%, transparent 72%); }
 .np.std .ln { font-size: calc(68 * var(--u)); margin-bottom: calc(60 * var(--u)); color: rgba(var(--acc), .5); }
 .np.std .ln.act { color: rgba(var(--acc), .62); }
 .np.std .ln.act.lt { color: rgba(var(--paper), .98); }
@@ -289,7 +291,8 @@
       if (bgEl) {
         const bw = merge(leaves(bgEl, []));
         line.bg = { s: ms(bgEl.getAttribute('begin')) || (bw[0] && bw[0].s), e: ms(bgEl.getAttribute('end')) || (bw.length && bw[bw.length - 1].e),
-          text: unparen(bw.length ? bw.map((w) => w.t).join(' ') : bgEl.textContent), tr: '', rm: '' };
+          text: unparen(bw.length ? bw.map((w) => w.t).join(' ') : bgEl.textContent), tr: '', rm: '',
+          words: bw.map((w) => Object.assign({}, w, { t: unparen(w.t) || w.t })) };
       }
       // Extras: the main part stays with the line, the backing part moves under the backing text.
       const pick = (src, inline) => {
@@ -412,7 +415,7 @@
     applyScale();
 
     // Seek with left/right on the bar.
-    // Scrubbing: every press moves a target by 10 s, shown at once; the one real seek follows 0.6 s
+    // Scrubbing: every press moves a target by 5 s, shown at once; the one real seek follows 0.6 s
     // after the last press (a seek per press made the player stall and stutter through the tunnel).
     let scrubTo = null, scrubTimer = 0, seekingTo = null, seekUntil = 0;
     pr._onkey = (k) => {
@@ -420,7 +423,7 @@
       const dur = mk.currentPlaybackDuration || 0;
       if (!dur) return true;
       const from = scrubTo != null ? scrubTo : seekingTo != null ? seekingTo : pos() / 1000;
-      scrubTo = Math.max(0, Math.min(dur - 1, from + (k === 'right' ? 10 : -10)));
+      scrubTo = Math.max(0, Math.min(dur - 1, from + (k === 'right' ? 5 : -5)));
       fill.style.transition = 'transform .25s ease-out';      // the knob glides to the new spot
       fill.style.transform = 'scaleX(' + (scrubTo / dur) + ')';
       tNow.textContent = T.dur(scrubTo * 1000);
@@ -619,24 +622,19 @@
       }
     }
     function softOf(img) {
-      const c = document.createElement('canvas');
-      c.width = AMB_W;
-      c.height = AMB_H;
-      const x = c.getContext('2d');
-      x.fillStyle = '#08090d';
-      x.fillRect(0, 0, AMB_W, AMB_H);
-      x.imageSmoothingQuality = 'high';
-      const fit = (m) => {
-        const dw = AMB_W + 2 * m, dh = AMB_H + 2 * m;
-        const sc = Math.max(dw / img.width, dh / img.height), sw = dw / sc, sh = dh / sc;
-        x.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, -m, -m, dw, dh);
-      };
-      fit(0);
-      let lum = bgLum, avg = null;
+      // 1) the whole cover, 192 px wide and as tall as the cover is (Airplay's createSoftBlurBitmap), box-blurred
+      const W = 192, H = Math.max(48, Math.min(384, Math.round(img.height * W / Math.max(1, img.width))));
+      const sq = document.createElement('canvas');
+      sq.width = W;
+      sq.height = H;
+      const q = sq.getContext('2d');
+      q.imageSmoothingQuality = 'high';
+      q.drawImage(img, 0, 0, W, H);
+      let lum = bgLum, avg = [60, 60, 70], sat = std ? 1.4 : 1.12;
       try {
-        const d = x.getImageData(0, 0, AMB_W, AMB_H);
-        boxBlur(d, AMB_W, AMB_H, 14, std ? 3 : 2);
-        const p = d.data, sat = std ? 1.4 : 1.18;
+        const d = q.getImageData(0, 0, W, H);
+        boxBlur(d, W, H, 14, 2);
+        const p = d.data;
         let r = 0, g = 0, b = 0;
         for (let i = 0; i < p.length; i += 4) {
           const y = 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
@@ -648,24 +646,41 @@
         const n = p.length / 4;
         avg = [r / n, g / n, b / n];
         lum = (0.2126 * avg[0] + 0.7152 * avg[1] + 0.0722 * avg[2]) / 255;
-        x.putImageData(d, 0, 0);
+        q.putImageData(d, 0, 0);
       } catch (e) {
-        // Pixels refused (a picture from another site without CORS): the browser's own blur, with the picture
-        // drawn larger so the blur has something to fade into at the edges.
-        x.fillStyle = '#08090d';
-        x.fillRect(0, 0, AMB_W, AMB_H);
-        try { x.filter = 'blur(12px) saturate(' + (std ? '1.4' : '1.18') + ')'; } catch (e2) { /* old engine: soft enough scaled down */ }
-        fit(30);
-        x.filter = 'none';
+        // Pixels refused: the browser's own blur on a copy drawn with a margin, so the edges have something to fade into.
+        try {
+          const t = document.createElement('canvas');
+          t.width = W; t.height = H;
+          const tx = t.getContext('2d');
+          tx.drawImage(sq, 0, 0);
+          q.clearRect(0, 0, W, H);
+          q.filter = 'blur(12px) saturate(' + sat + ')';
+          q.drawImage(t, -24, -24, W + 48, H + 48);
+          q.filter = 'none';
+        } catch (e2) { /* old engine: the small copy alone is already soft */ }
       }
-      const base = avg || hexRgb(null).map(() => 40);
-      const dark = base.map((v) => Math.round(v * 0.16 + 6));
-      const k = std ? Math.min(0.42, 0.08 + Math.max(0, lum - 0.4) * 0.8)
-        : Math.min(0.74, 0.3 + Math.max(0, lum - 0.35) * 0.95);
-      const g = x.createLinearGradient(0, 0, AMB_W, 0);
-      g.addColorStop(0, 'rgba(' + dark.join(',') + ',' + (k * 0.55).toFixed(3) + ')');
-      g.addColorStop(1, 'rgba(' + dark.join(',') + ',' + Math.min(0.82, k * 1.15).toFixed(3) + ')');
-      x.fillStyle = g;
+      // 2) cropped to the screen's shape (centre of the cover), like ContentScale.Crop
+      const c = document.createElement('canvas');
+      c.width = AMB_W;
+      c.height = AMB_H;
+      const x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      const sc = Math.max(AMB_W / W, AMB_H / H), sw = AMB_W / sc, sh = AMB_H / sc;
+      x.drawImage(sq, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, AMB_W, AMB_H);
+      // 3) Airplay's scrims: a faint tint of the cover's own colour toward the lyrics, then an eased black ramp;
+      //    light covers get a little more so white type keeps its contrast without a stripe.
+      const f = std ? 0.55 : 1, extra = Math.max(0, lum - 0.5) * 0.55;
+      const tint = x.createLinearGradient(0, 0, AMB_W, 0);
+      tint.addColorStop(0.4, 'rgba(' + avg.map(Math.round).join(',') + ',0)');
+      tint.addColorStop(1, 'rgba(' + avg.map((v) => Math.round(v * 0.5)).join(',') + ',0.16)');
+      x.fillStyle = tint;
+      x.fillRect(0, 0, AMB_W, AMB_H);
+      const sh2 = x.createLinearGradient(0, 0, AMB_W, 0);
+      [[0.44, 0], [0.5, 0.012], [0.56, 0.05], [0.64, 0.12], [0.74, 0.19], [0.88, 0.24], [1, 0.26]].forEach((e) => {
+        sh2.addColorStop(e[0], 'rgba(0,0,0,' + Math.min(0.7, e[1] * f + extra * Math.min(1, e[0] + 0.25)).toFixed(3) + ')');
+      });
+      x.fillStyle = sh2;
       x.fillRect(0, 0, AMB_W, AMB_H);
       return c;
     }
@@ -847,7 +862,11 @@
       if (l.rm) el.append(tag(h('span', 'xl xr', l.rm), l.rm, 'en'));
       if (l.tr) el.append(tag(h('span', 'xl', l.tr), l.tr, tl));
       if (l.bg && l.bg.text) {
-        const b = h('span', 'bgv', tag(h('span', 'bgt', l.bg.text), l.bg.text, ''));
+        const bt = tag(h('span', 'bgt'), l.bg.text, '');
+        if (l.bg.words && l.bg.words.length && l.bg.words.every((w) => w.s >= 0)) {
+          l.bg.words.forEach((w, i) => { bt.append(w.el = h('span', 'w', w.t)); w.state = null; if (i < l.bg.words.length - 1) bt.append(' '); });
+        } else bt.textContent = l.bg.text;
+        const b = h('span', 'bgv', bt);
         if (l.bg.rm) b.append(tag(h('span', 'xl xr', l.bg.rm), l.bg.rm, 'en'));
         if (l.bg.tr) b.append(tag(h('span', 'xl', l.bg.tr), l.bg.tr, tl));
         el.append(b);
@@ -928,6 +947,8 @@
       }
     }
 
+    const wordsOf = (l) => l.bg && l.bg.words && l.bg.words.length && l.bg.words[0].el ? l.words.concat(l.bg.words) : l.words;
+
     // Light the line and words due now, then sleep until the next word or line changes anything.
     function tick() {
       clearTimeout(tickTimer);
@@ -941,7 +962,7 @@
       if (now !== active) {
         if (active >= 0) {
           lineEls[active].classList.remove('act');
-          lines[active].words.forEach((w) => { w.el.className = 'w'; w.el.style.transition = ''; w.el.style.backgroundPosition = ''; });
+          wordsOf(lines[active]).forEach((w) => { if (!w.el) return; w.state = null; w.el.className = 'w'; w.el.style.transition = ''; w.el.style.backgroundPosition = ''; });
         }
         active = now;
         lineEls.forEach((el, i) => el.classList.toggle('past', i < passed && i !== active));
@@ -950,7 +971,8 @@
       }
       let next = Infinity;
       if (active >= 0) {
-        for (const w of lines[active].words) {
+        for (const w of wordsOf(lines[active])) {
+          if (!w.el || !w.el.isConnected) continue;
           const st = t >= w.e ? 'sung' : t >= w.s ? 'cur' : '';
           if (w.state !== st) {
             w.state = st;
@@ -1099,7 +1121,7 @@
       if (off > near || performance.now() - lastAnchor > 5000) {
         anchor(at * 1000);
         lastAnchor = performance.now();
-        if (off > 1000) { shownPos = -1; progress(); if (lines) { active = -1; lines.forEach((l) => l.words.forEach((w) => { w.state = null; })); } tick(); }
+        if (off > 1000) { shownPos = -1; progress(); if (lines) { active = -1; lines.forEach((l) => wordsOf(l).forEach((w) => { w.state = null; })); } tick(); }
       }
     }, s);
     T.on('queueItemsDidChange', () => { if (!lines) upNext(); }, s);

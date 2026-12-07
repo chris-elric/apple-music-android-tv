@@ -220,6 +220,18 @@
 
   // ---------------------------------------------------------------- shell
 
+  // SF Pro Display for the whole app: every weight the interface asks for lands on one of the three files
+  // (light → Regular, 500 → Medium, 600 and up → Bold), so no weight is ever faked by the browser.
+  (function () {
+    if (document.getElementById('amtv-sfpro')) return;
+    const st = document.createElement('style');
+    st.id = 'amtv-sfpro';
+    st.textContent = [['Regular', '100 400'], ['Medium', '500'], ['Bold', '600 900']].map((f) => '@font-face{font-family:"SF Pro Display";src:url(/amtv/SF-Pro-Display-'
+      + f[0] + '.otf) format("opentype");font-weight:' + f[1] + ';font-display:swap}').join('');
+    document.head.append(st);
+    try { ['400', '500', '700'].forEach((w) => document.fonts.load(w + ' 16px "SF Pro Display"').catch(() => {})); } catch (e) { /* ignore */ }
+  })();
+
   const hostCss = document.createElement('style');
   hostCss.id = 'amtv-host-css';
   // Apple's own interface stays loaded (it owns the player) but is never laid out or painted.
@@ -318,7 +330,7 @@
   T.css(`
 :host { all: initial; }
 * { box-sizing: border-box; }
-:host, .stage { font-family: "AMTV Brand", Roboto, "Noto Sans", system-ui, sans-serif; color: #f2f2f5; -webkit-font-smoothing: antialiased; }
+:host, .stage { font-family: "SF Pro Display", "AMTV Brand", Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans Arabic", "Noto Sans Thai", "Noto Sans Hebrew", system-ui, sans-serif; letter-spacing: -.003em; font-synthesis: none; color: #f2f2f5; -webkit-font-smoothing: antialiased; }
 .ic { display: inline-flex; width: 1em; height: 1em; flex: none; align-items: center; justify-content: center; }
 .ic svg { width: 100%; height: 100%; fill: currentColor; }
 .ic.flip svg { transform: scaleX(-1); }
@@ -470,7 +482,11 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     for (let e = target; e && e !== page; e = e.offsetParent) top += e.offsetTop;
     const hgt = target.offsetHeight;
     let y = page._y || 0;
-    if (target.classList.contains('shelf') || target.hasAttribute('data-snap')) y = top - 12;
+    if (target.hasAttribute('data-snap') && target.parentNode !== page) {   // a titled block: its heading stays in view
+      let t2 = 0;
+      for (let e = target.parentNode; e && e !== page; e = e.offsetParent) t2 += e.offsetTop;
+      y = t2 - 12;
+    } else if (target.classList.contains('shelf') || target.hasAttribute('data-snap')) y = top - 12;
     else if (top - y < 70) y = top - 70;
     else if (top + hgt - y > H - 70) y = top + hgt - H + 70;
     y = Math.max(0, Math.min(y, page.offsetHeight - H));

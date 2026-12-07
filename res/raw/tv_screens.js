@@ -180,6 +180,22 @@
     return out;
   };
 
+  // The account's own shelves (history, library, stations): each is optional.
+  const personal = async (want) => {
+    const jobs = {
+      recent: ['/v1/me/recent/played', { limit: 10 }, T.t('Недавно прослушано'), 140],
+      heavy: ['/v1/me/history/heavy-rotation', { limit: 10 }, T.t('Часто слушаете'), 140],
+      lib: ['/v1/me/library/playlists', { limit: 25, sort: '-dateAdded' }, T.t('Ваши плейлисты'), 140],
+      added: ['/v1/me/library/recently-added', { limit: 20 }, T.t('Недавно добавлено'), 140],
+      stations: ['/v1/me/recent/radio-stations', { limit: 20 }, T.t('Ваши станции'), 140],
+    };
+    const got = await Promise.all(want.map((k) => soft(T.api(jobs[k][0], jobs[k][1]))));
+    return want.map((k, i) => {
+      const items = ((got[i] && got[i].data) || []).filter((x) => x && x.attributes && notVideo(x));
+      return items.length ? T.shelf(jobs[k][2], items, { w: jobs[k][3] }) : null;
+    }).filter(Boolean);
+  };
+
   S.home = function (s) {
     load(s, async () => {
       const r = await soft(T.api('/v1/me/recommendations', { limit: 20, 'include[personal-recommendation]': 'contents' }, 0, true));
@@ -200,6 +216,8 @@
         if (shelf) [...shelf.querySelectorAll('.t2')].forEach((t, i) => { t.textContent = picks[i]._sub; });
         out.push(shelf);
       }
+      const mine = await personal(['recent', 'heavy', 'lib', 'added']);
+      out.push(...mine);
       for (const x of rows) out.push(x.items.every((i) => i.type === 'songs') ? songShelf(x.title, x.items)
         : T.shelf(x.title, x.items, { w: /made for you/i.test(x.title) ? 160 : 130 }));
       // No personal rows (no history yet, or the account's recommendations are unavailable): the catalog's own.
@@ -218,7 +236,10 @@
       const g = await soft(T.api('/v1/editorial/{sf}/groupings', { name: 'music', platform: 'web', include: 'tabs',
         extend: 'editorialArtwork', 'art[url]': 'f', 'limit[contents]': 12 }, 0, true));
       const tab = g && g.data && g.data[0] && rel(g.data[0], 'tabs')[0];
-      const out = tab ? editorial(rel(tab, 'children')) : [];
+      const rr = await soft(T.api('/v1/me/recommendations', { limit: 12 }, 0, true));
+      const mixes = ((rr && rr.data) || []).filter((x) => /made for you|mix|station|for you/i.test(T.title(x)));
+      const out = mixes.map((x) => { const it = rel(x, 'contents').filter(notVideo); return it.length ? T.shelf(T.title(x), it, { w: 160 }) : null; }).filter(Boolean);
+      if (tab) out.push(...editorial(rel(tab, 'children')));
       if (out.filter(Boolean).length < 2) out.push(...await chartShelves());
       return out;
     });
@@ -226,7 +247,7 @@
 
   S.radio = function (s) {
     load(s, async () => {
-      const out = [];
+      const out = await personal(['stations']);
       const g = await soft(T.api('/v1/editorial/{sf}/groupings/168577', { platform: 'web', include: 'tabs',
         extend: 'editorialArtwork', 'limit[contents]': 12 }, 0, true));
       const tab = g && g.data && g.data[0] && rel(g.data[0], 'tabs')[0];
@@ -234,9 +255,7 @@
       if (out.filter(Boolean).length < 1) {
         // The editorial page is not served: live stations and the genre stations straight from the catalog.
         const live = await soft(T.api('/v1/catalog/{sf}/stations', { 'filter[featured]': 'apple-music-live-radio', limit: 12 }, 0, true));
-        const mine = await soft(T.api('/v1/me/recent/radio-stations', { limit: 20 }));
         if (live && live.data) out.push(T.shelf(T.t('Радио Apple Music'), live.data, { w: 160 }));
-        if (mine && mine.data) out.push(T.shelf(T.t('Недавние станции'), mine.data, { w: 140 }));
         if (!out.filter(Boolean).length) throw new Error(T.t('Радио недоступно в вашем регионе'));
       }
       return out;
