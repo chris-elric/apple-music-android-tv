@@ -738,11 +738,20 @@
           log('hls.js');
           engine = new Hls({ maxBufferLength: 20, maxMaxBufferLength: 30, capLevelToPlayerSize: false, startLevel: -1, enableWorker: false,
             nudgeMaxRetry: 8, nudgeOffset: 0.2, maxBufferHole: 0.6, highBufferWatchdogPeriod: 2, manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 3, fragLoadingMaxRetry: 6 });
-          let recovered = 0, stalls = 0;
+          let recovered = 0, stalls = 0, stallAt = [];
           engine.on(Hls.Events.ERROR, (ev, d) => {
             log('hls ' + (d && d.details));
             if (!d) return;
             if (d.details === 'bufferStalledError' && !d.fatal) {                 // let it refill, then carry on from where it is
+              const now = performance.now();
+              stallAt = stallAt.filter((t) => now - t < 25000);
+              stallAt.push(now);
+              if (stallAt.length >= 4 && engine._order && engine._ceil > 0) {          // a burst: one rung down
+                engine._ceil--; T.art2.ceil = engine._ceil; stallAt = [];
+                engine.autoLevelCapping = engine._order[engine._ceil];
+                engine.nextLevel = engine._order[engine._ceil];
+                log('stalls: cap ' + (engine._lv[engine._order[engine._ceil]].height || '?') + 'p');
+              }
               if (++stalls % 2 === 0) { try { v.currentTime = v.currentTime + 0.05; } catch (e) { /* ignore */ } }
               const p = v.play(); if (p && p.catch) p.catch(() => {});
               return;
@@ -753,13 +762,16 @@
               kill('hls ' + d.details);
             }
           });
-          // A 2160x2160 stream is more than a TV's decoder keeps up with through this player: 1080 is plenty for a pane.
+          // Full quality first. Only if the decoder or the line cannot keep up (a burst of stalls) is the ceiling
+          // lowered one rung at a time — and it is remembered for this session so the next cover starts there.
           engine.on(Hls.Events.MANIFEST_PARSED, (e2, data) => {
             try {
               const lv = (data && data.levels) || engine.levels || [];
-              let cap = -1;
-              lv.forEach((l, i) => { if ((l.height || 0) <= 1080 && (cap < 0 || (l.height || 0) >= (lv[cap].height || 0))) cap = i; });
-              if (cap >= 0 && cap < lv.length - 1) { engine.autoLevelCapping = cap; engine.startLevel = cap; engine.currentLevel = cap; log('level ≤1080: ' + lv[cap].width + 'x' + lv[cap].height); }
+              const order = lv.map((l, i) => i).sort((p, q) => (lv[p].height || 0) - (lv[q].height || 0));
+              const ceil = Math.min(T.art2.ceil == null ? order.length - 1 : T.art2.ceil, order.length - 1);
+              engine.autoLevelCapping = order[ceil];
+              if (ceil < order.length - 1) log('level cap ' + lv[order[ceil]].height + 'p (earlier stalls)');
+              engine._order = order; engine._ceil = ceil; engine._lv = lv;
             } catch (e) { /* adaptive keeps its own choice */ }
             const p = v.play(); if (p && p.catch) p.catch(() => {});
           });

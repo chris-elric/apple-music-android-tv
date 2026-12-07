@@ -596,6 +596,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   let shown = null, fadeT = 0;
   function show(s, focusIt) {
     const prev = shown && shown !== s && shown.el.isConnected && !shown.el.hidden ? shown : null;
+    if (prev && prev.onhide) prev.onhide();                      // a screen that leaves lets go of what it was playing
     shown = s;
     clearTimeout(fadeT);
     for (const el of stage.children) {

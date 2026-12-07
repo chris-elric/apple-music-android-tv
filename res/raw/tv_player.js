@@ -18,7 +18,7 @@
 
   const LYRICS_PREF = 'amtv.lyrics';                          // on unless switched off ('0'); off shows Up next
 
-  const AMB_W = 192, AMB_H = 108;                             // the soft cover the field is made of, stretched by the GPU
+  const AMB_W = 576, AMB_H = 324;                             // the soft cover the field is made of, stretched by the GPU
   const PANE = 0.62;                                          // the sharp cover owns the left 62 % of the screen
   // Where the cover is still opaque on its way into the colour field, as a share of the screen's width.
   const PANE_FADE = [[0.28, 1], [0.32, 0.98], [0.36, 0.91], [0.40, 0.78], [0.44, 0.58], [0.48, 0.34], [0.52, 0.14], [0.56, 0.03], [0.60, 0]];
@@ -470,8 +470,12 @@
       return false;
     };
     s.marquee = marquee;                                       // (for tools/cdp.mjs experiments)
+    // Leaving this screen (another tab): the video, its decoder and its network traffic are let go at once —
+    // a hidden video cannot be fed, stalls, and its retries starve the music. It starts afresh on return.
+    s.onhide = () => { dropVideo(); };
     s.onshow = () => {
       applyScale();
+      if (motionNp && !vidEl && motionNp.key === itemKey) setTimeout(() => { if (!s.el.hidden) startMotion(motionNp.np, motionNp.key); }, 300);
       if (lyricsStamp !== T.cfg.stamp) { lyricsStamp = T.cfg.stamp; loadLyrics(); }
       clockTick();
       marquee(ti);
@@ -665,6 +669,21 @@
       x.imageSmoothingQuality = 'high';
       const sc = Math.max(AMB_W / W, AMB_H / H), sw = AMB_W / sc, sh = AMB_H / sc;
       x.drawImage(sq, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, AMB_W, AMB_H);
+      // Three times the resolution of the blurred cover: stretching 192 px over a TV shows its pixel steps. A second,
+      // wider blur at the final size melts them, and a whisper of noise keeps the gradients from banding.
+      try {
+        const d2 = x.getImageData(0, 0, AMB_W, AMB_H);
+        boxBlur(d2, AMB_W, AMB_H, 22, 2);
+        const q2 = d2.data;
+        for (let i = 0; i < q2.length; i += 4) {
+          const nz = (Math.random() - 0.5) * 3;
+          q2[i] += nz; q2[i + 1] += nz; q2[i + 2] += nz;
+        }
+        x.putImageData(d2, 0, 0);
+      } catch (e3) {
+        try { const t2 = document.createElement('canvas'); t2.width = AMB_W; t2.height = AMB_H; t2.getContext('2d').drawImage(c, 0, 0);
+          x.filter = 'blur(14px)'; x.drawImage(t2, -20, -20, AMB_W + 40, AMB_H + 40); x.filter = 'none'; } catch (e4) { /* as is */ }
+      }
       // 3) Airplay's scrims: a faint tint of the cover's own colour toward the lyrics, then an eased black ramp;
       //    light covers get a little more so white type keeps its contrast without a stripe.
       const f = std ? 0.55 : 1, extra = Math.max(0, lum - 0.55) * 0.4;
@@ -762,20 +781,11 @@
       return b;
     }
     // After the cover: the exact edition's sharpest still (catalogue, up to 2048 px), then its animated cover.
-    function upgradeArt(np, key) {
-      T.art2.still(np).then(async (urls) => {
-        for (const u of urls) {
-          if (itemKey !== key) return;
-          const ok = await loadImg(u);
-          if (!ok) continue;
-          if (itemKey !== key) return;
-          showImg(ok, 'hq:' + u, false);
-          break;
-        }
-      }).catch(() => {});
-      if (!T.cfg.get('anim')) return;
+    let motionNp = null;
+    function startMotion(np, key) {
+      if (!T.cfg.get('anim') || vidEl) return;
       T.art2.motion(np).then((m) => {
-        if (!m || itemKey !== key) return;
+        if (!m || itemKey !== key || vidEl || s.el.hidden) return;
         const v = T.art2.video(m.video, () => { dropVideo(); });
         v.className = 'vid';
         vidEl = v;
@@ -789,6 +799,20 @@
           requestAnimationFrame(() => { v.classList.add('on'); });
         }, { once: true });
       }).catch(() => {});
+    }
+    function upgradeArt(np, key) {
+      motionNp = { np, key };
+      T.art2.still(np).then(async (urls) => {
+        for (const u of urls) {
+          if (itemKey !== key) return;
+          const ok = await loadImg(u);
+          if (!ok) continue;
+          if (itemKey !== key) return;
+          showImg(ok, 'hq:' + u, false);
+          break;
+        }
+      }).catch(() => {});
+      startMotion(np, key);
     }
     function showImg(img, url, ambient) {
       curImg = img;
@@ -1147,12 +1171,15 @@
     });
     const floatFrom = performance.now() - Math.random() * 3600e3;
     let driftTimer = 0;
+    let lastFloat = [0, 0];
     function driftStep() {
       clearTimeout(driftTimer);
       if (s.el.hidden || !s.el.isConnected) return;
       const t = (performance.now() - floatFrom) / 1000;
       const x = FLOAT_X * Math.sin(2 * Math.PI * t / FLOAT_PX), y = FLOAT_Y * Math.sin(2 * Math.PI * t / FLOAT_PY + 1.3);
-      for (const f of floaters) { f.mx(x); f.my(y); }
+      const still = std && vidEl && vidEl.classList.contains('on');   // the cover box holds still while its video plays
+      if (!still) lastFloat = [x, y];
+      floaters.forEach((f, i) => { if (std && still && i === 2) { f.mx(lastFloat[0]); f.my(lastFloat[1]); } else { f.mx(x); f.my(y); } });
       ambStep(t);
       paintProgress();
       driftTimer = setTimeout(driftStep, marqStep(performance.now()) ? 50 : 100);
