@@ -16,7 +16,9 @@ ADB := adb $(if $(TV),-s $(TV))
 # `make DEV=1 …` (or `make dev`, `make dev-install`): a second, side-by-side install for testing,
 # with its own package, sign-in and data, so the everyday install is never touched.
 ifdef DEV
-PKG  := com.megarohas.amtv.dev
+DEV_PKG   ?= com.megarohas.amtv.dev
+PKG       := $(DEV_PKG)
+DEV_LABEL ?= AMTV Dev
 B    := build-dev
 APK  := $(B)/amtv-dev.apk
 else
@@ -67,7 +69,7 @@ $(DEPS_DIR)/.done:
 $(APK): $(DEPS_DIR)/.done AndroidManifest.xml $(SRC) $(RES) $(ASSETS)
 	rm -rf $(B) && mkdir -p $(B)/classes
 	$(BT)/aapt2 compile --dir res -o $(B)/res.zip
-	sed $(if $(DEV),'s|android:label="@string/app_name"|android:label="AMTV Dev"|','') AndroidManifest.xml > $(B)/AndroidManifest.xml
+	sed $(if $(DEV),'s|android:label="@string/app_name"|android:label="$(DEV_LABEL)"|','') AndroidManifest.xml > $(B)/AndroidManifest.xml
 	$(BT)/aapt2 link -I $(PLATFORM) --manifest $(B)/AndroidManifest.xml $(if $(DEV),--rename-manifest-package $(PKG)) \
 		-A assets -o $(B)/app.unsigned.apk $(B)/res.zip
 	JARS=$$(find $(DEPS_DIR) -maxdepth 1 -name '*.jar' | tr '\n' ' '); \

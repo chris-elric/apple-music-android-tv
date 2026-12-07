@@ -60,13 +60,22 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Build APK using repository Makefile
-        run: make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" all
+        run: |
+          if [ "$GITHUB_REF_NAME" = "video-atmos-alac" ]; then
+            # Side-by-side test install: its own package and name next to the everyday app.
+            make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" DEV=1 DEV_PKG=com.megarohas.amtv.video DEV_LABEL="AMTV Video" all
+            cp build-dev/amtv-dev.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.megarohas.amtv.video" >> "$GITHUB_ENV"
+          else
+            make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" all
+            cp build/amtv.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.megarohas.amtv" >> "$GITHUB_ENV"
+          fi
+          mkdir -p build && cp "$RUNNER_TEMP/out.apk" build/amtv.apk
 
       - name: Verify APK signature and package
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose build/amtv.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/amtv.apk | tee build/apk-metadata.txt
-          grep -q "package: name='com.megarohas.amtv'" build/apk-metadata.txt
+          grep -q "package: name='$APK_PKG'" build/apk-metadata.txt
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
