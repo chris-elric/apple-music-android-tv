@@ -6,13 +6,13 @@
 
 **An unofficial Apple Music app for Android TV, Google TV, Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield and other Android-based TV boxes — made for the remote.**
 
-[![Download APK](https://img.shields.io/github/v/release/megarohas/apple-music-android-tv?label=Download%20APK&color=fa233b&style=for-the-badge)](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![Download APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=Download%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/amtv.apk)
 &nbsp;
 [![License: MIT](https://img.shields.io/badge/license-MIT-333?style=for-the-badge)](LICENSE)
 
 **English** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-[Install in 5 minutes](#install) · [Remote controls](#using-it-with-the-remote) · [FAQ](#faq) · [How it works](#how-it-works)
+[Install in 5 minutes](#install) · [Changelog](https://chris-elric.github.io/apple-music-android-tv/changelog.html) · [Remote controls](#using-it-with-the-remote) · [FAQ](#faq) · [How it works](#how-it-works)
 
 <img src="docs/screenshots/now_controls.jpg" width="820" alt="AMTV Now Playing screen on a TV">
 
@@ -51,16 +51,19 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 
 ## Features
 
+> **Version 1.1.0** — new Now Playing, lyrics engine and animated covers. See the [changelog](CHANGELOG.md).
+
 - 🎛️ **Made for the remote** — arrows move between cards, OK plays or opens, Back goes back. Focus remembers where you were in every row.
+- 🎨 **Apple-style interface** — tinted dynamic background, translucent navigation pill, glass tiles, SF Pro everywhere.
 - 🏠 **Home** — your personal recommendations: *Made for You* playlists, recently played, stations for you, new releases.
 - 🧭 **Browse & Radio** — Apple's editorial shelves, charts, live radio (Apple Music 1, Hits, Country…) and radio shows.
 - 📚 **Library** — recently added, playlists, albums, artists, songs.
 - 🔍 **Search** — artists, songs, albums, playlists and stations, with search history.
 - 💿 **Album, playlist and artist pages** — Play, Shuffle, Add to Library; popular tracks are marked like in Apple Music.
-- 🎼 **Lyrics and covers (Settings → Now Playing options)** — Apple Music word-by-word lyrics through your own session, then QQ Music, NetEase, LRCLIB, BetterLyrics, Kugou and lyrics.ovh as fallbacks (unsynced text scrolls so it ends with the song); optional translation / romanization line, lyrics delay (±3 s), explicit-version preference, sharpest cover of the exact edition, animated covers and a full-screen cover layout (off = the classic layout). Third-party lyric services are reached through an allowlisted proxy inside the app.
-- 🎵 **Now Playing** — big cover, smooth track changes, background tinted by the artwork; controls hide by themselves, **←/→ skip tracks** while they are hidden, scrubbing with a smooth knob. Long titles scroll; the cover, title, artist and clock slowly float together, so nothing stays burned into the screen. The TV's screensaver stays away while music plays, and the bars on the Now Playing tab move while it does.
+- 🎼 **Lyrics** — Apple Music word-by-word lyrics through your own session, then QQ Music, NetEase, LRCLIB, BetterLyrics, Kugou and lyrics.ovh as fallbacks (unsynced text scrolls so it ends with the song). Backing vocals in their own smaller style, highlighted word by word; translation / romanization line (Apple's own first); lyrics delay (±3 s). Third-party lyric services are reached through an allowlisted proxy inside the app.
+- 🖼️ **Covers** — the sharpest cover of the exact edition (up to 3000 px), explicit-version preference, and **animated covers**: downloaded once and looped from memory, at the quality your screen needs, so there is no network traffic or stutter while it plays.
+- 🎵 **Now Playing (v1.1)** — a full-screen view in the style of AirPlay Speaker: a slowly drifting, softly blurred colour field from the cover, SF Pro type and controls on a glass panel that hide by themselves; **←/→ skip tracks** and **5-second seek** while they are hidden. While an animated cover is looked for you see dark grey and a small spinner; the blur is then built once from the video. Settings → layout switches to the **classic layout** (cover on the left, lyrics beside it). Long titles scroll and the text slowly floats, so nothing is burned into the screen. The TV's screensaver stays away while music plays.
 - ⭐ **Favorites** — the star in the player (same as ⭐ in Apple Music).
-- 📝 **Lyrics** — word-by-word synced lyrics from Apple Music (switch them on with the lyrics button in the player).
 - 🗣️ **Voice & automation hooks** — start a station or skip tracks from outside the app (see [Automation](#voice-assistants--automation)); works with the open-source voice remote [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice).
 - 🌐 **Nine interface languages** — English, Deutsch, Español, Français, Português, Русский, हिन्दी, 日本語 and 简体中文. It follows the TV's language; Settings → Language lists them all, each under its own name.
 - 🐢 **Fast on weak TV boxes** — tuned on a Xiaomi TV Box S (4×Cortex-A55, Mali-G31, 2 GB RAM): idle CPU ≈ 0 %, no endless animations, nothing downloaded in the background.
@@ -81,13 +84,13 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
    *(the path differs a little between TVs; search Settings for “Unknown sources”)*.
 3. Open **Downloader**, type this address and press **Go**:
    ```
-   https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/amtv.apk
    ```
 4. When it finishes, press **Install**, then **Open**.
 
 ### Option 2 — send the file from your phone or computer
 
-1. Download [`amtv.apk`](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk).
+1. Download [`amtv.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/amtv.apk).
 2. Send it to the TV with an app like **Send Files to TV**, **LocalSend**, or a USB stick.
 3. Open it on the TV with a file manager and press **Install** (allow “Unknown sources” for that file manager when asked).
 
@@ -236,7 +239,7 @@ No Gradle — the Makefile calls the Android SDK tools directly; a build takes a
 Requirements: **Android SDK** (build-tools 36.0.0, platform `android-36`), **JDK 17 or newer**, `make`, `adb`.
 
 ```bash
-git clone https://github.com/megarohas/apple-music-android-tv.git
+git clone https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
 make                                   # → build/amtv.apk (signed with your debug key)
 make install TV=192.168.1.50:5555      # adb-connected TV box; or put `TV = …` into local.mk

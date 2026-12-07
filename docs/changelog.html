@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AMTV changelog</title>
+<style>
+:root { --bg:#f5f5f7; --fg:#1d1d1f; --mut:#6e6e73; --card:#fff; --line:#d2d2d7; --acc:#fa233b; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0b0b0d; --fg:#f5f5f7; --mut:#98989f; --card:#1c1c1e; --line:#38383a; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 48px 16px 80px; }
+header { display:flex; align-items:center; gap:16px; margin-bottom: 8px; }
+header img { width:64px; height:64px; border-radius:14px; }
+h1 { font-size: 32px; margin: 0; letter-spacing: -.02em; }
+.sub { color: var(--mut); margin: 4px 0 32px; }
+.btn { display:inline-block; background:var(--acc); color:#fff; text-decoration:none; padding:10px 20px; border-radius:999px; font-weight:600; margin-right:8px; }
+.btn.alt { background:transparent; color:var(--fg); border:1px solid var(--line); }
+article { background:var(--card); border:1px solid var(--line); border-radius:18px; padding: 24px 28px; margin-top: 28px; }
+article h2 { margin:0; font-size: 24px; }
+.date { color: var(--mut); font-size: 14px; margin-bottom: 12px; }
+article h3 { margin: 22px 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--mut); }
+ul { margin: 0; padding-left: 20px; }
+li { margin: 6px 0; }
+code { background: rgba(127,127,127,.18); padding: 1px 6px; border-radius: 6px; font-size: .9em; }
+footer { color: var(--mut); font-size: 14px; margin-top: 40px; }
+a { color: var(--acc); }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon.png" alt=""><div><h1>AMTV changelog</h1></div></header>
+  <p class="sub">Apple Music for Android TV &amp; Google TV — what changed in each version.</p>
+  <p><a class="btn" href="https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/amtv.apk">Download the latest APK</a><a class="btn alt" href="https://github.com/chris-elric/apple-music-android-tv/releases">All releases</a></p>
+
+  <article id="v1.1.0">
+    <h2>1.1.0</h2>
+    <div class="date">6 December 2026</div>
+
+    <h3>Now Playing, redone</h3>
+    <ul>
+      <li>New full-screen <b>Now Playing</b> in the style of AirPlay Speaker: a slowly drifting, softly blurred colour field taken from the cover, SF Pro typography, and controls on a glass panel that hide by themselves.</li>
+      <li><b>Lyrics engine</b>: Apple Music word-by-word lyrics first, then QQ Music, NetEase, LRCLIB, BetterLyrics, Kugou and lyrics.ovh as fallbacks. Backing vocals have their own smaller style and are highlighted word by word. Translation and romanization lines (Apple's own first), lyrics delay (±3 s), consistent CJK fonts.</li>
+      <li><b>Animated covers</b>: found through the catalogue API and the album page, downloaded <b>once</b> and looped from memory — no network traffic or stutter while it plays. The quality matches the screen (no 2160&nbsp;px clip on a 1080&nbsp;px TV); the stills beneath are not drawn and the glass panel uses a light blur while it plays.</li>
+      <li>While an animated cover is looked for, the full-screen view shows dark grey with a spinning ring. The blur is built <b>once</b> from a frame of the video — no double build, no seam. Without a video, the still cover and its blur are used.</li>
+      <li>Sharpest cover of the exact edition (up to 3000&nbsp;px), explicit-version preference, 5-second seek.</li>
+      <li>Layout switch in Settings: full-screen cover, or the classic layout that follows the Apple TV screenshots.</li>
+    </ul>
+
+    <h3>The rest of the app</h3>
+    <ul>
+      <li>Apple-style interface: tinted dynamic background, translucent navigation pill, glass tiles, SF Pro everywhere.</li>
+      <li>Personalised <b>Home</b>, <b>Radio</b> and <b>Browse</b>; artist pages show all albums.</li>
+      <li>Settings: a cover diagnostics screen showing what was searched and what was found.</li>
+    </ul>
+
+    <h3>Fixes</h3>
+    <ul>
+      <li>The animated cover froze or stopped the music after switching tabs — the video is now released on leaving Now Playing and restarted on return.</li>
+      <li>Black flashes around the cover, buffer stalls, <code>hls manifestLoadError</code>, error 4.</li>
+      <li>A vertical seam where the video met the colour field.</li>
+      <li>Backing vocals, a cut-off title in Top Songs, lyrics position in the classic layout, the layout toggle not applying.</li>
+    </ul>
+  </article>
+
+  <article id="v1.0.9">
+    <h2>1.0.9</h2>
+    <div class="date">Upstream</div>
+    <p>The last release of the original project before this fork. See the <a href="https://github.com/megarohas/apple-music-android-tv/releases">original releases</a>.</p>
+  </article>
+
+  <footer>Unofficial; not affiliated with Apple. The same history is in <a href="https://github.com/chris-elric/apple-music-android-tv/blob/release/CHANGELOG.md">CHANGELOG.md</a>.</footer>
+</main>
+</body>
+</html>
