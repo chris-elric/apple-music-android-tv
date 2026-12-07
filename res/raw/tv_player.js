@@ -58,7 +58,11 @@
 .np .vid { will-change: opacity; transform: translateZ(0); }
 /* while the video plays (full): the stills under it and the heavy glass are not drawn at all */
 .np.hasvid .pane, .np.hasvid .side { visibility: hidden; }
-.np.hasvid:not(.std) .foot { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.1)), rgba(var(--tint), .62); }
+/* the shade is drawn over everything of the picture (field, cover, video, band), so the band's edge meets the field with the same darkening */
+.np:not(.std) .shade { z-index: 4; }
+.np:not(.std) .vid { clip-path: inset(0 3.5% 0 0); }
+/* the glass stays, lighter while a video plays: a small radius is much cheaper to redo each frame */
+.np.hasvid:not(.std) .foot { -webkit-backdrop-filter: blur(calc(14 * var(--u))) saturate(1.5); backdrop-filter: blur(calc(14 * var(--u))) saturate(1.5); }
 .np .band { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 3; pointer-events: none; }
 .np .side { position: absolute; inset: 0; z-index: 4; background: linear-gradient(90deg, transparent 40%, rgba(var(--tint), .12)); }
 .np .page { position: absolute; inset: 0; padding: 0; transition: none; z-index: 5; }
