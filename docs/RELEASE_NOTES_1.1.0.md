@@ -18,3 +18,5 @@
 - Backing vocals, title cut off in Top Songs, lyrics position in the classic layout, layout toggle not applying.
 
 > Debug-signed build: install it over a build signed with another key only after uninstalling the old one (your Apple sign-in will have to be repeated).
+
+

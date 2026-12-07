@@ -4,6 +4,11 @@ on:
   push:
     tags:
       - 'v*'
+    branches:
+      - now-playing-airplay-style
+    paths:
+      - 'docs/RELEASE_NOTES_*.md'     # a push that touches the notes of a version publishes that version (creates its tag)
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -51,16 +56,16 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/amtv.apk | tee build/apk-metadata.txt
           grep -q "package: name='com.megarohas.amtv'" build/apk-metadata.txt
           VN=$(grep -o "versionName='[^']*'" build/apk-metadata.txt | cut -d"'" -f2)
-          [ "v$VN" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match versionName $VN"; exit 1; }
+          echo "TAG=v$VN" >> "$GITHUB_ENV"; echo "VER=$VN" >> "$GITHUB_ENV"
+          case "$GITHUB_REF" in refs/tags/*) [ "v$VN" = "$GITHUB_REF_NAME" ] || { echo "tag does not match versionName $VN"; exit 1; };; esac
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VER="${GITHUB_REF_NAME#v}"
           NOTES="docs/RELEASE_NOTES_${VER}.md"
           [ -f "$NOTES" ] || { awk -v v="$VER" '$0 ~ "^## "v" "{f=1;next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"; NOTES="$RUNNER_TEMP/notes.md"; }
           echo "" >> "$NOTES"; echo "Full history: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/changelog.html" >> "$NOTES"
           cp build/amtv.apk "$RUNNER_TEMP/amtv.apk"
-          gh release delete "$GITHUB_REF_NAME" --yes -R "$GITHUB_REPOSITORY" 2>/dev/null || true
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/amtv.apk" -R "$GITHUB_REPOSITORY" --title "AMTV $VER" --notes-file "$NOTES" --latest
+          gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create "$TAG" "$RUNNER_TEMP/amtv.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AMTV $VER" --notes-file "$NOTES" --latest
