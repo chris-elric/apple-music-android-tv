@@ -537,7 +537,6 @@
         ['alac_hires', 'Hi-Res Lossless (ALAC 24-bit / 192 kHz)'],
         ['highest', T.t('Максимальное (Авто Hi-Res)')],
       ]),
-      typed(T.t('Сервер ALAC/Atmos (wrapper)'), 'wrapperUrl', false, () => (cfg.get('wrapperUrl') || T.t('Не задан (только Widevine)'))),
     ];
     s.page.append(h('h1', null, T.t('Настройки')), h('div', 'list set',
       item(T.t('Режим сайта'), T.t('Сайт Apple Music с курсором. «Назад» вернёт сюда.'), () => T.site()),

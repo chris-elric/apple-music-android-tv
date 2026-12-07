@@ -842,9 +842,6 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void updateAudioSettings(boolean atmos, String quality) { if (nativePlayer != null) nativePlayer.updateAudioSettings(atmos, quality); }
-
-        @JavascriptInterface
-        public void setWrapperUrl(String url) { if (nativePlayer != null) nativePlayer.setWrapperUrl(url); }
     }
 
     private void setTv(boolean on) {

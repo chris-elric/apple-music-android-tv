@@ -846,7 +846,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   T.wantsNativeAudio = () => {
     if (!T.cfg || !native.playAudio) return false;
     const q = T.cfg.get('audioQuality') || 'aac_256';
-    return !!T.cfg.get('atmos') || q === 'alac_lossless' || q === 'alac_hires' || q === 'highest';
+    return !!T.cfg.get('atmos') || q === 'aac_64' || q === 'alac_lossless' || q === 'alac_hires' || q === 'highest';
   };
 
   // x: a resource to play; opts: {startWith, shuffle, from} — startWith is a track index in an album/playlist.

@@ -43,7 +43,8 @@ all: $(APK)
 
 deps: $(DEPS_DIR)/.done
 
-$(DEPS_DIR)/.done:
+# The dependency list lives in this Makefile: changing it re-fetches.
+$(DEPS_DIR)/.done: Makefile
 	mkdir -p $(LIBS_DIR) $(DEPS_DIR) $(DEPS_DIR)/jni
 	@set -e; \
 	dl() { \
@@ -54,6 +55,7 @@ $(DEPS_DIR)/.done:
 	  dl "https://dl.google.com/dl/android/maven2/androidx/media3/media3-$$m/$(MEDIA3_VER)/media3-$$m-$(MEDIA3_VER).aar"; \
 	done; \
 	dl "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-jvm/1.8.2/annotation-jvm-1.8.2.jar"; \
+	dl "https://dl.google.com/dl/android/maven2/androidx/collection/collection/1.1.0/collection-1.1.0.jar"; \
 	dl "https://repo1.maven.org/maven2/com/google/guava/guava/33.3.1-android/guava-33.3.1-android.jar"; \
 	dl "https://repo1.maven.org/maven2/com/google/guava/failureaccess/1.0.2/failureaccess-1.0.2.jar"; \
 	dl "https://repo1.maven.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar"; \

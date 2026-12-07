@@ -13,6 +13,7 @@ import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
@@ -34,6 +35,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -49,15 +51,26 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Internal Media3 (ExoPlayer) engine for Apple Music videos (Widevine + HLS),
- * Dolby Atmos (E-AC-3 JOC), and ALAC Lossless / Hi-Res (via FFmpeg extension + wrapper-lite).
+ * Self-contained Media3 (ExoPlayer) engine running directly on Android TV (no external server).
+ * Matches the real Apple Music web playback + Widevine license exchange protocol:
+ *   - POST /WebObjects/MZPlay.woa/wa/webPlayback
+ *   - GET  /v1/catalog/{sf}/songs/{id}?extend=extendedAssetUrls (enhancedHls for Widevine Atmos/ALAC)
+ *   - POST /WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense (with uri, user-initiated, adamId, isLibrary)
  */
 public class NativePlayer {
     private static final String TAG = "amtv.player";
+    private static final String AMP_API_BASE = "https://amp-api.music.apple.com/v1/catalog/";
     private static final String WEB_PLAYBACK_URL = "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/webPlayback";
-    private static final String WIDEVINE_LICENSE_URL = "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlayLicense";
+    private static final String WIDEVINE_LICENSE_URL = "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense";
+    private static final Pattern WV_KEY_URI = Pattern.compile(
+            "KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"[^\r\n]*?URI=\"(data:[^\"]+)\""
+                    + "|URI=\"(data:[^\"]+)\"[^\r\n]*?KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"",
+            Pattern.CASE_INSENSITIVE
+    );
 
     public interface EventSink {
         void onEvent(String jsObject);
@@ -70,11 +83,17 @@ public class NativePlayer {
     private final DefaultTrackSelector trackSelector;
     private final ExoPlayer player;
 
-    private String wrapperBaseUrl = "";
     private boolean videoActive = false;
     private boolean audioActive = false;
     private boolean atmosEnabled = false;
     private String audioQuality = "aac_256";
+
+    // Fallback context if an enhancedHls track lacks a Widevine key (e.g., FairPlay-only ALAC/Atmos)
+    private String fallbackHlsUrl = null;
+    private String fallbackKeyUri = null;
+    private String lastAdamId, lastDevToken, lastUserToken;
+    private boolean lastIsLibrary = false;
+    private boolean triedFallback = false;
 
     private final Runnable progressTick = new Runnable() {
         @Override
@@ -91,6 +110,7 @@ public class NativePlayer {
         this.sink = sink;
         this.trackSelector = new DefaultTrackSelector(activity);
 
+        // EXTENSION_RENDERER_MODE_ON enables FFmpegAudioRenderer (ALAC) when decoder-ffmpeg.aar is bundled
         DefaultRenderersFactory rf = new DefaultRenderersFactory(activity)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true);
@@ -116,6 +136,17 @@ public class NativePlayer {
             }
 
             @Override
+            public void onPlayerError(PlaybackException error) {
+                Log.w(TAG, "Playback error: " + error.getErrorCodeName() + " / " + error.getMessage());
+                if (audioActive && !triedFallback && fallbackHlsUrl != null) {
+                    triedFallback = true;
+                    Log.i(TAG, "Falling back to standard Widevine webPlayback HLS stream");
+                    applyAudioTrackPrefs(false, "aac_256");
+                    startHls(fallbackHlsUrl, fallbackKeyUri, lastAdamId, lastIsLibrary, lastDevToken, lastUserToken);
+                }
+            }
+
+            @Override
             public void onCues(CueGroup cueGroup) {
                 StringBuilder sb = new StringBuilder();
                 for (Cue c : cueGroup.cues) {
@@ -137,19 +168,15 @@ public class NativePlayer {
     public boolean isActive() { return videoActive || audioActive; }
     public boolean isPlaying() { return player.isPlaying(); }
 
-    public void setWrapperUrl(String url) {
-        this.wrapperBaseUrl = url == null ? "" : url.trim().replaceAll("/+$", "");
-    }
-
     public void updateAudioSettings(boolean atmos, String quality) {
         this.atmosEnabled = atmos;
         this.audioQuality = quality == null ? "aac_256" : quality;
-        main.post(this::applyAudioTrackPrefs);
+        main.post(() -> applyAudioTrackPrefs(this.atmosEnabled, this.audioQuality));
     }
 
-    private void applyAudioTrackPrefs() {
+    private void applyAudioTrackPrefs(boolean atmos, String quality) {
         DefaultTrackSelector.Parameters.Builder b = trackSelector.buildUponParameters();
-        if (atmosEnabled) {
+        if (atmos) {
             b.setPreferredAudioMimeTypes(
                     MimeTypes.AUDIO_E_AC3_JOC,
                     MimeTypes.AUDIO_E_AC3,
@@ -157,8 +184,19 @@ public class NativePlayer {
                     MimeTypes.AUDIO_ALAC,
                     MimeTypes.AUDIO_AAC
             );
-        } else {
+            b.setMaxAudioBitrate(Integer.MAX_VALUE);
+        } else if ("alac_lossless".equals(quality)) {
             b.setPreferredAudioMimeTypes(MimeTypes.AUDIO_ALAC, MimeTypes.AUDIO_AAC);
+            b.setMaxAudioBitrate(2_500_000);
+        } else if ("alac_hires".equals(quality) || "highest".equals(quality)) {
+            b.setPreferredAudioMimeTypes(MimeTypes.AUDIO_ALAC, MimeTypes.AUDIO_AAC);
+            b.setMaxAudioBitrate(Integer.MAX_VALUE);
+        } else if ("aac_64".equals(quality)) {
+            b.setPreferredAudioMimeTypes(MimeTypes.AUDIO_AAC);
+            b.setMaxAudioBitrate(96_000);
+        } else {
+            b.setPreferredAudioMimeTypes(MimeTypes.AUDIO_AAC);
+            b.setMaxAudioBitrate(320_000);
         }
         trackSelector.setParameters(b.build());
     }
@@ -170,17 +208,23 @@ public class NativePlayer {
                 String id = req.getString("id");
                 String devToken = req.getString("devToken");
                 String userToken = req.getString("userToken");
+                boolean isLibrary = id.startsWith("i.");
 
-                String hlsUrl = resolveWebPlaybackHls(id, devToken, userToken, true);
+                String hlsUrl = resolveWebPlayback(id, isLibrary, devToken, userToken, true, "highest");
                 if (hlsUrl == null) {
                     Log.w(TAG, "No HLS URL for video " + id);
                     return;
                 }
+                String keyUri = probeWidevineKeyUri(hlsUrl, devToken, userToken);
                 main.post(() -> {
                     videoActive = true;
                     audioActive = false;
+                    triedFallback = true;
+                    fallbackHlsUrl = null;
+                    fallbackKeyUri = null;
                     sink.onVideoMode(true);
-                    startHls(hlsUrl, id, devToken, userToken, true);
+                    applyAudioTrackPrefs(atmosEnabled, audioQuality);
+                    startHls(hlsUrl, keyUri, id, isLibrary, devToken, userToken);
                 });
             } catch (Exception e) {
                 Log.e(TAG, "playVideo failed", e);
@@ -193,35 +237,58 @@ public class NativePlayer {
             try {
                 JSONObject req = new JSONObject(jsonPayload);
                 String id = req.getString("id");
+                String sf = req.optString("storefront", "us");
                 String devToken = req.getString("devToken");
                 String userToken = req.getString("userToken");
                 boolean atmos = req.optBoolean("dolbyAtmos", false);
                 String quality = req.optString("audioQuality", "aac_256");
+                boolean isLibrary = id.startsWith("i.") || "library-songs".equals(req.optString("type"));
 
                 this.atmosEnabled = atmos;
                 this.audioQuality = quality;
 
-                String hlsUrl = null;
-                boolean useWidevine = true;
-                boolean wantsHiRes = atmos || quality.startsWith("alac") || "highest".equals(quality);
+                // 1) Resolve standard Widevine HLS stream from webPlayback (also serves as safe fallback)
+                String standardUrl = resolveWebPlayback(id, isLibrary, devToken, userToken, false, quality);
+                String standardKeyUri = standardUrl != null ? probeWidevineKeyUri(standardUrl, devToken, userToken) : null;
 
-                if (wantsHiRes && !wrapperBaseUrl.isEmpty()) {
-                    hlsUrl = resolveWrapperStream(id, atmos, quality);
-                    useWidevine = false;
+                // 2) For Dolby Atmos or ALAC, query extendedAssetUrls.enhancedHls (like FocalSonic for Widevine Atmos)
+                String primaryUrl = standardUrl;
+                String primaryKeyUri = standardKeyUri;
+                boolean wantsEnhanced = !isLibrary && (atmos || quality.startsWith("alac") || "highest".equals(quality));
+                if (wantsEnhanced) {
+                    String enhanced = resolveEnhancedHls(sf, id, devToken, userToken);
+                    if (enhanced != null && !enhanced.isEmpty()) {
+                        String enhancedKey = probeWidevineKeyUri(enhanced, devToken, userToken);
+                        if (enhancedKey != null) {
+                            primaryUrl = enhanced;
+                            primaryKeyUri = enhancedKey;
+                        } else {
+                            Log.i(TAG, "enhancedHls for " + id + " has no Widevine key (FairPlay-only); using webPlayback");
+                        }
+                    }
                 }
-                if (hlsUrl == null) {
-                    hlsUrl = resolveWebPlaybackHls(id, devToken, userToken, false);
-                    useWidevine = true;
+                if (primaryUrl == null) {
+                    Log.w(TAG, "No playable HLS stream for song " + id);
+                    return;
                 }
-                if (hlsUrl == null) return;
 
-                final String finalUrl = hlsUrl;
-                final boolean drm = useWidevine;
+                final String finalPrimary = primaryUrl;
+                final String finalPrimaryKey = primaryKeyUri;
+                final String finalFallback = (standardUrl != null && !standardUrl.equals(primaryUrl)) ? standardUrl : null;
+                final String finalFallbackKey = standardKeyUri;
                 main.post(() -> {
                     videoActive = false;
                     audioActive = true;
+                    triedFallback = false;
+                    fallbackHlsUrl = finalFallback;
+                    fallbackKeyUri = finalFallbackKey;
+                    lastAdamId = id;
+                    lastIsLibrary = isLibrary;
+                    lastDevToken = devToken;
+                    lastUserToken = userToken;
                     sink.onVideoMode(false);
-                    startHls(finalUrl, id, devToken, userToken, drm);
+                    applyAudioTrackPrefs(atmos, quality);
+                    startHls(finalPrimary, finalPrimaryKey, id, isLibrary, devToken, userToken);
                 });
             } catch (Exception e) {
                 Log.e(TAG, "playAudio failed", e);
@@ -229,25 +296,25 @@ public class NativePlayer {
         });
     }
 
-    private void startHls(String hlsUrl, String adamId, String devToken, String userToken, boolean withWidevine) {
+    private void startHls(String hlsUrl, String fallbackUri, String adamId, boolean isLibrary, String devToken, String userToken) {
         Map<String, String> headers = new HashMap<>();
         headers.put("Authorization", "Bearer " + devToken);
         headers.put("Media-User-Token", userToken);
+        headers.put("X-Apple-Music-User-Token", userToken);
         headers.put("Origin", "https://music.apple.com");
+        headers.put("Referer", "https://music.apple.com/");
 
         DefaultHttpDataSource.Factory dsFactory = new DefaultHttpDataSource.Factory()
                 .setDefaultRequestProperties(headers)
                 .setAllowCrossProtocolRedirects(true);
 
-        HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(dsFactory);
-        if (withWidevine) {
-            DefaultDrmSessionManager drm = new DefaultDrmSessionManager.Builder()
-                    .setUuidAndExoMediaDrmProvider(C.WIDEVINE_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
-                    .build(new AppleWidevineCallback(adamId, devToken, userToken));
-            hlsFactory.setDrmSessionManagerProvider(mediaItem -> drm);
-        }
+        DefaultDrmSessionManager drm = new DefaultDrmSessionManager.Builder()
+                .setUuidAndExoMediaDrmProvider(C.WIDEVINE_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
+                .build(new AppleWidevineCallback(adamId, isLibrary, fallbackUri, devToken, userToken));
 
-        applyAudioTrackPrefs();
+        HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(dsFactory)
+                .setDrmSessionManagerProvider(mediaItem -> drm);
+
         MediaItem item = new MediaItem.Builder()
                 .setUri(Uri.parse(hlsUrl))
                 .setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -287,6 +354,8 @@ public class NativePlayer {
             boolean wasVideo = videoActive;
             videoActive = false;
             audioActive = false;
+            fallbackHlsUrl = null;
+            fallbackKeyUri = null;
             if (wasVideo) sink.onVideoMode(false);
         });
     }
@@ -370,34 +439,117 @@ public class NativePlayer {
         } catch (Exception ignored) {}
     }
 
-    private String resolveWebPlaybackHls(String adamId, String devToken, String userToken, boolean isVideo) throws Exception {
+    private String resolveEnhancedHls(String storefront, String adamId, String devToken, String userToken) {
+        try {
+            String url = AMP_API_BASE + storefront + "/songs/" + adamId + "?extend=extendedAssetUrls";
+            JSONObject resp = new JSONObject(getText(url, devToken, userToken));
+            JSONArray data = resp.optJSONArray("data");
+            if (data == null || data.length() == 0) return null;
+            JSONObject attrs = data.getJSONObject(0).optJSONObject("attributes");
+            if (attrs == null) return null;
+            JSONObject ext = attrs.optJSONObject("extendedAssetUrls");
+            if (ext == null) return null;
+            String enhanced = ext.optString("enhancedHls", "");
+            return enhanced.contains(".m3u8") ? enhanced : null;
+        } catch (Exception e) {
+            Log.w(TAG, "enhancedHls lookup skipped: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private String resolveWebPlayback(String adamId, boolean isLibrary, String devToken, String userToken, boolean isVideo, String quality) throws Exception {
         JSONObject body = new JSONObject();
-        body.put("salableAdamId", adamId);
+        if (isLibrary) body.put("universalLibraryId", adamId);
+        else body.put("salableAdamId", adamId);
+
         JSONObject resp = postJson(WEB_PLAYBACK_URL, body, devToken, userToken);
         JSONArray songList = resp.optJSONArray("songList");
         if (songList == null || songList.length() == 0) return null;
         JSONObject entry = songList.getJSONObject(0);
+
         if (isVideo) {
             String direct = entry.optString("hls-playlist-url", "");
             if (!direct.isEmpty()) return direct;
         }
+
+        String preferFlavor = "aac_64".equals(quality) ? "32:ctrp64" : "28:ctrp256";
+        String firstM3u8 = null;
         JSONArray assets = entry.optJSONArray("assets");
         if (assets != null) {
             for (int i = 0; i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
                 String u = a.optString("URL", "");
-                if (u.contains(".m3u8")) return u;
+                String flavor = a.optString("flavor", "");
+                if (!u.contains(".m3u8")) continue;
+                if (firstM3u8 == null) firstM3u8 = u;
+                if (preferFlavor.equals(flavor)) return u;
             }
         }
-        return entry.optString("hls-playlist-url", null);
+        String fallback = entry.optString("hls-playlist-url", firstM3u8);
+        return fallback != null && !fallback.isEmpty() ? fallback : null;
     }
 
-    private String resolveWrapperStream(String adamId, boolean atmos, String quality) {
+    /**
+     * Inspects the HLS master/media playlist to extract the Widevine data:text/plain;base64,... URI
+     * required by Apple's acquireWebPlaybackLicense endpoint.
+     */
+    private String probeWidevineKeyUri(String playlistUrl, String devToken, String userToken) {
         try {
-            String q = atmos ? "atmos" : quality;
-            return wrapperBaseUrl + "/stream/" + adamId + ".m3u8?quality=" + Uri.encode(q);
+            String text = getText(playlistUrl, devToken, userToken);
+            String direct = extractWidevineUri(text);
+            if (direct != null) return direct;
+
+            // Master playlist: follow first audio/video variant to inspect its #EXT-X-KEY
+            String base = playlistUrl.substring(0, playlistUrl.lastIndexOf('/') + 1);
+            for (String rawLine : text.split("\r?\n")) {
+                String line = rawLine.trim();
+                String child = null;
+                if (line.startsWith("#EXT-X-MEDIA:") && line.contains("URI=\"")) {
+                    int s = line.indexOf("URI=\"") + 5;
+                    int e = line.indexOf('"', s);
+                    if (e > s) child = line.substring(s, e);
+                } else if (!line.isEmpty() && !line.startsWith("#") && line.contains(".m3u8")) {
+                    child = line;
+                }
+                if (child != null) {
+                    String childUrl = child.startsWith("http") ? child : base + child;
+                    String childText = getText(childUrl, devToken, userToken);
+                    String found = extractWidevineUri(childText);
+                    if (found != null) return found;
+                }
+            }
         } catch (Exception e) {
-            return null;
+            Log.w(TAG, "probeWidevineKeyUri failed: " + e.getMessage());
+        }
+        return null;
+    }
+
+    private static String extractWidevineUri(String m3u8) {
+        if (m3u8 == null) return null;
+        Matcher m = WV_KEY_URI.matcher(m3u8);
+        if (!m.find()) return null;
+        return m.group(1) != null ? m.group(1) : m.group(2);
+    }
+
+    private static String getText(String urlStr, String devToken, String userToken) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
+        try {
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(12000);
+            c.setRequestProperty("Authorization", "Bearer " + devToken);
+            c.setRequestProperty("Music-User-Token", userToken);
+            c.setRequestProperty("Media-User-Token", userToken);
+            c.setRequestProperty("X-Apple-Music-User-Token", userToken);
+            c.setRequestProperty("Origin", "https://music.apple.com");
+            c.setRequestProperty("Referer", "https://music.apple.com/");
+            InputStream in = c.getResponseCode() >= 400 ? c.getErrorStream() : c.getInputStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        } finally {
+            c.disconnect();
         }
     }
 
@@ -411,7 +563,9 @@ public class NativePlayer {
             c.setRequestProperty("Content-Type", "application/json");
             c.setRequestProperty("Authorization", "Bearer " + devToken);
             c.setRequestProperty("Media-User-Token", userToken);
+            c.setRequestProperty("X-Apple-Music-User-Token", userToken);
             c.setRequestProperty("Origin", "https://music.apple.com");
+            c.setRequestProperty("Referer", "https://music.apple.com/");
             try (OutputStream os = c.getOutputStream()) {
                 os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             }
@@ -426,10 +580,13 @@ public class NativePlayer {
     }
 
     private static final class AppleWidevineCallback implements MediaDrmCallback {
-        private final String adamId, devToken, userToken;
+        private final String adamId, fallbackUri, devToken, userToken;
+        private final boolean isLibrary;
 
-        AppleWidevineCallback(String adamId, String devToken, String userToken) {
+        AppleWidevineCallback(String adamId, boolean isLibrary, String fallbackUri, String devToken, String userToken) {
             this.adamId = adamId;
+            this.isLibrary = isLibrary;
+            this.fallbackUri = fallbackUri;
             this.devToken = devToken;
             this.userToken = userToken;
         }
@@ -456,15 +613,27 @@ public class NativePlayer {
 
         @Override
         public byte[] executeKeyRequest(UUID uuid, ExoMediaDrm.KeyRequest req) throws MediaDrmCallbackException {
+            String keyUri = req.getLicenseServerUrl();
+            if (keyUri == null || !keyUri.startsWith("data:")) {
+                keyUri = fallbackUri != null ? fallbackUri : "";
+            }
             try {
                 JSONObject body = new JSONObject();
                 body.put("adamId", adamId);
                 body.put("challenge", Base64.encodeToString(req.getData(), Base64.NO_WRAP));
-                body.put("isLibrary", false);
+                body.put("isLibrary", isLibrary);
                 body.put("key-system", "com.widevine.alpha");
+                body.put("uri", keyUri);
+                body.put("user-initiated", true);
                 body.put("streaming-request-type", 1);
+
                 JSONObject resp = postJson(WIDEVINE_LICENSE_URL, body, devToken, userToken);
                 String lic = resp.optString("license", "");
+                if (lic.isEmpty()) {
+                    int status = resp.optInt("status", -1);
+                    int errCode = resp.optInt("errorCode", 0);
+                    throw new IOException("Apple Widevine license refused: status=" + status + " errorCode=" + errCode);
+                }
                 return Base64.decode(lic, Base64.DEFAULT);
             } catch (Exception e) {
                 throw drmError(WIDEVINE_LICENSE_URL, e);
