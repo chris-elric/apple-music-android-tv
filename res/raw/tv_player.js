@@ -43,18 +43,14 @@
 .np .amb canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .np .amb .bloom { opacity: 0; }
 .np .shade { position: absolute; inset: 0; z-index: 1; background:
-  linear-gradient(180deg, rgba(0,0,0,.34), rgba(0,0,0,.1) 38%, rgba(0,0,0,.06) 70%, rgba(0,0,0,.42)),
-  linear-gradient(90deg, rgba(0,0,0,.14), rgba(0,0,0,.012) 48%, rgba(0,0,0,.17)),
-  radial-gradient(ellipse at 50% 50%, rgba(255,255,255,.055), transparent 46%, rgba(0,0,0,.1)); }
+  linear-gradient(180deg, rgba(0,0,0,.16), transparent 22%, transparent 78%, rgba(0,0,0,.2)); }
 .np .pane { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 2; opacity: 0; transition: opacity .9s ease; }
 .np .pane.on { opacity: 1; }
 .np .pane.top { z-index: 3; }
 .np .vid { position: absolute; left: 0; top: 0; width: 62%; height: 100%; object-fit: cover; z-index: 3; opacity: 0; transition: opacity .9s ease; background: #000; }
 .np .vid.on { opacity: 1; }
 .np .band { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 3; pointer-events: none; }
-.np .side { position: absolute; inset: 0; z-index: 4; background:
-  linear-gradient(90deg, rgba(0,0,0,0) 44%, rgba(0,0,0,.02) 50%, rgba(0,0,0,.08) 56%, rgba(0,0,0,.2) 64%, rgba(0,0,0,.33) 74%, rgba(0,0,0,.43) 88%, rgba(0,0,0,.47)),
-  linear-gradient(90deg, transparent 40%, rgba(var(--tint), .16)); }
+.np .side { position: absolute; inset: 0; z-index: 4; background: linear-gradient(90deg, transparent 40%, rgba(var(--tint), .12)); }
 .np .page { position: absolute; inset: 0; padding: 0; transition: none; z-index: 5; }
 
 /* title, artist, Dolby Atmos */
@@ -107,9 +103,9 @@
   margin-top: calc(10 * var(--u)); font-variant-numeric: tabular-nums; }
 
 /* lyrics: the line being sung sits at 44 % of the height, as on Apple's own screens */
-.np .right { position: absolute; left: 58.5%; right: 3.9%; top: calc(236 * var(--u)); bottom: calc(30 * var(--u)); overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, transparent, #000 10%, #000 84%, transparent); mask-image: linear-gradient(180deg, transparent, #000 10%, #000 84%, transparent); }
-.np .lyr { position: absolute; left: 0; right: 0; top: 0; transition: transform .45s cubic-bezier(.2, .72, .2, 1); will-change: transform; }
+.np .right { position: absolute; left: calc(58.5% - 70 * var(--u)); right: calc(3.9% - 40 * var(--u)); top: calc(228 * var(--u)); bottom: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.5) 6%, #000 17%, #000 88%, transparent); mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.5) 6%, #000 17%, #000 88%, transparent); }
+.np .lyr { position: absolute; left: 0; right: 0; top: 0; padding: 0 calc(40 * var(--u)) 0 calc(70 * var(--u)); box-sizing: border-box; transition: transform .45s cubic-bezier(.2, .72, .2, 1); will-change: transform; }
 .np .ln { font-family: "SF Pro Display", "AMTV Brand", Roboto, "Noto Sans", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", system-ui, sans-serif; font-size: calc(72 * var(--u)); line-height: 1.17; font-weight: 700; letter-spacing: -.012em; margin: 0 0 calc(76 * var(--u));
   color: rgba(var(--paper), .42); transform: scale(.934); transform-origin: 0 50%; transition: transform .3s, color .25s, filter .35s; }
 .np .ln.act { transform: none; color: rgba(var(--paper), .5); }
@@ -162,8 +158,9 @@
 .np.std .ti { font-size: calc(36 * var(--u)); line-height: calc(44 * var(--u)); }
 .np.std .ar { font-size: calc(30 * var(--u)); line-height: calc(38 * var(--u)); color: rgba(var(--paper), .66); }
 .np.std .sub { justify-content: center; gap: calc(16 * var(--u)); }
-.np.std .right { left: 43.7%; right: 4.5%; top: calc(60 * var(--u)); bottom: calc(40 * var(--u)); }
-.np.std:not(.idle) .right { -webkit-mask-image: linear-gradient(180deg, transparent calc(var(--ct) - 70 * var(--u)), #000 calc(var(--ct) - 10 * var(--u)), #000 52%, transparent 72%); mask-image: linear-gradient(180deg, transparent calc(var(--ct) - 70 * var(--u)), #000 calc(var(--ct) - 10 * var(--u)), #000 52%, transparent 72%); }
+.np.std .right { left: calc(43.7% - 70 * var(--u)); right: calc(4.5% - 40 * var(--u)); top: 30%; bottom: 3%; }
+.np.std .right { -webkit-mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.4) 6%, #000 20%, #000 80%, transparent 96%); mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.4) 6%, #000 20%, #000 80%, transparent 96%); }
+.np.std:not(.idle) .right { -webkit-mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.4) 6%, #000 20%, #000 48%, transparent 63%); mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.4) 6%, #000 20%, #000 48%, transparent 63%); }
 .np.std .ln { font-size: calc(68 * var(--u)); margin-bottom: calc(60 * var(--u)); color: rgba(var(--acc), .5); }
 .np.std .ln.act { color: rgba(var(--acc), .62); }
 .np.std .ln.act.lt { color: rgba(var(--paper), .98); }
@@ -670,7 +667,7 @@
       x.drawImage(sq, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, AMB_W, AMB_H);
       // 3) Airplay's scrims: a faint tint of the cover's own colour toward the lyrics, then an eased black ramp;
       //    light covers get a little more so white type keeps its contrast without a stripe.
-      const f = std ? 0.55 : 1, extra = Math.max(0, lum - 0.5) * 0.55;
+      const f = std ? 0.55 : 1, extra = Math.max(0, lum - 0.55) * 0.4;
       const tint = x.createLinearGradient(0, 0, AMB_W, 0);
       tint.addColorStop(0.4, 'rgba(' + avg.map(Math.round).join(',') + ',0)');
       tint.addColorStop(1, 'rgba(' + avg.map((v) => Math.round(v * 0.5)).join(',') + ',0.16)');
@@ -925,7 +922,7 @@
 
     function scrollTo(i, animate) {
       const el = lineEls[i];
-      const y = el ? el.offsetTop - (s.el.clientHeight * (std ? 0.375 : 0.438) - right.offsetTop) : 0;
+      const y = el ? el.offsetTop - (s.el.clientHeight * (std ? 0.47 : 0.38) - right.offsetTop) : 0;
       lyr.style.transition = animate === false ? 'none' : '';
       lyr.style.transform = 'translateY(' + (-y) + 'px)';
     }
@@ -934,7 +931,7 @@
     function plainScroll() {
       if (!lines || !lines.plainOnly) return;
       const dur = (mk.currentPlaybackDuration || 0) * 1000;
-      const first = lineEls[0] ? lineEls[0].offsetTop : 0, anchorY = s.el.clientHeight * (std ? 0.375 : 0.438) - right.offsetTop;
+      const first = lineEls[0] ? lineEls[0].offsetTop : 0, anchorY = s.el.clientHeight * (std ? 0.47 : 0.38) - right.offsetTop;
       const range = Math.max(0, lyr.offsetHeight - first - s.el.clientHeight * 0.3);
       const p = dur > 0 ? Math.max(0, Math.min(1, pos() / dur)) : 0;
       const at = (f) => 'translateY(' + (-(first - anchorY + range * f)) + 'px)';
