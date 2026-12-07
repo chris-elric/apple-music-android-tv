@@ -202,6 +202,11 @@
       const recs = (r && r.data) || [];
       const rows = recs.map((x) => ({ title: T.title(x), kind: attrs(x).kind, items: rel(x, 'contents').filter(notVideo) }))
         .filter((x) => x.items.length);
+      // Music videos: the ones in the recommendations, then the storefront's video chart (tv_video.js plays them).
+      const recVideos = [].concat(...recs.map((x) => rel(x, 'contents').filter((i) => !notVideo(i) && i.attributes)));
+      const chartVideos = T.vid ? await soft(T.api('/v1/catalog/{sf}/charts', { types: 'music-videos', limit: 20 }, 0, true)) : null;
+      const topVideos = ((chartVideos && chartVideos.results && chartVideos.results['music-videos'] && chartVideos.results['music-videos'][0]
+        && chartVideos.results['music-videos'][0].data) || []).filter((i) => i && i.attributes);
       // "Top picks": the lead item of each recommendation row, captioned with that row's title.
       const seen = new Set(), picks = [];
       for (const x of rows) {
@@ -218,6 +223,10 @@
       }
       const mine = await personal(['recent', 'heavy', 'lib', 'added']);
       out.push(...mine);
+      if (T.vid) {
+        const seenV = new Set(recVideos.map((v) => v.id));
+        out.push(T.vid.shelf(T.vid.L('videos'), recVideos), T.vid.shelf(T.vid.L('topVideos'), topVideos.filter((v) => !seenV.has(v.id))));
+      }
       for (const x of rows) out.push(x.items.every((i) => i.type === 'songs') ? songShelf(x.title, x.items)
         : T.shelf(x.title, x.items, { w: /made for you/i.test(x.title) ? 160 : 130 }));
       // No personal rows (no history yet, or the account's recommendations are unavailable): the catalog's own.
@@ -436,7 +445,7 @@
       const my = ++seq;
       if (term.length < 2) return recents();
       try {
-        const r = (await T.api('/v1/catalog/{sf}/search', { term, types: 'artists,songs,albums,playlists,stations', limit: 15 })).results || {};
+        const r = (await T.api('/v1/catalog/{sf}/search', { term, types: 'artists,songs,albums,playlists,stations,music-videos', limit: 15 })).results || {};
         if (my !== seq) return;
         const songs = (r.songs && r.songs.data) || [];
         const nodes = [
@@ -444,6 +453,7 @@
           songs.length ? h('h2', { style: 'margin-top:8px' }, T.t('Песни')) : null,
           songs.length ? h('div', 'list', twoColumns(songs.slice(0, 10), (x, i) => T.playSongs(songs, i))) : null,
           T.shelf(T.t('Альбомы'), (r.albums && r.albums.data) || []),
+          T.vid ? T.vid.shelf(T.vid.L('videos'), (r['music-videos'] && r['music-videos'].data) || []) : null,
           T.shelf(T.t('Плейлисты'), (r.playlists && r.playlists.data) || []),
           T.shelf(T.t('Станции'), (r.stations && r.stations.data) || []),
         ].filter(Boolean);
@@ -477,14 +487,17 @@
       };
       return el;
     };
-    const toggle = (label, key, hint) => card(label, () => onoff(cfg.get(key)) + (hint ? ' · ' + hint : ''), () => cfg.set(key, !cfg.get(key)), () => cfg.set(key, !cfg.get(key)), () => cfg.get(key));
-    const cycle = (label, key, opts) => card(label, () => (opts.find((o) => o[0] === cfg.get(key)) || opts[0])[1], () => {
-      const i = opts.findIndex((o) => o[0] === cfg.get(key));
-      cfg.set(key, opts[(i + 1) % opts.length][0]);
+    // c: the settings store (T.cfg, or the video one from tv_video.js).
+    const toggleWith = (c, label, key, hint) => card(label, () => onoff(c.get(key)) + (hint ? ' · ' + hint : ''), () => c.set(key, !c.get(key)), () => c.set(key, !c.get(key)), () => c.get(key));
+    const cycleWith = (c, label, key, opts) => card(label, () => (opts.find((o) => o[0] === c.get(key)) || opts[0])[1], () => {
+      const i = opts.findIndex((o) => o[0] === c.get(key));
+      c.set(key, opts[(i + 1) % opts.length][0]);
     }, (d) => {
-      const i = Math.max(0, opts.findIndex((o) => o[0] === cfg.get(key)));
-      cfg.set(key, opts[(i + d + opts.length) % opts.length][0]);
+      const i = Math.max(0, opts.findIndex((o) => o[0] === c.get(key)));
+      c.set(key, opts[(i + d + opts.length) % opts.length][0]);
     });
+    const toggle = (label, key, hint) => toggleWith(cfg, label, key, hint);
+    const cycle = (label, key, opts) => cycleWith(cfg, label, key, opts);
     // Text values (token, language code) are typed in place, like the search box; Enter keeps, Back drops.
     const typed = (label, key, secret, shown) => {
       const input = h('input', { type: secret ? 'password' : 'text', enterkeyhint: 'done', autocomplete: 'off', spellcheck: 'false' });
@@ -528,6 +541,7 @@
       item(T.t('Язык'), T.LANGS.map((l) => l[1]).join(' · '), () => T.menu(T.t('Язык'), T.LANGS.map(([id, name]) => (
         { label: name, on: id === T.lang, run: () => { if (id !== T.lang) T.setLang(id); } })))),
       ...now,
+      ...(T.vid ? T.vid.settingsRows({ cycleWith, toggleWith, item }) : []),
       item(T.t('Диагностика обложек'), T.t('Что нашлось для анимированной обложки'), () => T.menu(T.t('Диагностика обложек'),
         (T.art2.diag.length ? T.art2.diag.slice(-12) : [T.t('Пока пусто — включите песню')]).map((l) => ({ label: l, run: () => {} })))),
       item(T.t('Обновить данные'), T.t('Сбросить кэш подборок и медиатеки'), () => { T.forget(''); T.toast(T.t('Кэш сброшен')); }),
@@ -643,7 +657,7 @@
         x = rel(lib, 'catalog')[0] || x;
       }
       const r = (await T.api('/v1/catalog/{sf}/artists/' + x.id, {
-        views: 'top-songs,latest-release,full-albums,singles,featured-playlists,similar-artists',
+        views: 'top-songs,latest-release,full-albums,singles,featured-playlists,similar-artists,top-music-videos',
         extend: 'editorialArtwork,artistBio,bornOrFormed,origin',
       })).data[0];
       const a = attrs(r), v = r.views || {};
@@ -680,6 +694,7 @@
           h('div', { class: 'btn f', onok: () => { T.mk().shuffleMode = 1; T.playSongs(top.slice().sort(() => Math.random() - 0.5), 0); } }, T.icon('shuffle'), T.t('Перемешать'))) : null,
         songShelf(T.t('Популярные песни'), top),
         T.shelf(T.t('Последний релиз'), view('latest-release'), { w: 160 }),
+        T.vid ? T.vid.shelf(T.vid.L('videos'), view('top-music-videos')) : null,
         T.shelf(T.t('Альбомы'), full),
         T.shelf(T.t('Синглы и EP'), singles.length ? singles : view('singles')),
         T.shelf(T.t('Сборники'), comps),

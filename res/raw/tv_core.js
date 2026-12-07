@@ -824,6 +824,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   T.activate = function (x) {
     const t = x.type || '';
     if (/^(songs|library-songs)$/.test(t) || t === 'stations') return T.play(x);
+    if (/music-videos/.test(t) && T.playVideo) return T.playVideo(x);             // tv_video.js
     if (/albums/.test(t)) return T.open('album', { item: x });
     if (/playlists/.test(t)) return T.open('playlist', { item: x });
     if (/artists/.test(t)) return T.open('artist', { item: x });

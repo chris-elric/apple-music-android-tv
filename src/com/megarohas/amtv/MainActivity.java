@@ -120,7 +120,8 @@ public class MainActivity extends Activity {
         // re-running the scripts would tear the interface down and build it again.
         signinJs = raw("signin");
         pageJs = "window.__amtvVersion=" + js(versionName()) + ";\nif(!window.__amtvLoaded){window.__amtvLoaded=true;\n" + raw("page") + "\n" + raw("brand") + "\n" + raw("tv_i18n") + "\n" + raw("tv_core")
-                + "\n" + raw("tv_screens") + "\n" + raw("tv_lyrics") + "\n" + raw("tv_player") + "\nwindow.__tv&&__tv.boot();\n}";
+                + "\n" + raw("tv_screens") + "\n" + raw("tv_lyrics") + "\n" + raw("tv_player") + "\n" + raw("tv_video")
+                + "\nwindow.__tv&&__tv.boot();\n}";
         web.loadUrl(home());
         playFrom(getIntent());
         IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
@@ -480,11 +481,13 @@ public class MainActivity extends Activity {
     // its own artwork (webp; ours is always jpg) and Apple's analytics. Answered empty, never sent.
     // True while our own animated cover is playing: its HLS comes from the very host the hidden site's videos use.
     private static volatile boolean motionOn = false;
+    /** A music video is playing (tv_video.js): its segments come from the same host as animated artwork. */
+    private static volatile boolean videoOn = false;
 
     private static boolean useless(Uri u) {
         String host = u.getHost(), path = u.getPath();
         if (host == null || path == null) return false;
-        if (host.equals("mvod.itunes.apple.com") && path.startsWith("/itunes-assets/")) return !motionOn;
+        if (host.equals("mvod.itunes.apple.com") && path.startsWith("/itunes-assets/")) return !(motionOn || videoOn);
         if (host.endsWith("mzstatic.com") && path.endsWith(".webp")) return true;
         return host.equals("xp.apple.com");
     }
@@ -686,6 +689,10 @@ public class MainActivity extends Activity {
         /** hls.js (assets/web/hls.min.js), run in the page the first time an animated cover needs it. */
         @JavascriptInterface
         public void motion(boolean on) { motionOn = on; }
+
+        /** A music video plays: let its stream through (see useless()). */
+        @JavascriptInterface
+        public void video(boolean on) { videoOn = on; }
 
         @JavascriptInterface
         public void loadHls() {

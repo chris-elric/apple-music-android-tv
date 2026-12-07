@@ -5,11 +5,12 @@
   // Apple's hidden interface plays animated artwork (HLS video from mvod.itunes.apple.com): about
   // a hundred requests a minute through the tunnel even at rest, so the music's own requests queue
   // behind them. The music never comes from there (audio is aod-ssl): refuse those requests…
+  // …except while a music video plays (tv_video.js sets __amtvVideo): its picture comes from that host too.
   var MOTION = /^https:\/\/mvod\.itunes\.apple\.com\/itunes-assets\//;
   var xopen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url) {
     var args = Array.prototype.slice.call(arguments);
-    if (MOTION.test(String(url)) && !window.__amtvMotion) args[1] = 'data:,';
+    if (MOTION.test(String(url)) && !window.__amtvMotion && !window.__amtvVideo) args[1] = 'data:,';
     return xopen.apply(this, args);
   };
   // Diagnostics for bug reports: a short log of sign-in events that survives reloads, including the
@@ -28,7 +29,7 @@
   var xfetch = window.fetch;
   window.fetch = function (input) {
     var url = String(typeof input === 'string' ? input : (input && input.url) || input);
-    if (MOTION.test(url) && !window.__amtvMotion) return Promise.resolve(new Response('', { status: 404 }));
+    if (MOTION.test(url) && !window.__amtvMotion && !window.__amtvVideo) return Promise.resolve(new Response('', { status: 404 }));
     var p = xfetch.apply(this, arguments);
     if (AUTH.test(url)) {
       var e = { ev: 'auth-service', url: url.replace(/\?.*/, '') };
