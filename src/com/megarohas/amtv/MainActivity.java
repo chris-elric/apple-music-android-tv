@@ -70,6 +70,8 @@ public class MainActivity extends Activity {
     private View splash;                                      // until the TV interface says it has a screen
     private TextView splashStatus;
     private FrameLayout root;
+    private android.view.SurfaceView videoSurface;
+    private NativePlayer nativePlayer;
     private final Runnable splashTimeout = this::hideSplash;
     private int splashGen;                                    // which showing of the splash a "ready" lifts
     private boolean started, dreaming;
@@ -87,6 +89,7 @@ public class MainActivity extends Activity {
     private final Runnable pauseIfLeft = () -> {
         if (started || dreaming) return;
         Log.i(TAG, "left the app: pause");
+        if (nativePlayer != null && nativePlayer.isPlaying()) nativePlayer.pause();
         web.evaluateJavascript("try{MusicKit.getInstance().pause()}catch(e){}", null);
     };
     private String storefrontReload;                          // the storefront the site was reopened in
@@ -110,8 +113,25 @@ public class MainActivity extends Activity {
         // Under the splash the site loads, the sign-in is restored from cookies and our interface
         // builds its first screen; it lifts when the page says ready (25 s at most, never stuck).
         root = new FrameLayout(this);
+        videoSurface = new android.view.SurfaceView(this);
+        videoSurface.setVisibility(View.GONE);
+        root.addView(videoSurface, FILL);
         root.addView(pages, FILL);
         setContentView(root);
+        nativePlayer = new NativePlayer(this, videoSurface, new NativePlayer.EventSink() {
+            @Override
+            public void onEvent(String jsObj) {
+                runOnUiThread(() -> web.evaluateJavascript("window.__amtvVideoEvent&&__amtvVideoEvent(" + jsObj + ")", null));
+            }
+            @Override
+            public void onVideoMode(boolean active) {
+                runOnUiThread(() -> {
+                    videoSurface.setVisibility(active ? View.VISIBLE : View.GONE);
+                    pages.setBackgroundColor(active ? Color.TRANSPARENT : Color.BLACK);
+                    web.setBackgroundColor(active ? Color.TRANSPARENT : Color.BLACK);
+                });
+            }
+        });
         showSplash(str("status_starting"));
         cursor = new Cursor(this, this::top, () -> web.evaluateJavascript("window.__amtv&&__amtv.wake(2500)", null));
         cursor.setVisibility(View.INVISIBLE);                 // until we know it's needed (site mode)
@@ -795,6 +815,36 @@ public class MainActivity extends Activity {
         public void exit() {
             runOnUiThread(() -> moveTaskToBack(true));
         }
+
+        @JavascriptInterface
+        public void playVideo(String json) { if (nativePlayer != null) nativePlayer.playVideo(json); }
+
+        @JavascriptInterface
+        public void stopVideo() { if (nativePlayer != null) nativePlayer.stop(); }
+
+        @JavascriptInterface
+        public void videoToggle() { if (nativePlayer != null) nativePlayer.toggle(); }
+
+        @JavascriptInterface
+        public void videoSeekDelta(int sec) { if (nativePlayer != null) nativePlayer.seekDeltaSec(sec); }
+
+        @JavascriptInterface
+        public void setVideoQuality(int maxHeight) { if (nativePlayer != null) nativePlayer.setVideoQuality(maxHeight); }
+
+        @JavascriptInterface
+        public void setSubtitleTrack(int idx) { if (nativePlayer != null) nativePlayer.setSubtitleTrack(idx); }
+
+        @JavascriptInterface
+        public void playAudio(String json) { if (nativePlayer != null) nativePlayer.playAudio(json); }
+
+        @JavascriptInterface
+        public void stopAudio() { if (nativePlayer != null) nativePlayer.stop(); }
+
+        @JavascriptInterface
+        public void updateAudioSettings(boolean atmos, String quality) { if (nativePlayer != null) nativePlayer.updateAudioSettings(atmos, quality); }
+
+        @JavascriptInterface
+        public void setWrapperUrl(String url) { if (nativePlayer != null) nativePlayer.setWrapperUrl(url); }
     }
 
     private void setTv(boolean on) {
@@ -948,6 +998,13 @@ public class MainActivity extends Activity {
             if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) back();
             return true;
         }
+        if (nativePlayer != null && nativePlayer.isActive() && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+            if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || k == KeyEvent.KEYCODE_HEADSETHOOK) { nativePlayer.toggle(); return true; }
+            if (k == KeyEvent.KEYCODE_MEDIA_PLAY) { nativePlayer.play(); return true; }
+            if (k == KeyEvent.KEYCODE_MEDIA_PAUSE || k == KeyEvent.KEYCODE_MEDIA_STOP) { nativePlayer.pause(); return true; }
+            if (k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) { nativePlayer.seekDeltaSec(15); return true; }
+            if (k == KeyEvent.KEYCODE_MEDIA_REWIND) { nativePlayer.seekDeltaSec(-15); return true; }
+        }
         String js = media(k);
         if (js != null) {
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
@@ -1011,6 +1068,7 @@ public class MainActivity extends Activity {
         am.removeTouchExplorationStateChangeListener(touchChanged);
         if (cursor.isAttachedToWindow()) getWindowManager().removeViewImmediate(cursor);
         for (WebView p : popups) p.destroy();
+        if (nativePlayer != null) nativePlayer.release();
         web.destroy();
         super.onDestroy();
     }

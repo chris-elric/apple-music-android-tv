@@ -239,7 +239,7 @@
   const brandFont = (window.__amtvBrand || {}).font;
   hostCss.textContent = (brandFont ? '@font-face{font-family:"AMTV Brand";src:url(/amtv/' + brandFont
       + ') format("woff2");font-weight:1 1000;font-display:block}' : '')
-    + '#amtv-tv{position:fixed;inset:0;z-index:2147483646;background:#000;contain:strict;display:none}';
+    + '#amtv-tv{position:fixed;inset:0;z-index:2147483646;background:#000;contain:strict;display:none}#amtv-tv.video-on{background:transparent!important}';
   // TV mode on/off is this sheet's media switch, not a class on <html>: the site rewrites <html>'s
   // classes while it starts, which wiped ours and showed its own (signed-out looking) page for a moment.
   // Hidden with display:none, not content-visibility:hidden. Apple's interface still follows the music
@@ -604,6 +604,8 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
       if (el !== s.el && (!prev || el !== prev.el)) el.hidden = true;
     }
     s.el.hidden = false;
+    host.classList.toggle('video-on', s.name === 'video');
+    tintEl.hidden = s.name === 'video';
     T.tint(s.tint || (s.focusEl && s.focusEl._tint) || '#2c3048');
     if (prev) {
       s.el.classList.add('enter');
@@ -798,14 +800,18 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   T.card = function (x, opts) {
     opts = opts || {};
     const a = x.attributes || {};
-    const w = opts.w || 130, hh = opts.h || w;
+    const isVid = /music-videos/.test(x.type || '');
+    const w = opts.w || (isVid ? 220 : 130), hh = opts.h || (isVid ? 124 : w);
     const artwork = (opts.wide && (a.editorialArtwork && (a.editorialArtwork.superHeroWide || a.editorialArtwork.subscriptionHero))) || a.artwork
       || (x.relationships && x.relationships.catalog && x.relationships.catalog.data[0] && x.relationships.catalog.data[0].attributes.artwork);
     const sub = opts.sub != null ? opts.sub : (a.artistName || a.curatorName || (x.type === 'stations' ? T.t('Станция') : ''));
-    const card = h('div', { class: 'card f' + (opts.round || /artists/.test(x.type) ? ' round' : ''), style: '--w:' + w + 'px',
+    const card = h('div', { class: 'card f' + (opts.round || /artists/.test(x.type) ? ' round' : '') + (isVid ? ' vidcard' : ''),
+      style: '--w:' + w + 'px;--h:' + hh + 'px',
       onok: () => T.activate(x), onhold: () => T.itemMenu(x), onfocus: () => T.dwell(x) },
       h('div', { class: 'art', style: 'background:' + T.color(artwork) },
-        T.img(T.art(artwork, w * 2, hh * 2)), x.type === 'stations' && a.isLive ? h('span', 'badge', 'LIVE') : null),
+        T.img(T.art(artwork, w * 2, hh * 2)),
+        x.type === 'stations' && a.isLive ? h('span', 'badge', 'LIVE') : null,
+        isVid ? h('span', 'badge', 'VIDEO') : null),
       h('div', 't1', T.title(x)), sub ? h('div', 't2', sub) : null);
     card._tint = artwork && artwork.bgColor;
     return card;
@@ -823,6 +829,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   // What OK on a card does, by resource type.
   T.activate = function (x) {
     const t = x.type || '';
+    if (/^(music-videos|library-music-videos)$/.test(t)) return T.open('video', { item: x });
     if (/^(songs|library-songs)$/.test(t) || t === 'stations') return T.play(x);
     if (/albums/.test(t)) return T.open('album', { item: x });
     if (/playlists/.test(t)) return T.open('playlist', { item: x });
@@ -836,15 +843,37 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   const QUEUE_KEY = { albums: 'album', 'library-albums': 'album', playlists: 'playlist', 'library-playlists': 'playlist',
     songs: 'song', 'library-songs': 'song', stations: 'station', 'music-videos': 'musicVideo' };
 
+  T.wantsNativeAudio = () => {
+    if (!T.cfg || !native.playAudio) return false;
+    const q = T.cfg.get('audioQuality') || 'aac_256';
+    return !!T.cfg.get('atmos') || q === 'alac_lossless' || q === 'alac_hires' || q === 'highest';
+  };
+
   // x: a resource to play; opts: {startWith, shuffle, from} — startWith is a track index in an album/playlist.
   T.play = async function (x, opts) {
     opts = opts || {};
     const mk = T.mk();
+    if (/^(music-videos|library-music-videos)$/.test(x.type || '')) return T.open('video', { item: x });
     const key = QUEUE_KEY[x.type];
     if (!key) return T.toast(T.t('Не умею играть ') + x.type);
     const el = opts.el !== undefined ? opts.el : cur;
     T.busy(true, el);
     try {
+      if (/^(songs|library-songs)$/.test(x.type) && T.wantsNativeAudio()) {
+        try { if (mk.playbackState === 2) mk.pause(); } catch (e) {}
+        native.playAudio(JSON.stringify({
+          id: x.id,
+          type: x.type,
+          storefront: T.sf(),
+          devToken: mk.developerToken,
+          userToken: mk.musicUserToken,
+          dolbyAtmos: !!T.cfg.get('atmos'),
+          audioQuality: T.cfg.get('audioQuality') || 'aac_256'
+        }));
+        T.onPlay && T.onPlay(x);
+        return;
+      }
+      if (native.stopAudio) try { native.stopAudio(); } catch (e) {}
       mk.shuffleMode = opts.shuffle ? 1 : 0;
       const q = { [key]: x.id, startPlaying: true };
       if (opts.startWith != null) q.startWith = opts.startWith;
@@ -876,7 +905,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
       items.push({ label: T.t('Сыграть следующим'), run: () => T.playNext(x) });
       items.push({ label: T.t('В конец очереди'), run: () => T.playNext(x, true) });
     }
-    if (/^(songs|albums|playlists)$/.test(x.type)) items.push({ label: T.t('Добавить в медиатеку'), run: () => T.addToLibrary(x) });
+    if (/^(songs|albums|playlists|music-videos)$/.test(x.type)) items.push({ label: T.t('Добавить в медиатеку'), run: () => T.addToLibrary(x) });
     if (/^songs$/.test(x.type)) items.push({ label: T.t('Станция по песне'), run: () => T.play({ type: 'stations', id: 'ra.' + x.id }) });
     T.menu(T.title(x), items);
   };

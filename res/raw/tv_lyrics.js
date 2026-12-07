@@ -12,7 +12,7 @@
   if (!T) return;
 
   // ---------------------------------------------------------------- settings
-  const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true };
+  const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256', wrapperUrl: '' };
   const cfgVals = {};
   T.cfg = {
     stamp: 0,
@@ -33,9 +33,19 @@
       if (k === 'explicit' || k === 'trlang' || k === 'extra' || k === 'mxm') { T.lyr.forget(); this.stamp = Date.now(); }
       if (k === 'explicit') T.art2.forget();
       if (k === 'full' && T.rebuildTab) T.rebuildTab('now');
+      if (k === 'atmos' || k === 'audioQuality') {
+        try { T.native.updateAudioSettings && T.native.updateAudioSettings(!!this.get('atmos'), this.get('audioQuality')); } catch (e) {}
+      }
+      if (k === 'wrapperUrl') {
+        try { T.native.setWrapperUrl && T.native.setWrapperUrl(String(v || '')); } catch (e) {}
+      }
       return v;
     },
   };
+  try {
+    if (T.native.updateAudioSettings) T.native.updateAudioSettings(!!T.cfg.get('atmos'), T.cfg.get('audioQuality'));
+    if (T.native.setWrapperUrl && T.cfg.get('wrapperUrl')) T.native.setWrapperUrl(T.cfg.get('wrapperUrl'));
+  } catch (e) {}
   const lowMem = () => (navigator.deviceMemory || 4) <= 2;
 
   // ---------------------------------------------------------------- network

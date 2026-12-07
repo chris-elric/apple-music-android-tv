@@ -1283,4 +1283,175 @@
   T.screens.now = function (s, params) { return build(s, !T.cfg.get('full')); };
   T.onPlay = () => { T.calmNext = true; T.tab('now', true); };
 
+  // ---------------------------------------------------------------- internal video player (music-videos)
+  const SUB_DEF = { font: 'SF Pro Display', size: 28, color: '#FFFFFF', bg: 'rgba(0,0,0,0.65)', edge: 'outline' };
+  const getSubStyle = () => {
+    try { return Object.assign({}, SUB_DEF, JSON.parse(localStorage.getItem('amtv.substyle') || '{}')); }
+    catch (e) { return Object.assign({}, SUB_DEF); }
+  };
+  const saveSubStyle = (st) => {
+    try { localStorage.setItem('amtv.substyle', JSON.stringify(st)); } catch (e) {}
+  };
+
+  T.css(`
+.vp-scr, .vp-scr .vwrap { background: transparent !important; }
+.vp-scr .subbox { position: absolute; left: 8%; right: 8%; bottom: 96px; text-align: center; pointer-events: none; z-index: 4; }
+.vp-scr .subtxt { display: inline-block; padding: 6px 16px; border-radius: 8px; line-height: 1.3; white-space: pre-wrap; }
+.vp-scr .subtxt:empty { display: none; }
+.vp-scr .osd { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: space-between;
+  padding: 36px 56px 42px; background: linear-gradient(180deg, rgba(0,0,0,.72) 0%, transparent 28%, transparent 62%, rgba(0,0,0,.85) 100%);
+  transition: opacity .35s ease; }
+.vp-scr.idle .osd { opacity: 0; pointer-events: none; }
+.vp-scr .vtitle { font-size: 28px; font-weight: 700; }
+.vp-scr .vsub { font-size: 16px; color: rgba(255,255,255,.72); margin-top: 4px; }
+.vp-scr .vctrls { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.vp-scr .vbar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.28); overflow: hidden; }
+.vp-scr .vfill { height: 100%; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
+.vp-scr .vtime { display: flex; justify-content: space-between; font-size: 13px; color: rgba(255,255,255,.75); margin-top: 8px; }
+`);
+
+  T.screens.video = function (s, params) {
+    const item = (params && params.item) || {};
+    const a = item.attributes || {};
+    s.el.classList.add('full', 'vp-scr');
+    s.ghostNav = true;
+
+    const mk = T.mk();
+    try { if (mk && mk.playbackState === 2) mk.pause(); } catch (e) {}
+
+    const subTxt = h('span', 'subtxt');
+    const subBox = h('div', 'subbox', subTxt);
+    const vWrap = h('div', 'vwrap');
+    let curQuality = 'auto', curSub = -1, qualities = ['auto'], subTracks = [];
+
+    function applySubCss() {
+      const st = getSubStyle();
+      subTxt.style.fontFamily = '"' + st.font + '", sans-serif';
+      subTxt.style.fontSize = st.size + 'px';
+      subTxt.style.color = st.color;
+      subTxt.style.background = st.bg;
+      subTxt.style.textShadow = st.edge === 'outline'
+        ? '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000'
+        : st.edge === 'shadow' ? '0 3px 8px rgba(0,0,0,.95)' : 'none';
+    }
+    applySubCss();
+
+    function openQualityMenu() {
+      T.menu(T.t('Качество видео'), qualities.map((q) => ({
+        label: q === 'auto' ? T.t('Авто') : q + 'p',
+        on: String(curQuality) === String(q),
+        run: () => {
+          curQuality = q;
+          if (T.native.setVideoQuality) T.native.setVideoQuality(q === 'auto' ? -1 : Number(q));
+          T.toast(T.t('Качество видео') + ': ' + (q === 'auto' ? T.t('Авто') : q + 'p'));
+        },
+      })));
+    }
+
+    function openSubStyleMenu() {
+      const st = getSubStyle();
+      const set = (patch) => { const n = Object.assign({}, getSubStyle(), patch); saveSubStyle(n); applySubCss(); };
+      const edgeName = (e) => e === 'outline' ? T.t('Контур') : e === 'shadow' ? T.t('Тень') : T.t('Нет');
+      T.menu(T.t('Стиль субтитров'), [
+        { label: T.t('Шрифт') + ': ' + st.font, run: () => T.menu(T.t('Шрифт'), ['SF Pro Display', 'Roboto', 'Serif', 'Monospace'].map((f) => ({
+          label: f, on: st.font === f, run: () => set({ font: f }),
+        }))) },
+        { label: T.t('Размер') + ': ' + st.size + ' px', run: () => T.menu(T.t('Размер'), [20, 24, 28, 34, 40].map((sz) => ({
+          label: sz + ' px', on: st.size === sz, run: () => set({ size: sz }),
+        }))) },
+        { label: T.t('Цвет текста'), run: () => T.menu(T.t('Цвет текста'), [
+          ['#FFFFFF', '#FFFFFF'], ['#FFE600', '#FFE600'], ['#00E5FF', '#00E5FF'], ['#69F0AE', '#69F0AE'],
+        ].map(([lb, c]) => ({ label: lb, on: st.color === c, run: () => set({ color: c }) }))) },
+        { label: T.t('Фон'), run: () => T.menu(T.t('Фон'), [
+          ['0%', 'transparent'], ['50%', 'rgba(0,0,0,0.5)'], ['65%', 'rgba(0,0,0,0.65)'], ['85%', 'rgba(0,0,0,0.85)'], ['100%', '#000000'],
+        ].map(([lb, bg]) => ({ label: lb, on: st.bg === bg, run: () => set({ bg }) }))) },
+        { label: T.t('Контур') + ': ' + edgeName(st.edge), run: () => T.menu(T.t('Контур'), [
+          [T.t('Контур'), 'outline'], [T.t('Тень'), 'shadow'], [T.t('Нет'), 'none'],
+        ].map(([lb, edge]) => ({ label: lb, on: st.edge === edge, run: () => set({ edge }) }))) },
+      ]);
+    }
+
+    function openSubMenu() {
+      const items = [{
+        label: T.t('Выключены'),
+        on: curSub === -1,
+        run: () => { curSub = -1; subTxt.textContent = ''; if (T.native.setSubtitleTrack) T.native.setSubtitleTrack(-1); },
+      }].concat(subTracks.map((tr) => ({
+        label: tr.label,
+        on: curSub === tr.index,
+        run: () => { curSub = tr.index; if (T.native.setSubtitleTrack) T.native.setSubtitleTrack(tr.index); },
+      })));
+      items.push({ label: T.t('Настроить субтитры…'), run: openSubStyleMenu });
+      T.menu(T.t('Субтитры'), items);
+    }
+
+    const bPlay = h('div', { class: 'btn red f', onok: () => T.native.videoToggle && T.native.videoToggle() }, T.icon('pause'), T.t('Пауза'));
+    const bQual = h('div', { class: 'btn f', onok: openQualityMenu }, T.t('Качество'));
+    const bSub  = h('div', { class: 'btn f', onok: openSubMenu }, T.t('Субтитры'));
+    const vFill = h('div', 'vfill'), tCur = h('span', null, '0:00'), tTot = h('span', null, a.durationInMillis ? T.dur(a.durationInMillis) : '0:00');
+    const prog = h('div', { class: 'f row', onok: () => bPlay._onok() }, h('div', 'vbar', vFill), h('div', 'vtime', tCur, tTot));
+    prog._onkey = (k) => {
+      if (k !== 'left' && k !== 'right') return false;
+      if (T.native.videoSeekDelta) T.native.videoSeekDelta(k === 'right' ? 10 : -10);
+      return true;
+    };
+
+    const osd = h('div', 'osd',
+      h('div', null, h('div', 'vtitle', T.title(item)), h('div', 'vsub', a.artistName || '')),
+      h('div', null, h('div', 'vctrls row', bPlay, bQual, bSub), prog));
+
+    s.el.insertBefore(vWrap, s.page);
+    s.el.insertBefore(subBox, s.page);
+    s.page.append(osd);
+
+    let idleT = 0;
+    const wake = () => {
+      s.el.classList.remove('idle');
+      clearTimeout(idleT);
+      idleT = setTimeout(() => s.el.classList.add('idle'), 5000);
+    };
+    s.onkey = (k) => {
+      if (k === 'back') return false;
+      if (s.el.classList.contains('idle')) { wake(); return k === 'ok'; }
+      wake();
+      return false;
+    };
+
+    window.__amtvVideoEvent = (ev) => {
+      if (!ev) return;
+      if (ev.type === 'tracks') {
+        qualities = ['auto'].concat(ev.heights || []);
+        subTracks = ev.subtitles || [];
+      } else if (ev.type === 'progress') {
+        const f = ev.dur > 0 ? Math.min(1, ev.pos / ev.dur) : 0;
+        vFill.style.transform = 'scaleX(' + f.toFixed(4) + ')';
+        tCur.textContent = T.dur(ev.pos);
+        tTot.textContent = T.dur(ev.dur);
+      } else if (ev.type === 'state') {
+        bPlay.replaceChildren(T.icon(ev.playing ? 'pause' : 'play'), ev.playing ? T.t('Пауза') : T.t('Слушать'));
+      } else if (ev.type === 'cue') {
+        subTxt.textContent = ev.text || '';
+      }
+    };
+
+    if (T.native.playVideo) {
+      T.native.playVideo(JSON.stringify({
+        id: item.id,
+        storefront: T.sf(),
+        devToken: mk.developerToken,
+        userToken: mk.musicUserToken,
+      }));
+    } else {
+      T.toast(T.t('Не получилось включить'));
+    }
+
+    s.ondrop = () => {
+      clearTimeout(idleT);
+      delete window.__amtvVideoEvent;
+      if (T.native.stopVideo) T.native.stopVideo();
+    };
+    wake();
+    T.ready(s);
+  };
+
 })();

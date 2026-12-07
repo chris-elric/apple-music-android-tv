@@ -7,7 +7,8 @@
   const h = T.h, S = T.screens;
   const rel = (x, k) => (x && x.relationships && x.relationships[k] && x.relationships[k].data) || [];
   const attrs = (x) => (x && x.attributes) || {};
-  const notVideo = (x) => !/music-videos|uploaded-videos/.test(x.type);
+  const notVideo = (x) => !/uploaded-videos/.test((x && x.type) || '');
+  const isVideo = (x) => /music-videos/.test((x && x.type) || '');
 
   T.css(`
 .spot { flex: none; width: var(--w, 300px); transition: transform .15s ease-out; }
@@ -146,6 +147,7 @@
       if (kids.length && rel(kids[0], 'contents').length) { out.push(spotShelf(title, kids)); continue; }
       if (!contents.length) continue;
       if (contents.every((x) => x.type === 'songs')) { out.push(songShelf(title, contents)); continue; }
+      if (contents.every(isVideo)) { out.push(T.shelf(title, contents, { w: 220, h: 124 })); continue; }
       const shelf = T.shelf(title, contents, { w: 130 });
       if (shelf && k.type === 'editorial-elements' && contents.length >= 10) shelf.querySelector('.track').append(moreCard(k));
       out.push(shelf);
@@ -219,7 +221,12 @@
       const mine = await personal(['recent', 'heavy', 'lib', 'added']);
       out.push(...mine);
       for (const x of rows) out.push(x.items.every((i) => i.type === 'songs') ? songShelf(x.title, x.items)
+        : x.items.every(isVideo) ? T.shelf(x.title, x.items, { w: 220, h: 124 })
         : T.shelf(x.title, x.items, { w: /made for you/i.test(x.title) ? 160 : 130 }));
+      const mvCharts = await soft(T.api('/v1/catalog/{sf}/charts', { types: 'music-videos', limit: 15 }, 0, true));
+      const mvList = mvCharts && mvCharts.results && mvCharts.results['music-videos']
+        && mvCharts.results['music-videos'][0] && mvCharts.results['music-videos'][0].data;
+      if (mvList && mvList.length) out.push(T.shelf(T.t('Клипы'), mvList, { w: 220, h: 124 }));
       // No personal rows (no history yet, or the account's recommendations are unavailable): the catalog's own.
       if (out.filter(Boolean).length < 2) out.push(...await chartShelves());
       if (out.filter(Boolean).length < 2) {
@@ -436,13 +443,14 @@
       const my = ++seq;
       if (term.length < 2) return recents();
       try {
-        const r = (await T.api('/v1/catalog/{sf}/search', { term, types: 'artists,songs,albums,playlists,stations', limit: 15 })).results || {};
+        const r = (await T.api('/v1/catalog/{sf}/search', { term, types: 'artists,songs,music-videos,albums,playlists,stations', limit: 15 })).results || {};
         if (my !== seq) return;
         const songs = (r.songs && r.songs.data) || [];
         const nodes = [
           T.shelf(T.t('Артисты'), (r.artists && r.artists.data) || [], { w: 110, round: true }),
           songs.length ? h('h2', { style: 'margin-top:8px' }, T.t('Песни')) : null,
           songs.length ? h('div', 'list', twoColumns(songs.slice(0, 10), (x, i) => T.playSongs(songs, i))) : null,
+          T.shelf(T.t('Клипы'), (r['music-videos'] && r['music-videos'].data) || [], { w: 220, h: 124 }),
           T.shelf(T.t('Альбомы'), (r.albums && r.albums.data) || []),
           T.shelf(T.t('Плейлисты'), (r.playlists && r.playlists.data) || []),
           T.shelf(T.t('Станции'), (r.stations && r.stations.data) || []),
@@ -521,6 +529,15 @@
       toggle(T.t('Предпочитать версии Explicit'), 'explicit'),
       toggle(T.t('Анимированные обложки'), 'anim'),
       toggle(T.t('Полноэкранная обложка'), 'full'),
+      toggle('Dolby Atmos', 'atmos', T.t('Пространственное аудио (E-AC-3 JOC)')),
+      cycle(T.t('Качество звука'), 'audioQuality', [
+        ['aac_64', 'HE-AAC 64 kbps'],
+        ['aac_256', T.t('AAC 256 кбит/с (Стандарт)')],
+        ['alac_lossless', 'Lossless (ALAC 24-bit / 48 kHz)'],
+        ['alac_hires', 'Hi-Res Lossless (ALAC 24-bit / 192 kHz)'],
+        ['highest', T.t('Максимальное (Авто Hi-Res)')],
+      ]),
+      typed(T.t('Сервер ALAC/Atmos (wrapper)'), 'wrapperUrl', false, () => (cfg.get('wrapperUrl') || T.t('Не задан (только Widevine)'))),
     ];
     s.page.append(h('h1', null, T.t('Настройки')), h('div', 'list set',
       item(T.t('Режим сайта'), T.t('Сайт Apple Music с курсором. «Назад» вернёт сюда.'), () => T.site()),
@@ -643,7 +660,7 @@
         x = rel(lib, 'catalog')[0] || x;
       }
       const r = (await T.api('/v1/catalog/{sf}/artists/' + x.id, {
-        views: 'top-songs,latest-release,full-albums,singles,featured-playlists,similar-artists',
+        views: 'top-songs,top-music-videos,latest-release,full-albums,singles,featured-playlists,similar-artists',
         extend: 'editorialArtwork,artistBio,bornOrFormed,origin',
       })).data[0];
       const a = attrs(r), v = r.views || {};
@@ -679,6 +696,7 @@
           h('div', { class: 'btn red f', onok: () => T.playSongs(top, 0) }, T.icon('play'), T.t('Популярное')),
           h('div', { class: 'btn f', onok: () => { T.mk().shuffleMode = 1; T.playSongs(top.slice().sort(() => Math.random() - 0.5), 0); } }, T.icon('shuffle'), T.t('Перемешать'))) : null,
         songShelf(T.t('Популярные песни'), top),
+        T.shelf(T.t('Клипы'), view('top-music-videos'), { w: 220, h: 124 }),
         T.shelf(T.t('Последний релиз'), view('latest-release'), { w: 160 }),
         T.shelf(T.t('Альбомы'), full),
         T.shelf(T.t('Синглы и EP'), singles.length ? singles : view('singles')),
