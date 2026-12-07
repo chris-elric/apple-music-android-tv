@@ -49,6 +49,12 @@
 .np .pane.top { z-index: 3; }
 .np .vid { position: absolute; left: 0; top: 0; width: 62%; height: 100%; object-fit: cover; z-index: 3; opacity: 0; transition: opacity .9s ease; background: transparent; }
 .np .vid.on { opacity: 1; }
+/* waiting for the animated cover: dark grey and a ring, nothing computed */
+.np .ld { position: absolute; left: 31%; top: 50%; width: calc(84 * var(--u)); height: calc(84 * var(--u)); margin: calc(-42 * var(--u)) 0 0 calc(-42 * var(--u)); z-index: 3;
+  border-radius: 50%; border: calc(6 * var(--u)) solid rgba(255,255,255,.16); border-top-color: rgba(255,255,255,.85); box-sizing: border-box;
+  opacity: 0; visibility: hidden; transition: opacity .5s ease, visibility 0s .5s; animation: ldspin 1s linear infinite; pointer-events: none; }
+.np.waiting .ld { opacity: 1; visibility: visible; transition: opacity .4s ease; }
+@keyframes ldspin { to { transform: rotate(360deg); } }
 .np .vid { will-change: opacity; transform: translateZ(0); }
 /* while the video plays (full): the stills under it and the heavy glass are not drawn at all */
 .np.hasvid .pane, .np.hasvid .side { visibility: hidden; }
@@ -344,6 +350,7 @@
     const ambBloom = h('canvas', { class: 'bloom', width: AMB_W, height: AMB_H });
     const paneA = h('canvas', 'pane'), paneB = h('canvas', 'pane');
     s.el.insertBefore(h('div', 'amb', ambBase, ambBloom), s.page);
+    s.el.insertBefore(h('div', 'ld'), s.page);
     s.el.insertBefore(h('div', 'shade'), s.page);
     // The classic layout: a rounded cover (with its animated cover) on the left, lyrics on the right.
     const cvbox = h('div', 'cvbox', h('div', 'cvsh'), paneA, paneB);
@@ -789,21 +796,46 @@
     }
     // After the cover: the exact edition's sharpest still (catalogue, up to 2048 px), then its animated cover.
     let motionNp = null;
+    let waiting = false, curArtUrl = '', waitTimer = 0;
+    const setWaiting = (on) => { waiting = on; s.el.classList.toggle('waiting', on); if (!on) clearTimeout(waitTimer); };
+    // No animated cover (or it failed): the ordinary way — the still, and the field made from it.
+    function fallbackStill(key) {
+      if (itemKey !== key || !waiting) return;
+      setWaiting(false);
+      const url = curArtUrl;
+      loadImg(url).then((img) => {
+        if (itemKey !== key || !img || lastSoft) return;
+        showImg(img, url, true);
+        if (motionNp && motionNp.key === key) hqStill(motionNp.np, key);
+      });
+    }
     function startMotion(np, key) {
-      if (!T.cfg.get('anim') || vidEl) return;
+      if (!T.cfg.get('anim') || vidEl) { if (!vidEl) fallbackStill(key); return; }
       T.art2.motion(np).then((m) => {
-        if (!m || itemKey !== key || vidEl || s.el.hidden) return;
-        const v = T.art2.video(m.video, () => { dropVideo(); });
+        if (!m) return fallbackStill(key);
+        if (itemKey !== key || vidEl || s.el.hidden) return;
+        const v = T.art2.video(m.video, () => { dropVideo(); fallbackStill(key); });
         v.className = 'vid';
         vidEl = v;
         if (std) cvbox.append(v); else s.el.insertBefore(v, s.page.previousSibling || s.page);
         v.addEventListener('playing', () => {
           if (vidEl !== v || itemKey !== key) return;
-          // The field is NOT made again: the one built from the still stays (a second build, on the TV's CPU and in the
-          // middle of the cross-fade, was what made the start stutter and left a seam). Only the band that carries the
-          // video's edge into that field is cut now, from the field exactly as it is finished.
           if (!std) {
             cancelAnimationFrame(ambRaf);
+            if (waiting) {
+              // Nothing was computed while the cover was being found: the field is made once, now, from a frame of the video.
+              let soft = null;
+              try {
+                const fr = document.createElement('canvas');
+                fr.width = 384; fr.height = Math.max(2, Math.round(384 * (v.videoHeight || 1) / Math.max(1, v.videoWidth || 1)));
+                fr.getContext('2d').drawImage(v, 0, 0, fr.width, fr.height);
+                fr.getContext('2d').getImageData(0, 0, 2, 2);                    // throws if the frame is off-limits
+                soft = softOf(fr);
+              } catch (e) { soft = null; }
+              if (!soft) { dropVideo(); fallbackStill(key); return; }
+              lastSoft = soft;
+              setWaiting(false);
+            }
             if (lastSoft) { const cb = ambBase.getContext('2d'); cb.globalAlpha = 1; cb.drawImage(lastSoft, 0, 0); }
             ambHeld = false; ambA.x(0); ambA.y(0); ambA.r(0); ambA.s(1.08); ambHeld = true;
             bandEl = drawBand(ambBase);
@@ -812,20 +844,23 @@
           }
           requestAnimationFrame(() => { v.classList.add('on'); });
         }, { once: true });
-      }).catch(() => {});
+      }).catch(() => { fallbackStill(key); });
     }
-    function upgradeArt(np, key) {
-      motionNp = { np, key };
+    function hqStill(np, key) {
       T.art2.still(np).then(async (urls) => {
         for (const u of urls) {
           if (itemKey !== key) return;
           const ok = await loadImg(u);
           if (!ok) continue;
-          if (itemKey !== key) return;
+          if (itemKey !== key || waiting) return;
           showImg(ok, 'hq:' + u, false);
           break;
         }
       }).catch(() => {});
+    }
+    function upgradeArt(np, key) {
+      motionNp = { np, key };
+      if (!waiting) hqStill(np, key);
       startMotion(np, key);
     }
     function showImg(img, url, ambient) {
@@ -845,7 +880,23 @@
       setColors(art);
       if (url === artFor) return;
       artFor = url;
+      curArtUrl = url;
       dropVideo();
+      lastSoft = null;
+      const gate = !std && np && T.cfg.get('anim');
+      if (gate) {
+        // Full screen with animated covers on: while the cover is looked for, only dark grey and a ring — no still, no blur.
+        cancelAnimationFrame(ambRaf);
+        const cb = ambBase.getContext('2d'); cb.globalAlpha = 1; cb.fillStyle = '#1b1c21'; cb.fillRect(0, 0, AMB_W, AMB_H);
+        paneA.classList.remove('on'); paneB.classList.remove('on');
+        setWaiting(true);
+        clearTimeout(waitTimer);
+        const k0 = itemKey;
+        waitTimer = setTimeout(() => fallbackStill(k0), 25000);      // no answer in time: the still stands in
+        setTimeout(() => upgradeArt(np, itemKey), 400);
+        return;
+      }
+      setWaiting(false);
       if (np) setTimeout(() => upgradeArt(np, itemKey), 400);
       loadImg(url).then((img) => {
         if (artFor !== url) return;                            // a newer song already asked
