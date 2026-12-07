@@ -49,6 +49,10 @@
 .np .pane.top { z-index: 3; }
 .np .vid { position: absolute; left: 0; top: 0; width: 62%; height: 100%; object-fit: cover; z-index: 3; opacity: 0; transition: opacity .9s ease; background: transparent; }
 .np .vid.on { opacity: 1; }
+.np .vid { will-change: opacity; transform: translateZ(0); }
+/* while the video plays (full): the stills under it and the heavy glass are not drawn at all */
+.np.hasvid .pane, .np.hasvid .side { visibility: hidden; }
+.np.hasvid:not(.std) .foot { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.1)), rgba(var(--tint), .62); }
 .np .band { position: absolute; left: 0; top: 0; width: 62%; height: 100%; z-index: 3; pointer-events: none; }
 .np .side { position: absolute; inset: 0; z-index: 4; background: linear-gradient(90deg, transparent 40%, rgba(var(--tint), .12)); }
 .np .page { position: absolute; inset: 0; padding: 0; transition: none; z-index: 5; }
@@ -704,8 +708,9 @@
 
     // The field cross-fades to the next song's colours (1.65 s), two copies of it: the second one is
     // mirrored, smaller in alpha and scaled and drifting differently, which gives the depth.
-    let ambRaf = 0;
+    let ambRaf = 0, lastSoft = null;
     function setAmbient(soft) {
+      lastSoft = soft;
       const from = document.createElement('canvas');
       from.width = AMB_W;
       from.height = AMB_H;
@@ -753,6 +758,7 @@
     function dropVideo() {
       if (vidEl) { vidEl._stop && vidEl._stop(); vidEl.remove(); vidEl = null; }
       if (bandEl) { bandEl.remove(); bandEl = null; ambHeld = false; }
+      s.el.classList.remove('hasvid');
     }
     // The band that carries the video's right edge into the colour field: the same field, opaque exactly
     // where the cover fades (static; the sharp video sits under it).
@@ -793,22 +799,17 @@
         if (std) cvbox.append(v); else s.el.insertBefore(v, s.page.previousSibling || s.page);
         v.addEventListener('playing', () => {
           if (vidEl !== v || itemKey !== key) return;
-          // The field is made again from the animated cover itself (a frame of it), so the blur and the video agree.
-          let soft = null;
-          try {
-            const fr = document.createElement('canvas');
-            fr.width = 384; fr.height = Math.max(2, Math.round(384 * (v.videoHeight || 1) / Math.max(1, v.videoWidth || 1)));
-            fr.getContext('2d').drawImage(v, 0, 0, fr.width, fr.height);
-            fr.getContext('2d').getImageData(0, 0, 2, 2);                    // throws if the frame is off-limits
-            soft = softOf(fr);
-          } catch (e) { soft = null; }
+          // The field is NOT made again: the one built from the still stays (a second build, on the TV's CPU and in the
+          // middle of the cross-fade, was what made the start stutter and left a seam). Only the band that carries the
+          // video's edge into that field is cut now, from the field exactly as it is finished.
           if (!std) {
-            ambHeld = false;
-            if (soft) setAmbient(soft);
-            ambA.x(0); ambA.y(0); ambA.r(0); ambA.s(1.08); ambHeld = true;
-            bandEl = drawBand(soft || ambBase);
+            cancelAnimationFrame(ambRaf);
+            if (lastSoft) { const cb = ambBase.getContext('2d'); cb.globalAlpha = 1; cb.drawImage(lastSoft, 0, 0); }
+            ambHeld = false; ambA.x(0); ambA.y(0); ambA.r(0); ambA.s(1.08); ambHeld = true;
+            bandEl = drawBand(ambBase);
             s.el.insertBefore(bandEl, s.page.previousSibling || s.page);
-          } else if (soft) setAmbient(soft);
+            setTimeout(() => { if (vidEl === v) s.el.classList.add('hasvid'); }, 1000);
+          }
           requestAnimationFrame(() => { v.classList.add('on'); });
         }, { once: true });
       }).catch(() => {});
@@ -1191,9 +1192,9 @@
       if (s.el.hidden || !s.el.isConnected) return;
       const t = (performance.now() - floatFrom) / 1000;
       const x = FLOAT_X * Math.sin(2 * Math.PI * t / FLOAT_PX), y = FLOAT_Y * Math.sin(2 * Math.PI * t / FLOAT_PY + 1.3);
-      const still = std && vidEl && vidEl.classList.contains('on');   // the cover box holds still while its video plays
+      const still = vidEl && vidEl.classList.contains('on');   // the cover box (std) / everything (full) holds still while the video plays: no repaint of the masked lyrics per tick
       if (!still) lastFloat = [x, y];
-      floaters.forEach((f, i) => { if (std && still && i === 2) { f.mx(lastFloat[0]); f.my(lastFloat[1]); } else { f.mx(x); f.my(y); } });
+      if (!still || std) floaters.forEach((f, i) => { if (std && still && i === 2) { f.mx(lastFloat[0]); f.my(lastFloat[1]); } else { f.mx(x); f.my(y); } });
       ambStep(t);
       paintProgress();
       driftTimer = setTimeout(driftStep, marqStep(performance.now()) ? 50 : 100);

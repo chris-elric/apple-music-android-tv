@@ -740,7 +740,7 @@
           // kept (no switching, so nothing is fetched twice), and playback only starts when enough is in hand that the
           // line cannot run dry — after that the loop never touches the network again.
           engine = new Hls({ maxBufferLength: 120, maxMaxBufferLength: 180, maxBufferSize: 220 * 1000 * 1000, backBufferLength: Infinity,
-            capLevelToPlayerSize: false, startFragPrefetch: true, enableWorker: false, startLevel: -1,
+            capLevelToPlayerSize: false, startFragPrefetch: true, enableWorker: true, startLevel: -1,
             nudgeMaxRetry: 8, nudgeOffset: 0.2, maxBufferHole: 0.6, highBufferWatchdogPeriod: 2, manifestLoadingMaxRetry: 3,
             levelLoadingMaxRetry: 3, fragLoadingMaxRetry: 6, fragLoadingRetryDelay: 600 });
           let started = false;
@@ -786,10 +786,24 @@
           engine.on(Hls.Events.MANIFEST_PARSED, (e2, data) => {
             try {
               const lv = (data && data.levels) || engine.levels || [];
-              const order = lv.map((l, i) => i).sort((p, q) => (lv[p].height || 0) - (lv[q].height || 0));
-              const ceil = Math.min(T.art2.ceil == null ? order.length - 1 : T.art2.ceil, order.length - 1);
+              // Candidates, smallest picture first. Nothing is gained from a picture bigger than the pane it is shown in
+              // (a 2160 px clip on a 1080 px screen only makes the decoder drop frames), so the start is the smallest rung
+              // that still covers the pane in real device pixels; at that size the H.264 rung is preferred (hardware
+              // decoders everywhere), the richest one of them.
+              const dpr = window.devicePixelRatio || 1;
+              const need = Math.round(Math.max((window.innerWidth || 1280) * 0.62, window.innerHeight || 720) * dpr);
+              const codecOf = (l) => (/avc1|avc3/i.test(l.videoCodec || l.codecSet || '') ? 0 : 1);
+              const order = lv.map((l, i) => i).sort((p, q) => (lv[p].height || 0) - (lv[q].height || 0) || codecOf(lv[q]) - codecOf(lv[p]) || (lv[p].bitrate || 0) - (lv[q].bitrate || 0));
+              // one rung per height: AVC first, then the highest bitrate
+              const seen = {}, pick = [];
+              order.slice().sort((p, q) => (lv[p].height || 0) - (lv[q].height || 0) || codecOf(lv[p]) - codecOf(lv[q]) || (lv[q].bitrate || 0) - (lv[p].bitrate || 0))
+                .forEach((i) => { const hh = lv[i].height || 0; if (!seen[hh]) { seen[hh] = 1; pick.push(i); } });
+              order.length = 0; pick.forEach((i) => order.push(i));
+              let fit = order.findIndex((i) => (lv[i].height || 0) >= need);
+              if (fit < 0) fit = order.length - 1;
+              const ceil = Math.min(T.art2.ceil == null ? fit : Math.min(T.art2.ceil, fit), order.length - 1);
               engine.currentLevel = order[ceil];                      // one fixed quality for the whole loop
-              log('level ' + (lv[order[ceil]].width || '?') + 'x' + (lv[order[ceil]].height || '?') + (ceil < order.length - 1 ? ' (cap from earlier stalls)' : ''));
+              log('level ' + (lv[order[ceil]].width || '?') + 'x' + (lv[order[ceil]].height || '?') + ' ' + (lv[order[ceil]].videoCodec || '') + ' (pane needs ' + need + ' px)');
               engine._order = order; engine._ceil = ceil; engine._lv = lv;
             } catch (e) { /* adaptive keeps its own choice */ }
           });
