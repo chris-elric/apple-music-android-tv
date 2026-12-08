@@ -287,7 +287,7 @@
       h('div', 'dhd', T.t('Подробная диагностика воспроизведения')),
       ...recent.map((ln) => {
         const cls = /\[ERROR\]|\[DRM_REFUSED\]|\[DRM_INJECT_ERR\]|\[ATMOS_MISS\]/.test(ln) ? 'dl err'
-          : /\[FALLBACK\]/.test(ln) ? 'dl warn'
+          : /\[FALLBACK\]|\[ATMOS_FP\]/.test(ln) ? 'dl warn'
           : /\[DRM_OK\]|\[DRM_INJECT\]|\[ATMOS_OK\]/.test(ln) ? 'dl ok' : 'dl';
         return h('div', cls, ln);
       })
@@ -1018,7 +1018,9 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
       if (T.atmosLogo) icon.append(h('span', 'from', T.atmosLogo()));
       icon.append(h('span', 'arr', '→'), h('span', 'chip', 'AAC'));
       icon.style.display = 'contents';
-      T.notice(icon, T.t('Dolby Atmos недоступен для этой песни'), T.t('Продолжаем в AAC с того же места'));
+      T.notice(icon, T.t('Dolby Atmos недоступен для этой песни'), ev.reason === 'fairplay'
+        ? T.t('Apple отдаёт Atmos этой песни только своим устройствам (FairPlay) — играем в AAC')
+        : T.t('Продолжаем в AAC с того же места'));
     }
   };
 

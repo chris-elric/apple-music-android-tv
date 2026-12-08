@@ -187,6 +187,8 @@ public class NativePlayer {
     private String lastAdamId, lastDevToken, lastUserToken;
     private boolean lastIsLibrary = false;
     private boolean triedFallback = false;
+    // Why the last song asked for Atmos got none: "fairplay" when Apple offers it only with FairPlay.
+    private volatile String atmosMissReason = null;
 
     // Music videos: a ladder of ways to play, tried in order on an error or when no frame shows up.
     //  0) Apple's video playlist with the device's own Widevine level (L1 where available)
@@ -525,6 +527,7 @@ public class NativePlayer {
                 String licenseAdamId = !catalogId.isEmpty() ? catalogId : id;
 
                 diag("AUDIO", "id=" + id + " cat=" + catalogId + " atmos=" + atmos + " q=" + quality + " hwAtmos=" + isAtmosSupported());
+                atmosMissReason = null;
                 if (atmos && !catalogId.isEmpty()) {
                     atmosCtx = resolveAtmosContext(sf, catalogId, devToken, userToken);
                     if (atmosCtx != null) {
@@ -564,6 +567,9 @@ public class NativePlayer {
                     applyAudioTrackPrefs(finalAtmos != null, quality);
                     startHls(finalPrimary, finalPrimaryKey, finalAtmos, finalAtmos != null ? null : standardKeys,
                             finalLicenseId, finalIsLibrary, devToken, userToken);
+                    if (finalAtmos == null && "fairplay".equals(atmosMissReason)) {
+                        sink.onEvent("{\"type\":\"fallback\",\"from\":\"atmos\",\"to\":\"aac\",\"reason\":\"fairplay\"}");
+                    }
                 });
             } catch (Exception e) {
                 Log.e(TAG, "playAudio failed", e);
@@ -938,24 +944,46 @@ public class NativePlayer {
             if (masterText == null || masterText.isEmpty()) return null;
 
             // Pick Atmos ec-3 variant playlist (prefer audio-atmos-2768 like FocalSonic)
-            String atmosVariantUrl = findAtmosVariantUrl(enhancedMasterUrl, masterText);
-            if (atmosVariantUrl == null) {
+            List<String> variants = findAtmosVariantUrls(enhancedMasterUrl, masterText);
+            if (variants.isEmpty()) {
                 diag("ATMOS_MISS", "No se encontro variante ec-3 en enhancedHls");
                 return null;
             }
 
-            String variantText = getText(atmosVariantUrl, devToken, userToken);
-
-            // Always prefer Mode 2 (the ec-3 playlist's own #EXT-X-KEY, excluding the default Atmos PSSH)
-            // over Mode 1 (#EXT-X-SESSION-DATA DATA-ID="com.apple.hls.AudioSessionKeyInfo")
-            String keySource = "mode2-variant";
-            String trackKeyUri = extractMode2KeyUri(variantText);
+            // Mode 2 (an ec-3 playlist's own Widevine #EXT-X-KEY, not the shared default Atmos key), on every
+            // Atmos variant in turn; then Mode 1 (#EXT-X-SESSION-DATA "com.apple.hls.AudioSessionKeyInfo").
+            String atmosVariantUrl = variants.get(0), variantText = null, firstText = null;
+            String keySource = null, trackKeyUri = null;
+            StringBuilder seen = new StringBuilder();
+            for (int vi = 0; vi < variants.size() && vi < 6; vi++) {
+                String text = getText(variants.get(vi), devToken, userToken);
+                if (vi == 0) firstText = text;
+                String k = extractMode2KeyUri(text);
+                if (seen.length() > 0) seen.append(' ');
+                seen.append(describeKeyLines(text));
+                if (k != null) {
+                    atmosVariantUrl = variants.get(vi);
+                    variantText = text;
+                    trackKeyUri = k;
+                    keySource = "mode2-variant" + (vi > 0 ? "#" + (vi + 1) : "");
+                    break;
+                }
+            }
             if (trackKeyUri == null) {
-                keySource = "mode1-session";
+                variantText = firstText;
                 trackKeyUri = extractMode1KeyUri(masterText);
+                keySource = "mode1-session";
             }
             if (trackKeyUri == null || !trackKeyUri.contains("base64,")) {
-                diag("ATMOS_MISS", "Sin llave Widevine trackKeyUri (mode2+mode1 null) keys=" + describeKeyLines(variantText));
+                // Only FairPlay (com.apple.streamingkeydelivery) keys: Apple serves this track's Atmos to its
+                // own devices only, and Android's Widevine can't open it. Not a bug: AAC, and the page says so.
+                boolean fairPlayOnly = seen.indexOf("com.appl") >= 0;
+                if (fairPlayOnly) {
+                    atmosMissReason = "fairplay";
+                    diag("ATMOS_FP", "Atmos solo FairPlay en " + variants.size() + " variante(s) -> AAC");
+                } else {
+                    diag("ATMOS_MISS", "Sin llave Widevine trackKeyUri (mode2+mode1 null) keys=" + seen);
+                }
                 return null;
             }
 
@@ -1106,40 +1134,33 @@ public class NativePlayer {
     }
 
     @Nullable
-    private static String findAtmosVariantUrl(String masterUrl, String masterText) {
+    /** Every Atmos (ec-3) variant of the master: audio-atmos-2768 first, then the other Atmos groups, then
+     *  ec-3 #EXT-X-STREAM-INF entries. Tracks differ in which of them carry a Widevine key. */
+    private static List<String> findAtmosVariantUrls(String masterUrl, String masterText) {
         String base = masterUrl.substring(0, masterUrl.lastIndexOf('/') + 1);
-        String preferred2768 = null;
-        String fallbackAtmos = null;
-
+        List<String> first = new ArrayList<>(), rest = new ArrayList<>();
         Matcher m = MEDIA_AUDIO_LINE.matcher(masterText);
         while (m.find()) {
-            String groupId = m.group(1);
-            String uri = m.group(2);
+            String groupId = m.group(1), uri = m.group(2);
             if (groupId == null || uri == null) continue;
             String resolved = uri.startsWith("http") ? uri : base + uri;
-            if ("audio-atmos-2768".equalsIgnoreCase(groupId)) {
-                preferred2768 = resolved;
-                break;
-            }
-            if (groupId.toLowerCase().contains("audio-atmos") && fallbackAtmos == null) {
-                fallbackAtmos = resolved;
-            }
+            String g = groupId.toLowerCase();
+            if (g.equals("audio-atmos-2768")) { if (!first.contains(resolved)) first.add(resolved); }
+            else if (g.contains("atmos") && !rest.contains(resolved)) rest.add(resolved);
         }
-        if (preferred2768 != null) return preferred2768;
-        if (fallbackAtmos != null) return fallbackAtmos;
-
-        // Fallback: look for #EXT-X-STREAM-INF with CODECS containing ec-3
         String[] lines = masterText.split("\r?\n");
         for (int i = 0; i < lines.length - 1; i++) {
             String line = lines[i].trim();
             if (line.startsWith("#EXT-X-STREAM-INF:") && line.toLowerCase().contains("ec-3")) {
                 String next = lines[i + 1].trim();
                 if (!next.isEmpty() && !next.startsWith("#")) {
-                    return next.startsWith("http") ? next : base + next;
+                    String u = next.startsWith("http") ? next : base + next;
+                    if (!first.contains(u) && !rest.contains(u)) rest.add(u);
                 }
             }
         }
-        return null;
+        first.addAll(rest);
+        return first;
     }
 
     // ---- Standard webPlayback resolution ----
