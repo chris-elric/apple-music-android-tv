@@ -1504,6 +1504,9 @@
   const chans = (n) => n === 1 ? 'mono' : n === 2 ? 'stereo' : n === 6 ? '5.1' : n === 8 ? '7.1' : n > 0 ? n + 'ch' : '';
   const traitsOf = (x) => ((x && x.attributes && x.attributes.audioTraits) || []).join(', ');
 
+  // replaceChildren() would print a null as the text "null": empty rows are left out here.
+  const setStats = (...kids) => statsEl.replaceChildren(...kids.filter((k) => k != null && k !== false));
+
   function row(label, ...parts) {
     const v = parts.filter((p) => p !== '' && p != null).join(' · ');
     return v ? h('div', null, h('b', null, label), v) : null;
@@ -1512,7 +1515,7 @@
   function renderNative(e) {
     const a = e.audio || {}, v = e.video;
     const it = T.nativeItem;
-    statsEl.replaceChildren(
+    setStats(
       h('div', 'hd', T.t('Статистика воспроизведения')),
       row(T.t('Движок'), 'Media3 / ExoPlayer', e.engine === 'video' ? T.t('Видео') : T.t('Аудио'), e.playing ? '▶' : '❚❚', e.state),
       e.error ? h('div', 'err', e.error) : null,
@@ -1534,10 +1537,10 @@
 
   function renderMusicKit() {
     const mk = T.mk(), np = mk && mk.nowPlayingItem;
-    if (!np) { statsEl.replaceChildren(h('div', 'hd', T.t('Статистика воспроизведения')), h('div', null, T.t('Сейчас ничего не играет'))); return; }
+    if (!np) { setStats(h('div', 'hd', T.t('Статистика воспроизведения')), h('div', null, T.t('Сейчас ничего не играет'))); return; }
     const br = Number(mk.bitrate) || 0;
     const states = ['none', 'loading', '▶', '❚❚', 'stopped', 'ended', 'seeking', '', 'waiting', 'stalled', 'completed'];
-    statsEl.replaceChildren(
+    setStats(
       h('div', 'hd', T.t('Статистика воспроизведения')),
       row(T.t('Движок'), 'MusicKit JS (web)', states[mk.playbackState] || String(mk.playbackState)),
       row(T.t('Источник'), 'HLS', 'fMP4', 'Widevine'),

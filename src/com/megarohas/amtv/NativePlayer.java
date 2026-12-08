@@ -423,9 +423,11 @@ public class NativePlayer {
                 .setDefaultRequestProperties(headers)
                 .setAllowCrossProtocolRedirects(true);
 
+        // Apple's playlists say METHOD=ISO-23001-7 and give Widevine keys as bare key IDs: rewritten for Media3.
+        DataSource.Factory playlistFactory = new PlaylistRewritingDataSource.Factory(httpFactory);
         DataSource.Factory dsFactory = atmosCtx != null
-                ? new AtmosPatchingDataSource.Factory(httpFactory, atmosCtx.keyMap)
-                : httpFactory;
+                ? new AtmosPatchingDataSource.Factory(playlistFactory, atmosCtx.keyMap)
+                : playlistFactory;
 
         // Force Widevine L3 (SW_SECURE_CRYPTO) for Atmos so it matches web/FocalSonic license exchange
         ExoMediaDrm.Provider drmProvider = atmosCtx != null
@@ -931,6 +933,14 @@ public class NativePlayer {
             String u = m.group(1) != null ? m.group(1) : m.group(2);
             if (!out.contains(u)) out.add(u);
         }
+        // CENC keys without a KEYFORMAT (Apple's Widevine keys, see rewritePlaylist)
+        Matcher k = KEY_LINE.matcher(m3u8);
+        while (k.find()) {
+            String line = k.group();
+            if (!line.contains("METHOD=ISO-23001-7") || line.contains("KEYFORMAT=")) continue;
+            Matcher u = KEY_URI_ATTR.matcher(line);
+            if (u.find()) { String uri = "data:" + u.group(1) + "," + u.group(2); if (!out.contains(uri)) out.add(uri); }
+        }
         return out;
     }
 
@@ -1057,6 +1067,134 @@ public class NativePlayer {
             return new JSONObject(out.toString("UTF-8"));
         } finally {
             c.disconnect();
+        }
+    }
+
+    // ---- HLS playlist rewriting (Apple → Media3) ----
+
+    private static final Pattern KEY_LINE = Pattern.compile("^#EXT-X-(?:SESSION-)?KEY:.*$", Pattern.MULTILINE);
+    private static final Pattern KEY_URI_ATTR = Pattern.compile("URI=\"data:([^,\"]*),([^\"]+)\"");
+
+    /**
+     * Apple's HLS playlists are written for its own players:
+     *  - METHOD=ISO-23001-7 (Common Encryption, by its standard's number), which Media3's parser rejects
+     *    ("Couldn't match METHOD=..."): it becomes SAMPLE-AES-CTR, Media3's name for the same thing (the
+     *    segments' own tenc/schm boxes still decide cenc or cbcs).
+     *  - Widevine keys given as a bare 16-byte key ID (URI="data:;base64,<KID>") where Media3 wants a PSSH
+     *    box: the box is built around it. The license request still sends Apple's original URI (the key URI
+     *    matching in AppleWidevineCallback finds it by the key ID, which the challenge carries).
+     */
+    static String rewritePlaylist(String text) {
+        if (!text.startsWith("#EXTM3U")) return text;
+        Matcher m = KEY_LINE.matcher(text);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String line = m.group();
+            if (line.contains("METHOD=ISO-23001-7")) {
+                line = line.replace("METHOD=ISO-23001-7", "METHOD=SAMPLE-AES-CTR");
+                // A CENC key with no KEYFORMAT is Apple's Widevine key: say so, or Media3 drops it.
+                if (!line.contains("KEYFORMAT=")) line += ",KEYFORMAT=\"" + WIDEVINE_KEYFORMAT + "\",KEYFORMATVERSIONS=\"1\"";
+            }
+            if (line.toLowerCase().contains(WIDEVINE_KEYFORMAT)) {
+                Matcher u = KEY_URI_ATTR.matcher(line);
+                if (u.find() && u.group(1).contains("base64")) {
+                    try {
+                        byte[] kid = Base64.decode(u.group(2), Base64.DEFAULT);
+                        if (kid.length == 16) {
+                            String pssh = Base64.encodeToString(widevinePssh(kid), Base64.NO_WRAP);
+                            line = line.substring(0, u.start()) + "URI=\"data:text/plain;base64," + pssh + "\"" + line.substring(u.end());
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(line));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    // A version-0 Widevine 'pssh' box whose data is WidevinePsshData { algorithm: AESCTR, key_id: kid }.
+    static byte[] widevinePssh(byte[] kid) {
+        byte[] data = new byte[4 + kid.length];
+        data[0] = 0x08; data[1] = 0x01; data[2] = 0x12; data[3] = (byte) kid.length;
+        System.arraycopy(kid, 0, data, 4, kid.length);
+        byte[] sys = {(byte) 0xed, (byte) 0xef, (byte) 0x8b, (byte) 0xa9, 0x79, (byte) 0xd6, 0x4a, (byte) 0xce,
+                (byte) 0xa3, (byte) 0xc8, 0x27, (byte) 0xdc, (byte) 0xd5, 0x1d, 0x21, (byte) 0xed};
+        int size = 32 + data.length;
+        byte[] box = new byte[size];
+        box[0] = (byte) (size >>> 24); box[1] = (byte) (size >>> 16); box[2] = (byte) (size >>> 8); box[3] = (byte) size;
+        box[4] = 'p'; box[5] = 's'; box[6] = 's'; box[7] = 'h';
+        System.arraycopy(sys, 0, box, 12, 16);
+        box[28] = (byte) (data.length >>> 24); box[29] = (byte) (data.length >>> 16); box[30] = (byte) (data.length >>> 8); box[31] = (byte) data.length;
+        System.arraycopy(data, 0, box, 32, data.length);
+        return box;
+    }
+
+    private static final class PlaylistRewritingDataSource implements DataSource {
+        static final class Factory implements DataSource.Factory {
+            private final DataSource.Factory upstreamFactory;
+            Factory(DataSource.Factory upstreamFactory) { this.upstreamFactory = upstreamFactory; }
+            @Override public DataSource createDataSource() { return new PlaylistRewritingDataSource(upstreamFactory.createDataSource()); }
+        }
+
+        private final DataSource upstream;
+        private byte[] buffer;
+        private int readPos;
+        private Uri uri;
+        private Map<String, List<String>> headers = Collections.emptyMap();
+
+        PlaylistRewritingDataSource(DataSource upstream) { this.upstream = upstream; }
+
+        @Override public void addTransferListener(TransferListener l) { upstream.addTransferListener(l); }
+
+        private static boolean isPlaylist(String url, Map<String, List<String>> headers) {
+            if (url.contains(".m3u8")) return true;
+            for (Map.Entry<String, List<String>> e : headers.entrySet()) {
+                if (e.getKey() == null || !"content-type".equalsIgnoreCase(e.getKey())) continue;
+                for (String v : e.getValue()) if (v != null && v.toLowerCase().contains("mpegurl")) return true;
+            }
+            return false;
+        }
+
+        @Override
+        public long open(DataSpec dataSpec) throws IOException {
+            buffer = null;
+            readPos = 0;
+            long len = upstream.open(dataSpec);
+            String url = dataSpec.uri != null ? dataSpec.uri.toString() : "";
+            if (!isPlaylist(url, upstream.getResponseHeaders())) return len;
+            uri = upstream.getUri();
+            headers = upstream.getResponseHeaders();
+            try {
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                byte[] tmp = new byte[16384];
+                int n;
+                while ((n = upstream.read(tmp, 0, tmp.length)) != C.RESULT_END_OF_INPUT) if (n > 0) baos.write(tmp, 0, n);
+                String text = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+                buffer = rewritePlaylist(text).getBytes(StandardCharsets.UTF_8);
+            } finally {
+                upstream.close();
+            }
+            return buffer.length;
+        }
+
+        @Override
+        public int read(byte[] out, int offset, int length) throws IOException {
+            if (buffer == null) return upstream.read(out, offset, length);
+            if (length == 0) return 0;
+            if (readPos >= buffer.length) return C.RESULT_END_OF_INPUT;
+            int n = Math.min(length, buffer.length - readPos);
+            System.arraycopy(buffer, readPos, out, offset, n);
+            readPos += n;
+            return n;
+        }
+
+        @Override @Nullable public Uri getUri() { return buffer != null ? uri : upstream.getUri(); }
+        @Override public Map<String, List<String>> getResponseHeaders() { return buffer != null ? headers : upstream.getResponseHeaders(); }
+
+        @Override
+        public void close() throws IOException {
+            if (buffer != null) { buffer = null; readPos = 0; } else upstream.close();
         }
     }
 
