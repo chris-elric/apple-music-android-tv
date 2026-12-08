@@ -228,13 +228,31 @@ public class MainActivity extends Activity {
         FrameLayout f = new FrameLayout(this);
         f.setBackgroundColor(Color.BLACK);
 
-        android.graphics.drawable.GradientDrawable glowBg = new android.graphics.drawable.GradientDrawable();
-        glowBg.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
-        glowBg.setColors(new int[] { 0x66FA233B, 0x22FB5C74, 0x00000000 });
-        glowBg.setGradientRadius(260 * dp);
-        View glow = new View(this);
-        glow.setBackground(glowBg);
-        f.addView(glow, new FrameLayout.LayoutParams((int) (520 * dp), (int) (520 * dp), Gravity.CENTER));
+        // Liquid colour behind everything (the icon's Aurora palette): soft blobs that drift slowly.
+        int[][] blobs = {                                     // colour, size dp, x dp, y dp, drift dp, period ms
+                { 0x99FF9A6B, 520, -210, -120, 46, 5200 },
+                { 0x993D7BFF, 600, 230, 140, 54, 6100 },
+                { 0x88FF5CC8, 440, 190, -170, 40, 4700 },
+                { 0x77C42BD9, 560, -170, 170, 48, 5600 } };
+        java.util.ArrayList<View> blobViews = new java.util.ArrayList<>();
+        for (int[] b : blobs) {
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
+            g.setColors(new int[] { b[0], b[0] & 0x33FFFFFF, 0x00000000 });
+            g.setGradientRadius(b[1] / 2f * dp);
+            View v = new View(this);
+            v.setBackground(g);
+            v.setTranslationX(b[2] * dp);
+            v.setTranslationY(b[3] * dp);
+            v.setAlpha(0f);
+            f.addView(v, new FrameLayout.LayoutParams((int) (b[1] * dp), (int) (b[1] * dp), Gravity.CENTER));
+            blobViews.add(v);
+            loop(android.animation.ObjectAnimator.ofPropertyValuesHolder(v,
+                    android.animation.PropertyValuesHolder.ofFloat(View.TRANSLATION_X, (b[2] - b[4]) * dp, (b[2] + b[4]) * dp),
+                    android.animation.PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, (b[3] + b[4] * 0.6f) * dp, (b[3] - b[4] * 0.6f) * dp),
+                    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 0.94f, 1.08f),
+                    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.94f, 1.08f)), b[5], 0);
+        }
 
         android.widget.LinearLayout col = new android.widget.LinearLayout(this);
         col.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -244,30 +262,58 @@ public class MainActivity extends Activity {
         col.setClipChildren(false);
         col.setClipToPadding(false);
 
-        ImageView tile = new ImageView(this);
-        tile.setImageDrawable(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {
-                getDrawable(res("ic_launcher_bg", "drawable")), getDrawable(res("ic_launcher_fg", "drawable")) }));
-        tile.setScaleType(ImageView.ScaleType.FIT_XY);
-        tile.setOutlineProvider(new ViewOutlineProvider() {
+        // The glass tile, with a band of light that sweeps across it now and then.
+        FrameLayout tileBox = new FrameLayout(this);
+        tileBox.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View v, Outline o) {
                 o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 30 * dp);
             }
         });
-        tile.setClipToOutline(true);
-        col.addView(tile, new android.widget.LinearLayout.LayoutParams((int) (128 * dp), (int) (128 * dp)));
+        tileBox.setClipToOutline(true);
+        tileBox.setElevation(18 * dp);
+        ImageView tile = new ImageView(this);
+        int tileRes = res("splash_tile", "drawable");
+        if (tileRes != 0) tile.setImageResource(tileRes);
+        else tile.setImageDrawable(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {
+                getDrawable(res("ic_launcher_bg", "drawable")), getDrawable(res("ic_launcher_fg", "drawable")) }));
+        tile.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        tileBox.addView(tile, new FrameLayout.LayoutParams(-1, -1));
+        android.graphics.drawable.GradientDrawable shine = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0x00FFFFFF, 0x8CFFFFFF, 0x00FFFFFF });
+        View sweep = new View(this);
+        sweep.setBackground(shine);
+        sweep.setRotation(20f);
+        sweep.setTranslationX(-150 * dp);
+        tileBox.addView(sweep, new FrameLayout.LayoutParams((int) (46 * dp), (int) (230 * dp), Gravity.CENTER));
+        col.addView(tileBox, new android.widget.LinearLayout.LayoutParams((int) (128 * dp), (int) (128 * dp)));
+        android.animation.ObjectAnimator sw = android.animation.ObjectAnimator.ofPropertyValuesHolder(sweep,
+                android.animation.PropertyValuesHolder.ofKeyframe(View.TRANSLATION_X,
+                        android.animation.Keyframe.ofFloat(0f, -150 * dp),
+                        android.animation.Keyframe.ofFloat(0.34f, 150 * dp),
+                        android.animation.Keyframe.ofFloat(1f, 150 * dp)));
+        sw.setDuration(2800);
+        sw.setStartDelay(380);
+        sw.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        sw.setRepeatMode(android.animation.ValueAnimator.RESTART);
+        sw.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        sw.start();
+        splashAnims.add(sw);
 
         // A wordmark if the build has one (res/drawable/wordmark.xml), else the app's name.
         int mark = res("wordmark", "drawable");
         android.widget.LinearLayout.LayoutParams tp;
+        View titleView;
         if (mark != 0) {
             ImageView title = new ImageView(this);
+            titleView = title;
             title.setImageResource(mark);
             tp = new android.widget.LinearLayout.LayoutParams((int) (150 * dp), (int) (36 * dp));
             tp.topMargin = (int) (24 * dp);
             col.addView(title, tp);
         } else {
             TextView title = new TextView(this);
+            titleView = title;
             title.setText(getApplicationInfo().loadLabel(getPackageManager()));
             title.setTextColor(Color.WHITE);
             title.setTextSize(28);
@@ -284,7 +330,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < 3; i++) {
             android.graphics.drawable.GradientDrawable c = new android.graphics.drawable.GradientDrawable();
             c.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            c.setColor(i == 1 ? 0xFFFB5C74 : 0xFFFA233B);
+            c.setColor(i == 1 ? 0xFFC42BD9 : 0xFFFF5CC8);
             View d = new View(this);
             d.setBackground(c);
             d.setAlpha(0.25f);
@@ -302,19 +348,26 @@ public class MainActivity extends Activity {
         sp.topMargin = (int) (18 * dp);
         col.addView(splashStatus, sp);
 
-        // Entrance, then a slow breath of the glow and the tile.
-        col.setAlpha(0f);
-        col.setScaleX(0.9f);
-        col.setScaleY(0.9f);
-        col.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(550)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        loop(android.animation.ObjectAnimator.ofPropertyValuesHolder(glow,
-                android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.55f, 1f),
-                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 0.92f, 1.08f),
-                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.92f, 1.08f)), 1600, 0);
-        loop(android.animation.ObjectAnimator.ofPropertyValuesHolder(tile,
-                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.04f),
-                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.04f)), 1600, 0);
+        // Entrance: the colour fades in, the tile rises into place, then the name and the dots come up.
+        android.view.animation.DecelerateInterpolator dec = new android.view.animation.DecelerateInterpolator(1.6f);
+        for (View v : blobViews) v.animate().alpha(1f).setDuration(1100).setInterpolator(dec).start();
+        tileBox.setAlpha(0f);
+        tileBox.setScaleX(0.86f);
+        tileBox.setScaleY(0.86f);
+        tileBox.setTranslationY(18 * dp);
+        tileBox.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(700).setInterpolator(dec)
+                .withEndAction(() -> {
+                    if (!f.isAttachedToWindow()) return;          // the splash already left: no endless breath
+                    loop(android.animation.ObjectAnimator.ofPropertyValuesHolder(tileBox,
+                            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.03f),
+                            android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.03f)), 1700, 0);
+                })
+                .start();
+        for (View v : new View[] { titleView, dots }) {
+            v.setAlpha(0f);
+            v.setTranslationY(10 * dp);
+            v.animate().alpha(1f).translationY(0f).setStartDelay(420).setDuration(520).setInterpolator(dec).start();
+        }
         return f;
     }
 
