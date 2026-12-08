@@ -955,7 +955,7 @@ public class NativePlayer {
                 trackKeyUri = extractMode1KeyUri(masterText);
             }
             if (trackKeyUri == null || !trackKeyUri.contains("base64,")) {
-                diag("ATMOS_MISS", "Sin llave Widevine trackKeyUri (mode2+mode1 null)");
+                diag("ATMOS_MISS", "Sin llave Widevine trackKeyUri (mode2+mode1 null) keys=" + describeKeyLines(variantText));
                 return null;
             }
 
@@ -1031,9 +1031,18 @@ public class NativePlayer {
                 JSONObject entry = obj.optJSONObject(k);
                 if (entry == null) continue;
                 JSONObject wv = entry.optJSONObject(WIDEVINE_KEYFORMAT);
+                if (wv == null) {
+                    Iterator<String> fk = entry.keys();
+                    while (fk.hasNext() && wv == null) {
+                        String name = fk.next();
+                        String low = name.toLowerCase();
+                        if (low.contains("edef8ba9") || low.contains("widevine")) wv = entry.optJSONObject(name);
+                    }
+                }
                 if (wv != null) {
                     String uri = wv.optString("URI", "");
-                    if (uri.startsWith("data:") && !uri.contains(DEFAULT_ATMOS_PSSH_B64)) {
+                    if (uri.startsWith("data:") && !uri.contains(DEFAULT_ATMOS_PSSH_B64)
+                            && !isDefaultAtmosKey(keyIdOfKeyLine("URI=\"" + uri + "\""))) {
                         selected = uri;
                     }
                 }
@@ -1046,16 +1055,54 @@ public class NativePlayer {
     }
 
     @Nullable
+    // A key line Widevine can use: KEYFORMAT Widevine, or Apple's ISO-23001-7 key with no KEYFORMAT at all
+    // (a bare 16-byte key ID). FairPlay (skd://) and PlayReady lines are not.
+    private static boolean widevineKeyLine(String line) {
+        String l = line.toLowerCase();
+        if (l.contains("method=none")) return false;
+        int kf = l.indexOf("keyformat=\"");
+        if (kf < 0) return l.contains("method=iso-23001-7") || l.contains("method=sample-aes-ctr");
+        return l.startsWith("urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed", kf + 11);
+    }
+
+    private static boolean isDefaultAtmosKey(@Nullable byte[] kid) {
+        return kid != null && Arrays.equals(kid, DEFAULT_ATMOS_KID);
+    }
+
+    /**
+     * Mode 2: the Atmos variant's own #EXT-X-KEY for the track (not the shared default Atmos key). Some tracks
+     * give it with KEYFORMAT Widevine and a PSSH, others as METHOD=ISO-23001-7 with only a bare key ID and no
+     * KEYFORMAT: songs of the same album fell back to AAC because only the first form was looked for.
+     */
     private static String extractMode2KeyUri(String variantText) {
         if (variantText == null) return null;
-        Matcher m = WV_KEY_URI.matcher(variantText);
-        while (m.find()) {
-            String uri = m.group(1) != null ? m.group(1) : m.group(2);
-            if (uri != null && uri.startsWith("data:") && !uri.contains(DEFAULT_ATMOS_PSSH_B64)) {
-                return uri;
-            }
+        for (String raw : variantText.split("\\r?\\n")) {
+            String line = raw.trim();
+            if (!line.startsWith("#EXT-X-KEY:") || !widevineKeyLine(line)) continue;
+            byte[] kid = keyIdOfKeyLine(line);
+            if (kid == null || isDefaultAtmosKey(kid) || line.contains(DEFAULT_ATMOS_PSSH_B64)) continue;
+            Matcher u = KEY_URI_ATTR.matcher(line);
+            if (u.find()) return "data:" + u.group(1) + "," + u.group(2);
         }
         return null;
+    }
+
+    /** What key lines the variant has, for the log when no track key was found (no key data). */
+    private static String describeKeyLines(@Nullable String text) {
+        if (text == null) return "variant vacío";
+        Map<String, Integer> kinds = new java.util.LinkedHashMap<>();
+        Pattern method = Pattern.compile("METHOD=([^,]+)"), format = Pattern.compile("KEYFORMAT=\"([^\"]+)\"");
+        for (String raw : text.split("\\r?\\n")) {
+            String line = raw.trim();
+            if (!line.startsWith("#EXT-X-KEY:") && !line.startsWith("#EXT-X-SESSION-KEY:")) continue;
+            Matcher mm = method.matcher(line), kf = format.matcher(line);
+            String k = (mm.find() ? mm.group(1) : "?") + "/"
+                    + (kf.find() ? kf.group(1).replace("urn:uuid:", "").replaceAll("^(.{8}).*", "$1") : "-");
+            if (isDefaultAtmosKey(keyIdOfKeyLine(line))) k += "(def)";
+            Integer c = kinds.get(k);
+            kinds.put(k, c == null ? 1 : c + 1);
+        }
+        return kinds.isEmpty() ? "sin #EXT-X-KEY" : kinds.toString();
     }
 
     @Nullable
