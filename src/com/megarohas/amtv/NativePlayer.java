@@ -191,14 +191,15 @@ public class NativePlayer {
     private volatile String atmosMissReason = null;
 
     // Music videos: a ladder of ways to play, tried in order on an error or when no frame shows up.
-    //  0) Widevine L3 (SW_SECURE_CRYPTO), as on the web, up to 576p: Apple's L3 license refuses HD
-    //     ("Key use prohibited as HDCP or resolution requirements not met" at 1080p), and L3 uses the
-    //     normal decoder, whose frames the SurfaceView behind the page shows
-    //  1) the same up to 360p, should the license allow only that
-    //  2) the device's own level (L1) up to 1080p: HD keys, secure decoder (the surface is marked secure)
+    //  0) the device's own Widevine level (L1 where available) up to 1080p: HD keys, secure decoder (the
+    //     surface is marked secure). The grey screen seen earlier was the hidden site's page background
+    //     painting over the surface, not the decoder.
+    //  1) Widevine L3 (SW_SECURE_CRYPTO), as on the web, up to 432p: Apple's L3 license refuses HD and
+    //     even 576p ("Key use prohibited as HDCP or resolution requirements not met")
+    //  2) L3 up to 360p
     //  3) the webPlayback ctrp asset with L3, when there is one
-    // Choosing a quality above 576p in the player switches to the L1 step, and back, from the same second.
-    private static final int L3_MAX_HEIGHT = 576;
+    // In the quality menu a height above 432p uses the L1 step, 432p or less the L3 one, from the same second.
+    private static final int L3_MAX_HEIGHT = 432;
     private static final class VideoTry {
         final String url; final boolean l3; int maxH;
         VideoTry(String url, boolean l3, int maxH) { this.url = url; this.l3 = l3; this.maxH = maxH; }
@@ -435,9 +436,9 @@ public class NativePlayer {
                 diag("VIDEO", "id=" + id + " keys=" + videoKeys.size() + " alt=" + (alt != null));
                 main.post(() -> {
                     videoPlan.clear();
+                    videoPlan.add(new VideoTry(hlsUrl, false, 1080));
                     videoPlan.add(new VideoTry(hlsUrl, true, L3_MAX_HEIGHT));
                     videoPlan.add(new VideoTry(hlsUrl, true, 360));
-                    videoPlan.add(new VideoTry(hlsUrl, false, 1080));
                     if (alt != null && !alt.equals(hlsUrl)) videoPlan.add(new VideoTry(alt, true, L3_MAX_HEIGHT));
                     videoStep = 0;
                     vId = id; vIsLibrary = isLibrary; vDevToken = devToken; vUserToken = userToken;
@@ -709,7 +710,8 @@ public class NativePlayer {
     public void setVideoQuality(int maxHeight) {
         main.post(() -> {
             if (videoActive && !videoPlan.isEmpty() && videoStep < videoPlan.size()) {
-                int want = maxHeight <= 0 ? L3_MAX_HEIGHT : maxHeight;     // Auto: what plays everywhere
+                // Auto: the best the step in use allows (1080p on L1; L3's cap if L1 did not work here)
+                int want = maxHeight <= 0 ? videoPlan.get(videoStep).maxH : maxHeight;
                 boolean needL1 = want > L3_MAX_HEIGHT;
                 VideoTry cur = videoPlan.get(videoStep);
                 if (needL1 == cur.l3) {

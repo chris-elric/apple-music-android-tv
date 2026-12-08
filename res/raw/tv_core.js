@@ -645,6 +645,13 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     }
     s.el.hidden = false;
     host.classList.toggle('video-on', s.name === 'video');
+    // A video plays on a surface behind the page: the hidden site's own (light grey) page background must not
+    // paint over it, or the picture stays grey while the sound plays. A sheet of its own, switched like the
+    // TV-mode one (the site rewrites <html>'s classes, so no class there).
+    let vcss = document.getElementById('amtv-video-css');
+    if (!vcss) { vcss = document.createElement('style'); vcss.id = 'amtv-video-css'; document.head.append(vcss); }
+    vcss.textContent = s.name === 'video'
+      ? 'html,body{background:transparent!important;background-color:transparent!important;background-image:none!important}' : '';
     tintEl.hidden = s.name === 'video';
     T.tint(s.tint || (s.focusEl && s.focusEl._tint) || '#2c3048');
     if (prev) {
