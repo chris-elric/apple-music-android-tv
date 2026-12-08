@@ -345,7 +345,7 @@
     s.el.classList.add('full', 'np');
     if (std) s.el.classList.add('std');
     s.ghostNav = true;
-    const mk = T.mk();
+    const P = () => T.p();
 
     // Layers, bottom to top: the colour field, a soft shade, the cover (two canvases, for the cross-fade),
     // the tint and scrim on the lyrics side, then the page with everything that is read or pressed.
@@ -373,10 +373,10 @@
     atm.append(T.atmosLogo());
     atm.hidden = true;
     const btn = (icon, cls, run) => h('div', { class: 'tb f ' + (cls || ''), onok: run }, T.icon(icon));
-    const bShuffle = btn('shuffle', 'sm', () => { mk.shuffleMode = mk.shuffleMode ? 0 : 1; sync(); T.toast(mk.shuffleMode ? T.t('Перемешивание включено') : T.t('Перемешивание выключено')); });
-    const bPrev = btn('prev', '', () => (mk.currentPlaybackTime > 8 ? mk.seekToTime(0) : mk.skipToPreviousItem()));
-    const bPlay = btn('pause', 'big', () => (mk.playbackState === 2 ? mk.pause() : mk.play()));
-    const bNext = btn('next', '', () => mk.skipToNextItem());
+    const bShuffle = btn('shuffle', 'sm', () => { P().shuffleMode = P().shuffleMode ? 0 : 1; sync(); T.toast(P().shuffleMode ? T.t('Перемешивание включено') : T.t('Перемешивание выключено')); });
+    const bPrev = btn('prev', '', () => (P().currentPlaybackTime > 8 ? P().seekToTime(0) : P().skipToPreviousItem()));
+    const bPlay = btn('pause', 'big', () => (P().playbackState === 2 ? P().pause() : P().play()));
+    const bNext = btn('next', '', () => P().skipToNextItem());
     // Favourite = Apple's own star: POST/DELETE /v1/me/favorites, state from the song's rating (1).
     let favId = '';
     const bFav = btn('favorite', 'sm fav', async () => {
@@ -389,7 +389,7 @@
       } catch (e) { T.toast(T.t('Не получилось: ') + T.plain(e && (e.errorCode || e.message))); }
     });
     T.onFavorite = (id, on) => { if (id === favId) bFav.classList.toggle('on', on !== false); };
-    const bRepeat = btn('repeat', 'sm', () => { mk.repeatMode = (mk.repeatMode + 1) % 3; sync(); T.toast([T.t('Повтор выключен'), T.t('Повтор песни'), T.t('Повтор всего')][mk.repeatMode]); });
+    const bRepeat = btn('repeat', 'sm', () => { P().repeatMode = (P().repeatMode + 1) % 3; sync(); T.toast([T.t('Повтор выключен'), T.t('Повтор песни'), T.t('Повтор всего')][P().repeatMode]); });
     let showLyr = true;
     try { showLyr = localStorage.getItem(LYRICS_PREF) !== '0'; } catch (e) {}
     const setLyr = (v) => {
@@ -433,7 +433,7 @@
     let scrubTo = null, scrubTimer = 0, seekingTo = null, seekUntil = 0;
     pr._onkey = (k) => {
       if (k !== 'left' && k !== 'right') return false;
-      const dur = mk.currentPlaybackDuration || 0;
+      const dur = P().currentPlaybackDuration || 0;
       if (!dur) return true;
       const from = scrubTo != null ? scrubTo : seekingTo != null ? seekingTo : pos() / 1000;
       scrubTo = Math.max(0, Math.min(dur - 1, from + (k === 'right' ? 5 : -5)));
@@ -450,7 +450,7 @@
         seekingTo = t;
         seekUntil = performance.now() + 6000;
         jump(t * 1000);
-        mk.seekToTime(t);
+        P().seekToTime(t);
         progress();
       }, 600);
       return true;
@@ -474,9 +474,9 @@
       if (k === 'back') return false;
       if (idle()) {
         if (k === 'left' || k === 'right') {                   // controls hidden: arrows switch tracks
-          if (k === 'right') mk.skipToNextItem();
-          else if (mk.currentPlaybackTime > 8) mk.seekToTime(0);
-          else mk.skipToPreviousItem();
+          if (k === 'right') P().skipToNextItem();
+          else if (P().currentPlaybackTime > 8) P().seekToTime(0);
+          else P().skipToPreviousItem();
           return true;
         }
         wake();
@@ -526,17 +526,19 @@
     // keeps the exact time, so that is read instead. Should it be missing (another MusicKit build), the
     // clock re-anchors only when the rounded second turns over: the true time is then just past the half.
     let anchorPos = 0, anchorWall = 0;
-    const playing = () => mk.playbackState === 2;
+    const playing = () => P().playbackState === 2;
     const pos = () => anchorPos + (playing() ? performance.now() - anchorWall : 0);
     function exactTime() {
       try {
-        const mip = mk._mediaItemPlayback, p = mip && (mip._currentPlayer || (mip.getCurrentPlayer && mip.getCurrentPlayer()));
+        const curP = P();
+        if (curP === T.nat) return curP.currentPlaybackTime || 0;
+        const mip = curP._mediaItemPlayback, p = mip && (mip._currentPlayer || (mip.getCurrentPlayer && mip.getCurrentPlayer()));
         const t = p && p._currentTime;
-        if (typeof t === 'number' && isFinite(t) && Math.abs(t - (mk.currentPlaybackTime || 0)) <= 0.75) return t;
+        if (typeof t === 'number' && isFinite(t) && Math.abs(t - (curP.currentPlaybackTime || 0)) <= 0.75) return t;
       } catch (e) {}
       return null;
     }
-    const playerTime = () => { const t = exactTime(); return t != null ? t : mk.currentPlaybackTime || 0; };
+    const playerTime = () => { const t = exactTime(); return t != null ? t : P().currentPlaybackTime || 0; };
     function anchor(ms) { anchorPos = ms != null ? ms : playerTime() * 1000; anchorWall = performance.now(); }
     // A seek or another song: the clock moves there and the screen follows, backwards included.
     function jump(ms) { anchor(ms); shownPos = -1; }
@@ -554,7 +556,7 @@
     }
     function paintProgress() {
       if (scrubTo != null || idle()) return;
-      const dur = (mk.currentPlaybackDuration || 0) * 1000, at = shown();
+      const dur = (P().currentPlaybackDuration || 0) * 1000, at = shown();
       const f = dur ? Math.min(1, at / dur) : 0;
       if (Math.abs(f - lastFill) * 320 >= 0.25) {
         lastFill = f;
@@ -567,7 +569,7 @@
     }
     function progress() {
       if (scrubTo != null) return;
-      const dur = (mk.currentPlaybackDuration || 0) * 1000;
+      const dur = (P().currentPlaybackDuration || 0) * 1000;
       fill.style.transition = 'none';
       tDur.textContent = dur ? '-' + T.dur(dur) : '';
       lastFill = -1;
@@ -1006,7 +1008,7 @@
 
     function upNext() {
       lines = null;
-      const items = (mk.queue && mk.queue.items) || [], at = (mk.queue && mk.queue.position) || 0;
+      const items = (P().queue && P().queue.items) || [], at = (P().queue && P().queue.position) || 0;
       const next = items.slice(at + 1, at + 8);
       lyr.style.transform = '';
       lyr.replaceChildren(next.length ? h('div', 'upn', h('h3', null, T.t('Далее')), next.map((it) =>
@@ -1024,7 +1026,7 @@
     // Lyrics without timing: they glide up slowly, one linear move that ends together with the song.
     function plainScroll() {
       if (!lines || !lines.plainOnly) return;
-      const dur = (mk.currentPlaybackDuration || 0) * 1000;
+      const dur = (P().currentPlaybackDuration || 0) * 1000;
       const first = lineEls[0] ? lineEls[0].offsetTop : 0, anchorY = s.el.clientHeight * (std ? 0.47 : 0.38) - right.offsetTop;
       const range = Math.max(0, lyr.offsetHeight - first - s.el.clientHeight * 0.3);
       const p = dur > 0 ? Math.max(0, Math.min(1, pos() / dur)) : 0;
@@ -1139,7 +1141,7 @@
     // ---- what is playing
     let itemKey = '';
     async function onItem() {
-      const np = mk.nowPlayingItem;
+      const np = P().nowPlayingItem;
       empty.hidden = !!np;
       head.hidden = right.hidden = foot.hidden = !np;
       if (!np) return;
@@ -1171,7 +1173,7 @@
       lines = null;
       lyricsId = '';
       lyr.replaceChildren();
-      const np = mk.nowPlayingItem;
+      const np = P().nowPlayingItem;
       if (!np) return;
       if (!showLyr) return upNext();
       const a = np.attributes || {};
@@ -1187,8 +1189,8 @@
 
     function sync() {
       bPlay.replaceChildren(T.icon(playing() ? 'pause' : 'play'));
-      bShuffle.classList.toggle('on', !!mk.shuffleMode);
-      bRepeat.classList.toggle('on', !!mk.repeatMode);
+      bShuffle.classList.toggle('on', !!P().shuffleMode);
+      bRepeat.classList.toggle('on', !!P().repeatMode);
     }
 
     let lastAnchor = 0, lastSecond = -1;
@@ -1202,7 +1204,7 @@
       // Re-anchor only when the clock is off (or every 5 s): the interpolated clock is smoother.
       let at = exactTime(), near = 120;
       if (at == null) {
-        const r = mk.currentPlaybackTime || 0, turned = r === lastSecond + 1;
+        const r = P().currentPlaybackTime || 0, turned = r === lastSecond + 1;
         if (r === lastSecond) return;
         lastSecond = r;
         at = turned ? r - 0.375 : r;                          // timeupdate comes every 250 ms: mid-window
@@ -1318,6 +1320,7 @@
 
     const mk = T.mk();
     try { if (mk && mk.playbackState === 2) mk.pause(); } catch (e) {}
+    if (T.stopNativeAudio) T.stopNativeAudio();
 
     const subTxt = h('span', 'subtxt');
     const subBox = h('div', 'subbox', subTxt);

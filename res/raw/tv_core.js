@@ -843,6 +843,106 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   const QUEUE_KEY = { albums: 'album', 'library-albums': 'album', playlists: 'playlist', 'library-playlists': 'playlist',
     songs: 'song', 'library-songs': 'song', stations: 'station', 'music-videos': 'musicVideo' };
 
+  const natEv = {};
+  const emitNat = (ev) => (natEv[ev] || []).slice().forEach((fn) => { try { fn(); } catch (e) {} });
+  const stopMusicKit = () => {
+    const mk = T.mk();
+    if (!mk) return;
+    try { if (mk.stop) mk.stop(); else mk.pause(); } catch (e) { try { mk.pause(); } catch (e2) {} }
+  };
+  T.stopNativeAudio = () => {
+    if (!T.nat.active) return;
+    T.nat.active = false;
+    T.nat.playbackState = 0;
+    try { native.stopAudio && native.stopAudio(); } catch (e) {}
+    emitNat('playbackStateDidChange');
+  };
+  T.nat = {
+    active: false,
+    playbackState: 0,
+    currentPlaybackTime: 0,
+    currentPlaybackDuration: 0,
+    nowPlayingItem: null,
+    shuffleMode: 0,
+    repeatMode: 0,
+    queue: { items: [], position: 0 },
+    addEventListener(ev, fn) { (natEv[ev] = natEv[ev] || []).push(fn); },
+    removeEventListener(ev, fn) { if (natEv[ev]) natEv[ev] = natEv[ev].filter((f) => f !== fn); },
+    play() { if (native.audioPlay) native.audioPlay(); else if (native.videoToggle && this.playbackState !== 2) native.videoToggle(); },
+    pause() { if (native.audioPause) native.audioPause(); else if (native.videoToggle && this.playbackState === 2) native.videoToggle(); },
+    seekToTime(sec) {
+      this.currentPlaybackTime = Math.max(0, sec);
+      if (native.audioSeekTo) native.audioSeekTo(Math.round(this.currentPlaybackTime * 1000));
+      emitNat('playbackTimeDidChange');
+    },
+    skipToNextItem() {
+      const items = this.queue.items || [];
+      if (!items.length) return;
+      let next = this.queue.position + 1;
+      if (this.repeatMode === 1) next = this.queue.position;
+      else if (this.shuffleMode && items.length > 1) {
+        do { next = Math.floor(Math.random() * items.length); } while (next === this.queue.position);
+      } else if (next >= items.length) {
+        if (this.repeatMode === 2) next = 0; else return;
+      }
+      T.playNativeQueue(items, next);
+    },
+    skipToPreviousItem() {
+      if (this.currentPlaybackTime > 8) return this.seekToTime(0);
+      if (this.queue.position > 0) T.playNativeQueue(this.queue.items, this.queue.position - 1);
+      else this.seekToTime(0);
+    },
+  };
+  T.p = () => (T.nat.active ? T.nat : T.mk());
+
+  T.playNativeQueue = function (items, index) {
+    const list = (items || []).filter(Boolean);
+    if (!list.length) return;
+    const i = Math.max(0, Math.min(index || 0, list.length - 1));
+    const x = list[i], mk = T.mk(), a = x.attributes || {};
+    stopMusicKit();
+    const catalogId = (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(x.id) ? x.id : '');
+    T.nat.active = true;
+    T.nativeItem = x;                                        // the statistics panel reads it
+    T.nat.queue = { items: list, position: i };
+    T.nat.nowPlayingItem = Object.assign({}, x, {
+      title: a.name || x.title || '',
+      artistName: a.artistName || x.artistName || '',
+      songId: catalogId,
+    });
+    T.nat.playbackState = 1;
+    T.nat.currentPlaybackTime = 0;
+    T.nat.currentPlaybackDuration = (a.durationInMillis || 0) / 1000;
+    native.playAudio(JSON.stringify({
+      id: x.id,
+      catalogId: catalogId,
+      type: x.type,
+      storefront: T.sf(),
+      devToken: mk.developerToken,
+      userToken: mk.musicUserToken,
+      dolbyAtmos: !!T.cfg.get('atmos'),
+      audioQuality: T.cfg.get('audioQuality') || 'aac_256',
+    }));
+    emitNat('nowPlayingItemDidChange');
+    emitNat('queueItemsDidChange');
+    emitNat('playbackStateDidChange');
+    T.onPlay && T.onPlay(x);
+  };
+
+  window.__amtvAudioEvent = (ev) => {
+    if (!ev || !T.nat.active) return;
+    if (ev.type === 'state') {
+      T.nat.playbackState = ev.playing ? 2 : 3;
+      emitNat('playbackStateDidChange');
+    } else if (ev.type === 'progress') {
+      T.nat.currentPlaybackTime = (ev.pos || 0) / 1000;
+      if (ev.dur > 0) T.nat.currentPlaybackDuration = ev.dur / 1000;
+      emitNat('playbackTimeDidChange');
+    } else if (ev.type === 'ended') {
+      T.nat.skipToNextItem();
+    }
+  };
+
   T.wantsNativeAudio = () => {
     if (!T.cfg || !native.playAudio) return false;
     const q = T.cfg.get('audioQuality') || 'aac_256';
@@ -860,24 +960,10 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     T.busy(true, el);
     try {
       if (/^(songs|library-songs)$/.test(x.type) && T.wantsNativeAudio()) {
-        try { if (mk.playbackState === 2) mk.pause(); } catch (e) {}
-        T.nativeItem = x;
-        const a = x.attributes || {};
-        const catalogId = (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(x.id) ? x.id : '');
-        native.playAudio(JSON.stringify({
-          id: x.id,
-          catalogId: catalogId,
-          type: x.type,
-          storefront: T.sf(),
-          devToken: mk.developerToken,
-          userToken: mk.musicUserToken,
-          dolbyAtmos: !!T.cfg.get('atmos'),
-          audioQuality: T.cfg.get('audioQuality') || 'aac_256'
-        }));
-        T.onPlay && T.onPlay(x);
+        T.playNativeQueue([x], 0);
         return;
       }
-      if (native.stopAudio) try { native.stopAudio(); } catch (e) {}
+      T.stopNativeAudio();
       mk.shuffleMode = opts.shuffle ? 1 : 0;
       const q = { [key]: x.id, startPlaying: true };
       if (opts.startWith != null) q.startWith = opts.startWith;
@@ -957,7 +1043,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   let eqTimer = 0, eqLive = false, lastKey = Date.now();
   function eqStep() {
     clearTimeout(eqTimer);
-    const mk = T.mk();
+    const mk = T.p();
     const live = !!mk && mk.playbackState === 2 && T.visible && !tabEls.now.hidden && document.visibilityState !== 'hidden'
       && (!nav.classList.contains('ghost') || nav.classList.contains('has-focus')) && Date.now() - lastKey < 60000;
     if (live) {
@@ -974,19 +1060,23 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   // Now-playing marker on the tab; the tab itself stays out of the bar until music first plays.
   let played = false, awake = null;
   function onState() {
-    const mk = T.mk();
+    if (T.nat.active && T.mk() && (T.mk().playbackState === 1 || T.mk().playbackState === 2)) {
+      stopMusicKit();
+    }
+    const mk = T.p();
     tabEls.now.classList.toggle('playing', !!mk && (mk.playbackState === 2 || mk.playbackState === 1));
     // While music plays (or is loading/buffering) the TV's screensaver stays away; paused, it may come.
     const on = !!mk && [1, 2, 6, 8].includes(mk.playbackState);
     if (on !== awake) { awake = on; try { native.playing && native.playing(on); } catch (e) {} }
-    if (!played && mk && mk.playbackState === 2) played = true;
+    if (!played && mk && (mk.playbackState === 2 || (T.nat.active && mk.playbackState === 1))) played = true;
     tabEls.now.hidden = !played && tab !== 'now';
     eqStep();
   }
   T.on = function (ev, fn, s) {
     const mk = T.mk();
     mk.addEventListener(ev, fn);
-    const off = () => mk.removeEventListener(ev, fn);
+    T.nat.addEventListener(ev, fn);
+    const off = () => { mk.removeEventListener(ev, fn); T.nat.removeEventListener(ev, fn); };
     (s ? s.off : listeners).push(off);
   };
 
@@ -1038,7 +1128,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
 
   // Remote commands (MainActivity got `--es cmd …`, e.g. from the voice remote): the player, wherever we are.
   T.command = function (c) {
-    const mk = T.mk();
+    const mk = T.p();
     if (!mk) return;
     if (c === 'next') mk.skipToNextItem();
     else if (c === 'prev') { if (mk.currentPlaybackTime > 8) mk.seekToTime(0); else mk.skipToPreviousItem(); }

@@ -121,7 +121,10 @@ public class MainActivity extends Activity {
         nativePlayer = new NativePlayer(this, videoSurface, new NativePlayer.EventSink() {
             @Override
             public void onEvent(String jsObj) {
-                runOnUiThread(() -> web.evaluateJavascript("(function(o){window.__amtvStats&&__amtvStats(o);window.__amtvVideoEvent&&__amtvVideoEvent(o)})(" + jsObj + ")", null));
+                // Video events go to the video screen, audio events to the JS-side native queue (now playing).
+                final boolean isVid = nativePlayer != null && nativePlayer.isVideoActive();
+                final String fn = isVid ? "__amtvVideoEvent" : "__amtvAudioEvent";
+                runOnUiThread(() -> web.evaluateJavascript("(function(o){window.__amtvStats&&__amtvStats(o);window." + fn + "&&window." + fn + "(o)})(" + jsObj + ")", null));
             }
             @Override
             public void onVideoMode(boolean active) {
@@ -839,6 +842,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void stopAudio() { if (nativePlayer != null) nativePlayer.stop(); }
+
+        @JavascriptInterface
+        public void audioPlay() { if (nativePlayer != null) nativePlayer.play(); }
+
+        @JavascriptInterface
+        public void audioPause() { if (nativePlayer != null) nativePlayer.pause(); }
+
+        @JavascriptInterface
+        public void audioSeekTo(long ms) { if (nativePlayer != null) nativePlayer.seekToMs(ms); }
 
         @JavascriptInterface
         public void updateAudioSettings(boolean atmos, String quality) { if (nativePlayer != null) nativePlayer.updateAudioSettings(atmos, quality); }
