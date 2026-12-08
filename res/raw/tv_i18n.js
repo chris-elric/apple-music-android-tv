@@ -6,6 +6,10 @@
 window.__amtvI18n = {
 LANGS: [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français'], ['pt', 'Português'], ['ru', 'Русский'], ['hi', 'हिन्दी'], ['ja', '日本語'], ['zh', '简体中文']],
 en: {
+"Растянуть": "Stretch",
+"Увеличить (обрезать)": "Zoom (crop)",
+"Оригинал": "Original",
+"Формат кадра": "Picture",
 "Apple отдаёт Atmos этой песни только своим устройствам (FairPlay) — играем в AAC": "Apple offers this song’s Atmos only to its own devices (FairPlay) — playing in AAC",
 "Подробности: Настройки → Журнал диагностики DRM": "Details: Settings → DRM diagnostics log",
 "Пробую другой способ…": "Trying another way…",
@@ -208,6 +212,10 @@ en: {
 "Язык": "Language"
 },
 de: {
+"Растянуть": "Strecken",
+"Увеличить (обрезать)": "Zoomen (zuschneiden)",
+"Оригинал": "Original",
+"Формат кадра": "Bildformat",
 "Apple отдаёт Atmos этой песни только своим устройствам (FairPlay) — играем в AAC": "Apple bietet das Atmos dieses Songs nur für eigene Geräte an (FairPlay) – Wiedergabe in AAC",
 "Подробности: Настройки → Журнал диагностики DRM": "Details: Einstellungen → DRM-Diagnoseprotokoll",
 "Пробую другой способ…": "Versuche einen anderen Weg…",
@@ -379,6 +387,10 @@ de: {
 "Язык": "Sprache"
 },
 es: {
+"Растянуть": "Estirar",
+"Увеличить (обрезать)": "Zoom (recortar)",
+"Оригинал": "Original",
+"Формат кадра": "Formato de imagen",
 "Apple отдаёт Atmos этой песни только своим устройствам (FairPlay) — играем в AAC": "Apple solo ofrece el Atmos de esta canción para sus dispositivos (FairPlay); se reproduce en AAC",
 "Подробности: Настройки → Журнал диагностики DRM": "Detalles: Ajustes → Registro de diagnóstico DRM",
 "Пробую другой способ…": "Probando otra forma…",
@@ -581,6 +593,10 @@ es: {
 "Язык": "Idioma"
 },
 fr: {
+"Растянуть": "Étirer",
+"Увеличить (обрезать)": "Zoom (rogner)",
+"Оригинал": "Original",
+"Формат кадра": "Format d’image",
 "Apple отдаёт Atmos этой песни только своим устройствам (FairPlay) — играем в AAC": "Apple ne propose l’Atmos de ce titre que sur ses appareils (FairPlay) — lecture en AAC",
 "Подробности: Настройки → Журнал диагностики DRM": "Détails : Réglages → Journal de diagnostic DRM",
 "Пробую другой способ…": "Essai d’une autre méthode…",
@@ -752,6 +768,10 @@ fr: {
 "Язык": "Langue"
 },
 pt: {
+"Растянуть": "Esticar",
+"Увеличить (обрезать)": "Zoom (cortar)",
+"Оригинал": "Original",
+"Формат кадра": "Formato da imagem",
 "Apple отдаёт Atmos этой песни только своим устройствам (FairPlay) — играем в AAC": "A Apple só oferece o Atmos desta música para seus dispositivos (FairPlay) — tocando em AAC",
 "Подробности: Настройки → Журнал диагностики DRM": "Detalhes: Ajustes → Registro de diagnóstico DRM",
 "Пробую другой способ…": "Tentando de outra forma…",
@@ -923,6 +943,10 @@ pt: {
 "Язык": "Idioma"
 },
 hi: {
+"Растянуть": "खींचें",
+"Увеличить (обрезать)": "ज़ूम (काटें)",
+"Оригинал": "मूल",
+"Формат кадра": "चित्र प्रारूप",
 "Apple отдаёт Atmos этой песни только своим устройствам (FairPlay) — играем в AAC": "Apple इस गाने का Atmos केवल अपने डिवाइस को देता है (FairPlay) — AAC में चल रहा है",
 "Подробности: Настройки → Журнал диагностики DRM": "विवरण: सेटिंग्स → DRM डायग्नोस्टिक्स लॉग",
 "Пробую другой способ…": "दूसरा तरीका आज़मा रहे हैं…",
@@ -1054,6 +1078,10 @@ hi: {
 "Язык": "भाषा"
 },
 ja: {
+"Растянуть": "引き伸ばし",
+"Увеличить (обрезать)": "ズーム（切り抜き）",
+"Оригинал": "オリジナル",
+"Формат кадра": "画面サイズ",
 "Apple отдаёт Atmos этой песни только своим устройствам (FairPlay) — играем в AAC": "この曲のAtmosはApple製デバイス専用です（FairPlay）— AACで再生します",
 "Подробности: Настройки → Журнал диагностики DRM": "詳細: 設定 → DRM診断ログ",
 "Пробую другой способ…": "別の方法を試しています…",
@@ -1185,6 +1213,10 @@ ja: {
 "Язык": "言語"
 },
 zh: {
+"Растянуть": "拉伸",
+"Увеличить (обрезать)": "缩放（裁剪）",
+"Оригинал": "原始比例",
+"Формат кадра": "画面比例",
 "Apple отдаёт Atmos этой песни только своим устройствам (FairPlay) — играем в AAC": "Apple 仅向自家设备提供此歌曲的 Atmos（FairPlay）— 以 AAC 播放",
 "Подробности: Настройки → Журнал диагностики DRM": "详情：设置 → DRM 诊断日志",
 "Пробую другой способ…": "正在尝试其他方式…",

@@ -1459,6 +1459,14 @@
 
     const bPlay = h('div', { class: 'btn red f', onok: () => ctl.toggle() }, T.icon('pause'), T.t('Пауза'));
     const bQual = ctl.qualityMenu ? h('div', { class: 'btn f', onok: ctl.qualityMenu }, T.t('Качество')) : null;
+    // Picture: the whole frame in its own proportions, zoomed to fill (cropped), or stretched. Remembered.
+    const SCALES = [['fit', 'Оригинал'], ['zoom', 'Увеличить (обрезать)'], ['stretch', 'Растянуть']];
+    const scaleName = (m) => T.t((SCALES.find((x) => x[0] === m) || SCALES[0])[1]);
+    const bScale = ctl.setScale ? h('div', { class: 'btn f', onok: () => T.menu(T.t('Формат кадра'), SCALES.map(([m, lb]) => ({
+      label: T.t(lb), on: (T.cfg.get('videoScale') || 'fit') === m,
+      run: () => { T.cfg.set('videoScale', m); ctl.setScale(m); bScale.textContent = scaleName(m); T.toast(T.t('Формат кадра') + ': ' + scaleName(m)); },
+    }))) }, scaleName(T.cfg.get('videoScale') || 'fit')) : null;
+    if (ctl.setScale) ctl.setScale(T.cfg.get('videoScale') || 'fit');
     const bSub = h('div', { class: 'btn f', onok: () => {
       const tracks = ctl.subtitleTracks();
       const items = [{ label: T.t('Выключены'), on: ctl.subtitle() === -1, run: () => { ctl.setSubtitle(-1); subTxt.textContent = ''; } }]
@@ -1477,7 +1485,7 @@
 
     const osd = h('div', 'osd',
       h('div', 'vtop', h('div', null, h('div', 'vtitle', T.title(item)), h('div', 'vsub', a.artistName || '')), h('div', 'vengine', engineLabel)),
-      h('div', null, h('div', 'vctrls row', bPlay, bQual, bSub), prog));
+      h('div', null, h('div', 'vctrls row', bPlay, bQual, bScale, bSub), prog));
 
     s.el.insertBefore(vWrap, s.page);
     s.el.insertBefore(subBox, s.page);
@@ -1524,7 +1532,7 @@
     };
     segments(true);
 
-    let video = null, home = null, homeStyle = null, tracks = [], curSub = -1, dropped = false;
+    let video = null, home = null, homeStyle = null, tracks = [], curSub = -1, dropped = false, fitMode = 'contain';
     const ui = videoShell(s, item, 'MusicKit', {
       toggle: () => { try { mk.playbackState === 2 ? mk.pause() : mk.play(); } catch (e) {} },
       seekBy: (d) => { try { mk.seekToTime(Math.max(0, (mk.currentPlaybackTime || 0) + d)); } catch (e) {} },
@@ -1532,6 +1540,7 @@
       subtitle: () => curSub,
       setSubtitle: (i) => setSub(i),
       qualityMenu: () => qualityMenu(),
+      setScale: (m) => { fitMode = m === 'zoom' ? 'cover' : m === 'stretch' ? 'fill' : 'contain'; if (video) video.style.objectFit = fitMode; },
     });
     const engineEl = s.el.querySelector('.vengine');
 
@@ -1558,7 +1567,7 @@
       video = v;
       home = { parent: v.parentNode, next: v.nextSibling };
       homeStyle = v.getAttribute('style');
-      v.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent');
+      v.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;object-fit:' + fitMode + ';background:transparent');
       v.removeAttribute('controls');
       ui.vWrap.insertBefore(v, loader);
       v.addEventListener('timeupdate', onTime);
@@ -1751,6 +1760,7 @@
       subtitleTracks: () => subTracks,
       subtitle: () => curSub,
       setSubtitle: (i) => { curSub = i; if (T.native.setSubtitleTrack) T.native.setSubtitleTrack(i); },
+      setScale: (m) => { try { T.native.setVideoScale && T.native.setVideoScale(m); } catch (e) {} },
       qualityMenu: () => T.menu(T.t('Качество видео'), qualities.map((q) => ({
         // above 432p the TV's own Widevine level (L1) is used: Apple's L3 license allows only low resolutions
         label: q === 'auto' ? T.t('Авто') : q + 'p' + (Number(q) <= 432 ? ' · Widevine L3' : ''),

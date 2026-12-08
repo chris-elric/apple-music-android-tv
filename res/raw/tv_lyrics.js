@@ -13,7 +13,7 @@
 
   // ---------------------------------------------------------------- settings
   const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256', stats: false,
-    videoEngine: 'musickit', subfont: '', verboseDiag: false };
+    videoEngine: 'musickit', subfont: '', verboseDiag: false, videoScale: 'fit' };
   const cfgVals = {};
   T.cfg = {
     stamp: 0,

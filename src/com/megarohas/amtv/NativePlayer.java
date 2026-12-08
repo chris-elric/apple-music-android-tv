@@ -13,7 +13,10 @@ import android.os.Looper;
 import android.os.PersistableBundle;
 import android.util.Base64;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.SurfaceView;
+import android.view.View;
+import android.widget.FrameLayout;
 
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
@@ -27,6 +30,7 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
+import androidx.media3.common.VideoSize;
 import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.datasource.DataSource;
@@ -187,6 +191,50 @@ public class NativePlayer {
     private String lastAdamId, lastDevToken, lastUserToken;
     private boolean lastIsLibrary = false;
     private boolean triedFallback = false;
+
+    // How the picture meets the screen: "fit" (whole picture, bars where the shapes differ), "zoom" (fills the
+    // screen in the picture's own proportions, cropping the edges) or "stretch" (fills it, distorted).
+    private final SurfaceView surface;
+    private String videoScale = "fit";
+    private int videoW = 0, videoH = 0, lastParentW = 0, lastParentH = 0;
+    private float videoPar = 1f;
+
+    public void setVideoScale(String mode) {
+        main.post(() -> {
+            videoScale = "zoom".equals(mode) || "stretch".equals(mode) ? mode : "fit";
+            applyVideoScale();
+        });
+    }
+
+    private void applyVideoScale() {
+        View parent = surface == null ? null : (View) surface.getParent();
+        if (parent == null) return;
+        int W = parent.getWidth(), H = parent.getHeight();
+        if (W <= 0 || H <= 0) { parent.post(this::applyVideoScale); return; }
+        lastParentW = W;
+        lastParentH = H;
+        int w = W, h = H;
+        if (videoW > 0 && videoH > 0 && !"stretch".equals(videoScale)) {
+            float aspect = videoW * videoPar / videoH, screen = (float) W / H;
+            boolean wider = screen > aspect;                      // the screen is wider than the picture
+            if ("zoom".equals(videoScale) ? !wider : wider) { h = H; w = Math.round(H * aspect); }
+            else { w = W; h = Math.round(W / aspect); }
+        }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, Gravity.CENTER);
+        ViewGroupLp cur = ViewGroupLp.of(surface);
+        if (cur.w == w && cur.h == h) return;
+        surface.setLayoutParams(lp);
+        diag("VIDEO_SCALE", videoScale + " " + videoW + "x" + videoH + (videoPar != 1f ? " par=" + videoPar : "") + " -> " + w + "x" + h);
+    }
+
+    private static final class ViewGroupLp {
+        final int w, h;
+        ViewGroupLp(int w, int h) { this.w = w; this.h = h; }
+        static ViewGroupLp of(View v) {
+            android.view.ViewGroup.LayoutParams p = v.getLayoutParams();
+            return p == null ? new ViewGroupLp(-9, -9) : new ViewGroupLp(p.width, p.height);
+        }
+    }
     // Why the last song asked for Atmos got none: "fairplay" when Apple offers it only with FairPlay.
     private volatile String atmosMissReason = null;
 
@@ -261,7 +309,23 @@ public class NativePlayer {
                 .build();
 
         this.player.setVideoSurfaceView(surfaceView);
+        this.surface = surfaceView;
+        // A full-screen surface stretches any picture to the screen's shape (a 4:3 video came out 16:9): the
+        // surface is sized to the video instead, by the mode chosen in the player (fit, zoom, stretch).
+        surfaceView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            View p = (View) v.getParent();
+            if (p != null && (p.getWidth() != lastParentW || p.getHeight() != lastParentH)) applyVideoScale();
+        });
         this.player.addListener(new Player.Listener() {
+            @Override
+            public void onVideoSizeChanged(VideoSize vs) {
+                if (vs.width <= 0 || vs.height <= 0) return;
+                videoW = vs.width;
+                videoH = vs.height;
+                videoPar = vs.pixelWidthHeightRatio > 0 ? vs.pixelWidthHeightRatio : 1f;
+                applyVideoScale();
+            }
+
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
                 sink.onEvent("{\"type\":\"state\",\"playing\":" + isPlaying + "}");

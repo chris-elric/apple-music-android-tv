@@ -861,6 +861,9 @@ public class MainActivity extends Activity {
         public void setVideoQuality(int maxHeight) { if (nativePlayer != null) nativePlayer.setVideoQuality(maxHeight); }
 
         @JavascriptInterface
+        public void setVideoScale(String mode) { if (nativePlayer != null) nativePlayer.setVideoScale(mode); }
+
+        @JavascriptInterface
         public void setSubtitleTrack(int idx) { if (nativePlayer != null) nativePlayer.setSubtitleTrack(idx); }
 
         @JavascriptInterface
