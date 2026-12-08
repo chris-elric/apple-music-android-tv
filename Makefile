@@ -74,7 +74,7 @@ $(APK): $(DEPS_DIR)/.done AndroidManifest.xml $(SRC) $(RES) $(ASSETS)
 	sed $(if $(DEV),'s|android:label="@string/app_name"|android:label="$(DEV_LABEL)"|','') AndroidManifest.xml > $(B)/AndroidManifest.xml
 	$(BT)/aapt2 link -I $(PLATFORM) --manifest $(B)/AndroidManifest.xml $(if $(DEV),--rename-manifest-package $(PKG)) \
 		-A assets -o $(B)/app.unsigned.apk $(B)/res.zip
-	JARS=$$(find $(DEPS_DIR) -maxdepth 1 -name '*.jar' | tr '\n' ' '); \
+	set -e; JARS=$$(find $(DEPS_DIR) -maxdepth 1 -name '*.jar' | tr '\n' ' '); \
 	CP=$$(echo "$$JARS" | tr ' ' ':' | sed 's/:$$//'); \
 	javac -source 8 -target 8 -parameters -Xlint:-options -encoding UTF-8 \
 		-bootclasspath $(PLATFORM):$(BT)/core-lambda-stubs.jar -classpath "$$CP" -d $(B)/classes $(SRC); \

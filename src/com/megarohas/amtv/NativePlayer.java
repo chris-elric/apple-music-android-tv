@@ -101,7 +101,7 @@ public class NativePlayer {
             Pattern.CASE_INSENSITIVE
     );
     private static final Pattern SESSION_KEY_INFO = Pattern.compile(
-            "#EXT-X-SESSION-DATA:[^\r\n]*DATA-ID=\"com\.apple\.hls\.AudioSessionKeyInfo\"[^\r\n]*VALUE=\"([^\"]+)\"",
+            "#EXT-X-SESSION-DATA:[^\r\n]*DATA-ID=\"com\\.apple\\.hls\\.AudioSessionKeyInfo\"[^\r\n]*VALUE=\"([^\"]+)\"",
             Pattern.CASE_INSENSITIVE
     );
     private static final Pattern MEDIA_AUDIO_LINE = Pattern.compile(
