@@ -191,8 +191,10 @@ public class NativePlayer {
     private volatile String atmosMissReason = null;
 
     // Music videos: a ladder of ways to play, tried in order on an error or when no frame shows up.
-    //  0) Apple's video playlist with the device's own Widevine level (L1 where available)
-    //  1) the same with Widevine L3 (SW_SECURE_CRYPTO), what Apple's web license server is made for
+    //  0) Apple's video playlist with Widevine L3 (SW_SECURE_CRYPTO), as on the web: a normal decoder whose
+    //     frames the SurfaceView behind the page shows. (With L1 the box picks its secure decoder, which
+    //     renders into a protected hardware plane that stays grey behind the WebView: sound, no picture.)
+    //  1) the same with the device's own Widevine level (L1 where available)
     //  2) the webPlayback ctrp asset with L3, when there is one
     private static final class VideoTry {
         final String url; final boolean l3;
@@ -430,8 +432,8 @@ public class NativePlayer {
                 diag("VIDEO", "id=" + id + " keys=" + videoKeys.size() + " alt=" + (alt != null));
                 main.post(() -> {
                     videoPlan.clear();
-                    videoPlan.add(new VideoTry(hlsUrl, false));
                     videoPlan.add(new VideoTry(hlsUrl, true));
+                    videoPlan.add(new VideoTry(hlsUrl, false));
                     if (alt != null && !alt.equals(hlsUrl)) videoPlan.add(new VideoTry(alt, true));
                     videoStep = 0;
                     vId = id; vIsLibrary = isLibrary; vDevToken = devToken; vUserToken = userToken;
@@ -610,8 +612,8 @@ public class NativePlayer {
         AppleWidevineCallback drmCallback = new AppleWidevineCallback(
                 hlsUrl, adamId, isLibrary, fallbackUri, atmosCtx, knownKeyUris, devToken, userToken, diagLog);
 
-        // Widevine L3 (SW_SECURE_CRYPTO) for audio/Atmos, as on the web, so the license exchange matches Apple's.
-        // Video keeps the device's native level (L1 where available) so HD/4K keys are permitted.
+        // Widevine L3 (SW_SECURE_CRYPTO) for audio/Atmos and, by default, video, as on the web, so the license
+        // exchange matches Apple's; the video ladder can ask for the device's own level as a second try.
         // MultiKeyExoMediaDrm loads every key of the stream (Atmos: default + track) into each session.
         final boolean forceL3 = !videoActive || videoForceL3;
         ExoMediaDrm.Provider drmProvider = uuid -> {
