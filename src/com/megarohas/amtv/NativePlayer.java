@@ -105,6 +105,7 @@ public class NativePlayer {
     private long bandwidthBps = 0;
     private int droppedFrames = 0;
     private int statsTick = 0;
+    private String lastError = "";
 
     private final Runnable progressTick = new Runnable() {
         @Override
@@ -150,7 +151,9 @@ public class NativePlayer {
 
             @Override
             public void onPlayerError(PlaybackException error) {
-                Log.w(TAG, "Playback error: " + error.getErrorCodeName() + " / " + error.getMessage());
+                Log.w(TAG, "Playback error: " + error.getErrorCodeName() + " / " + error.getMessage(), error);
+                lastError = describe(error);
+                emitError(lastError);
                 if (audioActive && !triedFallback && fallbackHlsUrl != null) {
                     triedFallback = true;
                     Log.i(TAG, "Falling back to standard Widevine webPlayback HLS stream");
@@ -256,6 +259,7 @@ public class NativePlayer {
                 String hlsUrl = resolveWebPlayback(id, isLibrary, devToken, userToken, true, "highest");
                 if (hlsUrl == null) {
                     Log.w(TAG, "No HLS URL for video " + id);
+                    main.post(() -> emitError("webPlayback: no hls-playlist-url for video " + id));
                     return;
                 }
                 String keyUri = probeWidevineKeyUri(hlsUrl, devToken, userToken);
@@ -272,6 +276,7 @@ public class NativePlayer {
                 });
             } catch (Exception e) {
                 Log.e(TAG, "playVideo failed", e);
+                main.post(() -> emitError("playVideo: " + e.getClass().getSimpleName() + ": " + e.getMessage()));
             }
         });
     }
@@ -356,7 +361,7 @@ public class NativePlayer {
 
         DefaultDrmSessionManager drm = new DefaultDrmSessionManager.Builder()
                 .setUuidAndExoMediaDrmProvider(C.WIDEVINE_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
-                .build(new AppleWidevineCallback(adamId, isLibrary, fallbackUri, devToken, userToken));
+                .build(new AppleWidevineCallback(hlsUrl, adamId, isLibrary, fallbackUri, devToken, userToken));
 
         HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(dsFactory)
                 .setDrmSessionManagerProvider(mediaItem -> drm);
@@ -459,9 +464,50 @@ public class NativePlayer {
 
     private void resetStats(String source) {
         streamSource = source;
+        lastError = "";
         audioDecoder = videoDecoder = audioOutput = "";
         bandwidthBps = 0;
         droppedFrames = 0;
+    }
+
+    // The error and its causes, one line: e.g. "ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED: ... ← IOException: ...".
+    private static String describe(PlaybackException error) {
+        StringBuilder sb = new StringBuilder(error.getErrorCodeName());
+        Throwable t = error.getCause();
+        for (int i = 0; t != null && i < 4; i++, t = t.getCause()) {
+            sb.append(" ← ").append(t.getClass().getSimpleName());
+            if (t.getMessage() != null) sb.append(": ").append(t.getMessage());
+        }
+        return sb.toString();
+    }
+
+    private void emitError(String message) {
+        try {
+            JSONObject ev = new JSONObject();
+            ev.put("type", "error");
+            ev.put("message", message);
+            sink.onEvent(ev.toString());
+        } catch (Exception ignored) {}
+        emitStats();
+    }
+
+    private static String stateName(int s) {
+        switch (s) {
+            case Player.STATE_IDLE: return "IDLE";
+            case Player.STATE_BUFFERING: return "BUFFERING";
+            case Player.STATE_READY: return "READY";
+            case Player.STATE_ENDED: return "ENDED";
+            default: return String.valueOf(s);
+        }
+    }
+
+    // The format the track selector picked for a track type, even before (or without) its decoder starting.
+    private Format selectedFormat(int trackType) {
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != trackType) continue;
+            for (int i = 0; i < g.length; i++) if (g.isTrackSelected(i)) return g.getTrackFormat(i);
+        }
+        return null;
     }
 
     private static String encodingName(int e) {
@@ -514,14 +560,20 @@ public class NativePlayer {
             ev.put("engine", videoActive ? "video" : "audio");
             ev.put("source", streamSource);
             ev.put("playing", player.isPlaying());
+            ev.put("state", stateName(player.getPlaybackState()));
+            if (!lastError.isEmpty()) ev.put("error", lastError);
             JSONObject au = new JSONObject();
-            putFormat(au, player.getAudioFormat());
+            Format af = player.getAudioFormat();
+            if (af == null) { af = selectedFormat(C.TRACK_TYPE_AUDIO); if (af != null) au.put("pending", true); }
+            putFormat(au, af);
             if (!audioDecoder.isEmpty()) au.put("decoder", audioDecoder);
             if (!audioOutput.isEmpty()) au.put("output", audioOutput);
             ev.put("audio", au);
             if (videoActive) {
                 JSONObject vi = new JSONObject();
-                putFormat(vi, player.getVideoFormat());
+                Format vf = player.getVideoFormat();
+                if (vf == null) { vf = selectedFormat(C.TRACK_TYPE_VIDEO); if (vf != null) vi.put("pending", true); }
+                putFormat(vi, vf);
                 if (!videoDecoder.isEmpty()) vi.put("decoder", videoDecoder);
                 vi.put("dropped", droppedFrames);
                 ev.put("video", vi);
@@ -646,6 +698,86 @@ public class NativePlayer {
         return null;
     }
 
+    private static List<String> extractAllWidevineUris(String m3u8) {
+        List<String> out = new ArrayList<>();
+        if (m3u8 == null) return out;
+        Matcher m = WV_KEY_URI.matcher(m3u8);
+        while (m.find()) {
+            String u = m.group(1) != null ? m.group(1) : m.group(2);
+            if (!out.contains(u)) out.add(u);
+        }
+        return out;
+    }
+
+    // Every Widevine key URI in a master playlist and the media playlists it points to (variants, renditions).
+    static List<String> collectWidevineKeyUris(String masterUrl, String devToken, String userToken) {
+        List<String> out = new ArrayList<>();
+        try {
+            String master = getText(masterUrl, devToken, userToken);
+            for (String u : extractAllWidevineUris(master)) if (!out.contains(u)) out.add(u);
+            java.net.URI base = new java.net.URI(masterUrl);
+            Set<String> seen = new HashSet<>();
+            for (String rawLine : master.split("\r?\n")) {
+                String line = rawLine.trim(), child = null;
+                if (line.startsWith("#EXT-X-MEDIA:") || line.startsWith("#EXT-X-I-FRAME-STREAM-INF:")) {
+                    int s = line.indexOf("URI=\"");
+                    if (s >= 0) { s += 5; int e = line.indexOf('"', s); if (e > s) child = line.substring(s, e); }
+                } else if (!line.isEmpty() && !line.startsWith("#")) {
+                    child = line;
+                }
+                if (child == null) continue;
+                String childUrl = base.resolve(child).toString();
+                if (!seen.add(childUrl) || seen.size() > 60) continue;
+                try {
+                    for (String u : extractAllWidevineUris(getText(childUrl, devToken, userToken))) if (!out.contains(u)) out.add(u);
+                } catch (Exception e) {
+                    Log.w(TAG, "key scan: " + childUrl + ": " + e.getMessage());
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "key scan failed: " + e.getMessage());
+        }
+        Log.i(TAG, "key scan: " + out.size() + " Widevine key URI(s)");
+        return out;
+    }
+
+    // Does this data: key URI's PSSH (its data, or one of its key IDs) appear in the license challenge?
+    static boolean matches(byte[] challenge, String keyUri) {
+        try {
+            int comma = keyUri.indexOf("base64,");
+            if (comma < 0 || challenge == null) return false;
+            byte[] b = Base64.decode(keyUri.substring(comma + 7), Base64.DEFAULT);
+            byte[] data = b;
+            // A full 'pssh' box: [size]['pssh'][version+flags][systemId 16][v1: count + key IDs][dataSize][data]
+            if (b.length >= 32 && b[4] == 'p' && b[5] == 's' && b[6] == 's' && b[7] == 'h') {
+                int off = 28, version = b[8] & 0xff;
+                if (version > 0) {
+                    int n = ((b[off] & 0xff) << 24) | ((b[off + 1] & 0xff) << 16) | ((b[off + 2] & 0xff) << 8) | (b[off + 3] & 0xff);
+                    for (int i = 0; i < n; i++) if (indexOf(challenge, b, off + 4 + 16 * i, 16) >= 0) return true;
+                    off += 4 + 16 * n;
+                }
+                int size = ((b[off] & 0xff) << 24) | ((b[off + 1] & 0xff) << 16) | ((b[off + 2] & 0xff) << 8) | (b[off + 3] & 0xff);
+                if (size <= 0 || off + 4 + size > b.length) return false;
+                data = java.util.Arrays.copyOfRange(b, off + 4, off + 4 + size);
+            }
+            if (data.length >= 8 && indexOf(challenge, data, 0, data.length) >= 0) return true;
+            // WidevinePsshData key_id fields (tag 0x12, length 16)
+            for (int i = 0; i + 18 <= data.length; i++) {
+                if (data[i] == 0x12 && data[i + 1] == 0x10 && indexOf(challenge, data, i + 2, 16) >= 0) return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private static int indexOf(byte[] hay, byte[] needle, int from, int len) {
+        outer:
+        for (int i = 0; i + len <= hay.length; i++) {
+            for (int j = 0; j < len; j++) if (hay[i + j] != needle[from + j]) continue outer;
+            return i;
+        }
+        return -1;
+    }
+
     private static String extractWidevineUri(String m3u8) {
         if (m3u8 == null) return null;
         Matcher m = WV_KEY_URI.matcher(m3u8);
@@ -702,10 +834,12 @@ public class NativePlayer {
     }
 
     private static final class AppleWidevineCallback implements MediaDrmCallback {
-        private final String adamId, fallbackUri, devToken, userToken;
+        private final String masterUrl, adamId, fallbackUri, devToken, userToken;
         private final boolean isLibrary;
+        private List<String> allKeyUris;                    // every Widevine key URI in the stream, read once
 
-        AppleWidevineCallback(String adamId, boolean isLibrary, String fallbackUri, String devToken, String userToken) {
+        AppleWidevineCallback(String masterUrl, String adamId, boolean isLibrary, String fallbackUri, String devToken, String userToken) {
+            this.masterUrl = masterUrl;
             this.adamId = adamId;
             this.isLibrary = isLibrary;
             this.fallbackUri = fallbackUri;
@@ -736,9 +870,7 @@ public class NativePlayer {
         @Override
         public byte[] executeKeyRequest(UUID uuid, ExoMediaDrm.KeyRequest req) throws MediaDrmCallbackException {
             String keyUri = req.getLicenseServerUrl();
-            if (keyUri == null || !keyUri.startsWith("data:")) {
-                keyUri = fallbackUri != null ? fallbackUri : "";
-            }
+            if (keyUri == null || !keyUri.startsWith("data:")) keyUri = keyUriFor(req.getData());
             try {
                 JSONObject body = new JSONObject();
                 body.put("adamId", adamId);
@@ -760,6 +892,19 @@ public class NativePlayer {
             } catch (Exception e) {
                 throw drmError(WIDEVINE_LICENSE_URL, e);
             }
+        }
+
+        // Apple's music videos (and some songs) use different keys for audio, video and each quality tier, and
+        // Apple's license server needs the exact key URI of the one being asked for. ExoPlayer does not pass it
+        // on (Widevine HLS keys carry no license URL), but the CDM's challenge carries the key's PSSH data
+        // verbatim: the URI whose PSSH data (or key ID) appears in the challenge is the one.
+        private synchronized String keyUriFor(byte[] challenge) {
+            if (fallbackUri != null && matches(challenge, fallbackUri)) return fallbackUri;
+            if (allKeyUris == null) allKeyUris = collectWidevineKeyUris(masterUrl, devToken, userToken);
+            for (String u : allKeyUris) if (matches(challenge, u)) { Log.i(TAG, "license: key URI matched among " + allKeyUris.size()); return u; }
+            Log.w(TAG, "license: no key URI matched the challenge (" + allKeyUris.size() + " known); using the first one");
+            if (fallbackUri != null) return fallbackUri;
+            return allKeyUris.isEmpty() ? "" : allKeyUris.get(0);
         }
 
         // Media3 only lets a DRM callback throw MediaDrmCallbackException.

@@ -1431,6 +1431,10 @@
         bPlay.replaceChildren(T.icon(ev.playing ? 'pause' : 'play'), ev.playing ? T.t('Пауза') : T.t('Слушать'));
       } else if (ev.type === 'cue') {
         subTxt.textContent = ev.text || '';
+      } else if (ev.type === 'error') {
+        // e.g. "ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED ← ...": the code alone on screen, the rest in Statistics.
+        T.toast(T.t('Не получилось включить') + ' · ' + String(ev.message || '').split(' ← ')[0].replace(/^ERROR_CODE_/, ''));
+        wake();
       }
     };
 
@@ -1463,6 +1467,7 @@
   padding: 14px 18px; border-radius: 14px; background: rgba(0,0,0,.74); border: 1px solid rgba(255,255,255,.14);
   font: 13px/1.45 ui-monospace, "SF Mono", "Roboto Mono", monospace; color: #fff; white-space: pre-wrap; }
 .stats b { display: inline-block; min-width: 96px; color: rgba(255,255,255,.55); font-weight: 600; }
+.stats .err { color: #ff8a8a; margin: 4px 0; word-break: break-word; }
 .stats .hd { font-weight: 700; font-size: 14px; margin-bottom: 6px; color: #ff5a6e; }
 `);
   const statsEl = h('div', 'stats');
@@ -1509,16 +1514,17 @@
     const it = T.nativeItem;
     statsEl.replaceChildren(
       h('div', 'hd', T.t('Статистика воспроизведения')),
-      row(T.t('Движок'), 'Media3 / ExoPlayer', e.engine === 'video' ? T.t('Видео') : T.t('Аудио'), e.playing ? '▶' : '❚❚'),
+      row(T.t('Движок'), 'Media3 / ExoPlayer', e.engine === 'video' ? T.t('Видео') : T.t('Аудио'), e.playing ? '▶' : '❚❚', e.state),
+      e.error ? h('div', 'err', e.error) : null,
       row(T.t('Источник'), e.source, 'HLS', a.drm || (v && v.drm) ? 'Widevine' : ''),
       it ? row('', T.title(it)) : null,
-      row(T.t('Аудио'), a.mime ? audioCodec(a) : '', container(a), kbps(a.bitrate || a.avgBitrate || a.peakBitrate),
+      row(T.t('Аудио'), a.pending ? '⏳' : '', a.mime ? audioCodec(a) : '', container(a), kbps(a.bitrate || a.avgBitrate || a.peakBitrate),
         a.sampleRate ? (a.sampleRate / 1000) + ' kHz' : '', chans(a.channels), a.lang || ''),
       a.codecs ? row('', 'codecs=' + a.codecs + (a.mime ? '  ' + a.mime : '')) : null,
       row(T.t('Декодер'), a.decoder),
       row(T.t('Вывод'), a.output),
-      v ? row(T.t('Видео'), v.mime ? videoCodec(v) : '', v.width ? v.width + '×' + v.height : '',
-        v.fps > 0 ? (Math.round(v.fps * 100) / 100) + ' fps' : '', kbps(v.bitrate || v.avgBitrate || v.peakBitrate), v.hdr || 'SDR', container(v)) : null,
+      v ? row(T.t('Видео'), v.pending ? '⏳' : '', v.mime ? videoCodec(v) : (T.t('нет дорожки')), v.width ? v.width + '×' + v.height : '',
+        v.fps > 0 ? (Math.round(v.fps * 100) / 100) + ' fps' : '', kbps(v.bitrate || v.avgBitrate || v.peakBitrate), v.mime ? (v.hdr || 'SDR') : '', container(v)) : null,
       v && v.codecs ? row('', 'codecs=' + v.codecs) : null,
       v ? row(T.t('Декодер'), v.decoder) : null,
       v ? row(T.t('Пропущено кадров'), String(v.dropped || 0)) : null,
