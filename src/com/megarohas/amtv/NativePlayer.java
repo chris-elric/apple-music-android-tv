@@ -206,10 +206,14 @@ public class NativePlayer {
                 emitError(lastError);
                 if (audioActive && !triedFallback && fallbackHlsUrl != null) {
                     triedFallback = true;
-                    Log.i(TAG, "Atmos failed; falling back to standard Widevine webPlayback HLS stream");
+                    // Carry on from where the Atmos stream stopped, and let the page say why the sound changed.
+                    long resumeAt = Math.max(0, player.getCurrentPosition());
+                    Log.i(TAG, "Atmos failed at " + resumeAt + " ms; falling back to standard Widevine webPlayback HLS stream");
                     applyAudioTrackPrefs(false, "aac_256");
                     resetStats("webPlayback (" + error.getErrorCodeName() + " → fallback)");
                     startHls(fallbackHlsUrl, fallbackKeyUri, null, null, lastAdamId, lastIsLibrary, lastDevToken, lastUserToken);
+                    if (resumeAt > 0) player.seekTo(resumeAt);
+                    sink.onEvent("{\"type\":\"fallback\",\"from\":\"atmos\",\"to\":\"aac\",\"pos\":" + resumeAt + "}");
                 }
             }
 

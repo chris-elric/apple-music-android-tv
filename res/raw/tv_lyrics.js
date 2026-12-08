@@ -12,7 +12,8 @@
   if (!T) return;
 
   // ---------------------------------------------------------------- settings
-  const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256', stats: false };
+  const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256', stats: false,
+    videoEngine: 'musickit', subfont: '' };
   const cfgVals = {};
   T.cfg = {
     stamp: 0,
@@ -34,6 +35,7 @@
       if (k === 'explicit') T.art2.forget();
       if (k === 'full' && T.rebuildTab) T.rebuildTab('now');
       if (k === 'stats' && T.statsOn) T.statsOn(v);
+      if (k === 'subfont' && T.subStyle) T.subStyle.set({});    // subtitles and their summary follow the new font
       if (k === 'atmos' || k === 'audioQuality') {
         try { T.native.updateAudioSettings && T.native.updateAudioSettings(!!this.get('atmos'), this.get('audioQuality')); } catch (e) {}
       }

@@ -1149,15 +1149,17 @@
       const key = np.id + '|' + (a.name || np.title);
       const art = a.artwork || np.artwork;
       const traits = a.audioTraits || np.audioTraits || [];
-      const atmNow = traits.includes('atmos') || traits.includes('spatial');
+      const lost = P() === T.nat && T.nat.noAtmos;          // the Atmos stream failed: playing in AAC now
+      const atmNow = !lost && (traits.includes('atmos') || traits.includes('spatial'));
       if (atmNow) atm.hidden = false;
       swapText(ti, a.name || np.title || '');
       swapText(ar, a.artistName || np.artistName || a.curatorName || '');
       live.hidden = !(np.isLiveRadioStation || (np.type === 'stations' && a.isLive) || np.playbackType === 4);
+      if (lost) atm.hidden = true;
       if (key === itemKey) return;
       itemKey = key;
       atm.hidden = !atmNow;
-      if (!atmNow) T.lyr.atmos(np).then((v) => { if (itemKey === key) atm.hidden = !v; });
+      if (!atmNow && !lost) T.lyr.atmos(np).then((v) => { if (itemKey === key && !(P() === T.nat && T.nat.noAtmos)) atm.hidden = !v; });
       paintArtwork(art, np);
       favId = np.songId || (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(np.id) ? np.id : '');
       bFav.classList.remove('on');
@@ -1285,122 +1287,192 @@
   T.screens.now = function (s, params) { return build(s, !T.cfg.get('full')); };
   T.onPlay = () => { T.calmNext = true; T.tab('now', true); };
 
-  // ---------------------------------------------------------------- internal video player (music-videos)
-  const SUB_DEF = { font: 'SF Pro Display', size: 28, color: '#FFFFFF', bg: 'rgba(0,0,0,0.65)', edge: 'outline' };
-  const getSubStyle = () => {
-    try { return Object.assign({}, SUB_DEF, JSON.parse(localStorage.getItem('amtv.substyle') || '{}')); }
-    catch (e) { return Object.assign({}, SUB_DEF); }
-  };
-  const saveSubStyle = (st) => {
+  // ---------------------------------------------------------------- music videos: two players, one subtitle style
+  // Settings → Video player chooses: 'musickit', Apple's own web player (MusicKit plays the video in its <video>
+  // element, which this screen borrows while it is open), or 'native', the Media3 player behind the page.
+
+  // ---- subtitle style (shared by both players and Settings)
+  // font: one of SUB_FONTS, or 'custom' (Settings → Custom subtitle font: any font installed on the TV).
+  const SUB_DEF = { font: 'sf', size: 30, weight: 500, color: '#FFFFFF', bg: 'rgba(0,0,0,0.55)', edge: 'shadow', pos: 'bottom' };
+  const SUB_FONTS = [
+    ['sf', 'SF Pro Display', '"SF Pro Display", Roboto, sans-serif'],
+    ['sans', 'Roboto', 'Roboto, "Noto Sans", sans-serif'],
+    ['condensed', 'Узкий', '"sans-serif-condensed", "Roboto Condensed", Roboto, sans-serif'],
+    ['serif', 'С засечками', '"Noto Serif", "Droid Serif", serif'],
+    ['mono', 'Моноширинный', '"Roboto Mono", "Droid Sans Mono", monospace'],
+    ['casual', 'Непринуждённый', 'casual, "Coming Soon", cursive'],
+    ['cursive', 'Рукописный', '"Dancing Script", cursive'],
+    ['custom', 'Свой шрифт', null],
+  ];
+  const OLD_FONTS = { 'SF Pro Display': 'sf', Roboto: 'sans', Serif: 'serif', Monospace: 'mono' };   // earlier saved names
+  const SUB_SIZES = [22, 26, 30, 34, 40, 48];
+  const SUB_COLORS = [['Белый', '#FFFFFF'], ['Жёлтый', '#FFE600'], ['Голубой', '#7FE7FF'], ['Мятный', '#8CF5C0'], ['Розовый', '#FF8FA3']];
+  const SUB_BGS = [['Нет', 'transparent'], ['Лёгкий', 'rgba(0,0,0,0.35)'], ['Средний', 'rgba(0,0,0,0.55)'], ['Плотный', 'rgba(0,0,0,0.8)'],
+    ['Стекло', 'glass']];
+  const SUB_EDGES = [['Тень', 'shadow'], ['Контур', 'outline'], ['Приподнятый', 'raised'], ['Нет', 'none']];
+  const subListeners = new Set();
+
+  function subGet() {
+    let st = {};
+    try { st = JSON.parse(localStorage.getItem('amtv.substyle') || '{}') || {}; } catch (e) {}
+    st = Object.assign({}, SUB_DEF, st);
+    if (OLD_FONTS[st.font]) st.font = OLD_FONTS[st.font];
+    if (!SUB_FONTS.some((f) => f[0] === st.font)) st.font = SUB_DEF.font;
+    return st;
+  }
+  function subSet(patch) {
+    const st = Object.assign(subGet(), patch);
     try { localStorage.setItem('amtv.substyle', JSON.stringify(st)); } catch (e) {}
+    subListeners.forEach((fn) => { try { fn(st); } catch (e) {} });
+    return st;
+  }
+  const subFontCss = (st) => {
+    if (st.font === 'custom') {
+      const name = String(T.cfg.get('subfont') || '').replace(/["\;{}]/g, '').trim();
+      return name ? '"' + name + '", ' + SUB_FONTS[0][2] : SUB_FONTS[0][2];
+    }
+    return (SUB_FONTS.find((f) => f[0] === st.font) || SUB_FONTS[0])[2];
   };
+  const subFontName = (st) => (st.font === 'custom'
+    ? (T.cfg.get('subfont') || T.t('Свой шрифт'))
+    : T.t((SUB_FONTS.find((f) => f[0] === st.font) || SUB_FONTS[0])[1]));
+
+  // Styles a subtitle line (el) and, if given, its box (position on screen).
+  function subApply(el, box, st) {
+    st = st || subGet();
+    el.style.fontFamily = subFontCss(st);
+    el.style.fontSize = st.size + 'px';
+    el.style.fontWeight = String(st.weight);
+    el.style.color = st.color;
+    const glass = st.bg === 'glass';
+    el.style.background = glass ? 'rgba(40,40,46,.45)' : st.bg;
+    el.style.webkitBackdropFilter = el.style.backdropFilter = glass ? 'blur(24px) saturate(1.5)' : '';
+    el.style.textShadow = st.edge === 'outline' ? '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 2px 0 #000'
+      : st.edge === 'shadow' ? '0 2px 10px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.8)'
+      : st.edge === 'raised' ? '1px 1px 0 rgba(0,0,0,.9), 2px 2px 0 rgba(0,0,0,.6)' : 'none';
+    if (box) box.classList.toggle('top', st.pos === 'top');
+  }
+  const subSummary = (st) => {
+    st = st || subGet();
+    const edge = (SUB_EDGES.find((e) => e[1] === st.edge) || SUB_EDGES[0])[0];
+    return subFontName(st) + ' · ' + st.size + ' px · ' + T.t(edge) + ' · ' + (st.pos === 'top' ? T.t('Сверху') : T.t('Снизу'));
+  };
+
+  // The style menu: each choice applies at once (a preview line shows it) and comes back to this menu.
+  function subMenu(focusLabel) {
+    const st = subGet();
+    const back = (label) => () => subMenu(label);
+    const pick = (title, opts, key, label) => T.menu(title, opts.map(([lb, v]) => ({
+      label: T.t(lb), on: st[key] === v, run: () => { subSet({ [key]: v }); subMenu(label); } })));
+    const L = {
+      font: T.t('Шрифт'), size: T.t('Размер'), weight: T.t('Начертание'), color: T.t('Цвет текста'),
+      bg: T.t('Фон'), edge: T.t('Края'), pos: T.t('Положение'),
+    };
+    T.menu(T.t('Стиль субтитров'), [
+      { label: L.font + ': ' + subFontName(st), run: () => T.menu(L.font, SUB_FONTS.map(([id, name]) => ({
+        label: id === 'custom' ? T.t(name) + (T.cfg.get('subfont') ? ': ' + T.cfg.get('subfont') : ' — ' + T.t('задаётся в Настройках')) : T.t(name),
+        on: st.font === id, run: () => { subSet({ font: id }); subMenu(L.font); } }))) },
+      { label: L.size + ': ' + st.size + ' px', run: () => pick(L.size, SUB_SIZES.map((v) => [v + ' px', v]), 'size', L.size) },
+      { label: L.weight + ': ' + (st.weight >= 700 ? T.t('Жирный') : st.weight >= 500 ? T.t('Средний') : T.t('Обычный')),
+        run: () => pick(L.weight, [['Обычный', 400], ['Средний', 500], ['Жирный', 700]], 'weight', L.weight) },
+      { label: L.color + ': ' + T.t((SUB_COLORS.find((c) => c[1] === st.color) || [st.color])[0]), run: () => pick(L.color, SUB_COLORS, 'color', L.color) },
+      { label: L.bg + ': ' + T.t((SUB_BGS.find((c) => c[1] === st.bg) || ['Средний'])[0]), run: () => pick(L.bg, SUB_BGS, 'bg', L.bg) },
+      { label: L.edge + ': ' + T.t((SUB_EDGES.find((c) => c[1] === st.edge) || SUB_EDGES[0])[0]), run: () => pick(L.edge, SUB_EDGES, 'edge', L.edge) },
+      { label: L.pos + ': ' + (st.pos === 'top' ? T.t('Сверху') : T.t('Снизу')), run: () => pick(L.pos, [['Снизу', 'bottom'], ['Сверху', 'top']], 'pos', L.pos) },
+      { label: T.t('Сбросить стиль'), run: () => { try { localStorage.removeItem('amtv.substyle'); } catch (e) {} subSet({}); subMenu(); } },
+    ]);
+    subPreview(true);
+    if (focusLabel) {
+      const el = [...document.querySelectorAll('.menu .mi')].find((m) => m.textContent.startsWith(focusLabel));
+      if (el) T.focus(el);
+    }
+  }
+
+  // A sample line over everything while the style menu is open.
+  let prevEl = null, prevTimer = 0;
+  function subPreview(on) {
+    if (!prevEl) {
+      prevEl = h('div', 'subprev', h('span', 'subtxt', T.t('Так будут выглядеть субтитры')));
+      document.body.append(prevEl);
+      subListeners.add(() => subApply(prevEl.firstChild, prevEl));
+    }
+    subApply(prevEl.firstChild, prevEl);
+    prevEl.classList.toggle('on', !!on);
+    clearInterval(prevTimer);
+    // hidden again once the menu has closed
+    if (on) prevTimer = setInterval(() => { if (!document.querySelector('.menu')) { prevEl.classList.remove('on'); clearInterval(prevTimer); } }, 300);
+  }
+
+  T.subStyle = { get: subGet, set: subSet, apply: subApply, summary: subSummary, menu: () => subMenu(),
+    listen(fn) { subListeners.add(fn); return () => subListeners.delete(fn); } };
 
   T.css(`
 .vp-scr, .vp-scr .vwrap { background: transparent !important; }
-.vp-scr .subbox { position: absolute; left: 8%; right: 8%; bottom: 96px; text-align: center; pointer-events: none; z-index: 4; }
-.vp-scr .subtxt { display: inline-block; padding: 6px 16px; border-radius: 8px; line-height: 1.3; white-space: pre-wrap; }
+.vp-scr.mkv, .vp-scr.mkv .vwrap { background: #000 !important; }
+.vp-scr .vwrap { position: absolute; inset: 0; overflow: hidden; }
+.vp-scr .vposter { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(40px) brightness(.55) saturate(1.3);
+  transform: scale(1.08); transition: opacity .8s ease; }
+.vp-scr .vposter.gone { opacity: 0; }
+.vp-scr .vload { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; gap: 18px;
+  font-size: 16px; color: rgba(255,255,255,.8); transition: opacity .4s ease; z-index: 3; }
+.vp-scr .vload.gone { opacity: 0; pointer-events: none; }
+.vp-scr .vload .ring { width: 44px; height: 44px; border-radius: 50%; border: 3px solid rgba(255,255,255,.18); border-top-color: #fff; animation: vpspin .9s linear infinite; }
+@keyframes vpspin { to { transform: rotate(360deg); } }
+.vp-scr .subbox, .subprev { position: absolute; left: 8%; right: 8%; bottom: 96px; text-align: center; pointer-events: none; z-index: 4; transition: bottom .3s ease, top .3s ease; }
+.vp-scr .subbox.top, .subprev.top { bottom: auto; top: 64px; }
+.vp-scr.idle .subbox:not(.top) { bottom: 56px; }
+.vp-scr .subtxt, .subprev .subtxt { display: inline-block; padding: 6px 18px; border-radius: 10px; line-height: 1.32; white-space: pre-wrap; }
 .vp-scr .subtxt:empty { display: none; }
+.subprev { position: fixed; z-index: 40; opacity: 0; transform: translateY(8px); transition: opacity .25s ease, transform .25s ease; }
+.subprev.on { opacity: 1; transform: none; }
 .vp-scr .osd { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: space-between;
   padding: 36px 56px 42px; background: linear-gradient(180deg, rgba(0,0,0,.72) 0%, transparent 28%, transparent 62%, rgba(0,0,0,.85) 100%);
   transition: opacity .35s ease; }
 .vp-scr.idle .osd { opacity: 0; pointer-events: none; }
+.vp-scr .vtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
 .vp-scr .vtitle { font-size: 28px; font-weight: 700; }
 .vp-scr .vsub { font-size: 16px; color: rgba(255,255,255,.72); margin-top: 4px; }
+.vp-scr .vengine { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.7);
+  padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.12); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); white-space: nowrap; }
 .vp-scr .vctrls { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .vp-scr .vbar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.28); overflow: hidden; }
+.vp-scr .f.focus .vbar, .vp-scr .f:focus .vbar { height: 8px; }
 .vp-scr .vfill { height: 100%; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
 .vp-scr .vtime { display: flex; justify-content: space-between; font-size: 13px; color: rgba(255,255,255,.75); margin-top: 8px; }
 `);
 
-  T.screens.video = function (s, params) {
-    const item = (params && params.item) || {};
+  // ---- the parts both players share: on-screen controls, idle fade, subtitle line, menus
+  function videoShell(s, item, engineLabel, ctl) {
     const a = item.attributes || {};
     s.el.classList.add('full', 'vp-scr');
     s.ghostNav = true;
 
-    const mk = T.mk();
-    try { if (mk && mk.playbackState === 2) mk.pause(); } catch (e) {}
-    if (T.stopNativeAudio) T.stopNativeAudio();
-
     const subTxt = h('span', 'subtxt');
     const subBox = h('div', 'subbox', subTxt);
     const vWrap = h('div', 'vwrap');
-    let curQuality = 'auto', curSub = -1, qualities = ['auto'], subTracks = [];
+    subApply(subTxt, subBox);
+    s.off.push(T.subStyle.listen(() => subApply(subTxt, subBox)));
 
-    function applySubCss() {
-      const st = getSubStyle();
-      subTxt.style.fontFamily = '"' + st.font + '", sans-serif';
-      subTxt.style.fontSize = st.size + 'px';
-      subTxt.style.color = st.color;
-      subTxt.style.background = st.bg;
-      subTxt.style.textShadow = st.edge === 'outline'
-        ? '-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000'
-        : st.edge === 'shadow' ? '0 3px 8px rgba(0,0,0,.95)' : 'none';
-    }
-    applySubCss();
-
-    function openQualityMenu() {
-      T.menu(T.t('Качество видео'), qualities.map((q) => ({
-        label: q === 'auto' ? T.t('Авто') : q + 'p',
-        on: String(curQuality) === String(q),
-        run: () => {
-          curQuality = q;
-          if (T.native.setVideoQuality) T.native.setVideoQuality(q === 'auto' ? -1 : Number(q));
-          T.toast(T.t('Качество видео') + ': ' + (q === 'auto' ? T.t('Авто') : q + 'p'));
-        },
-      })));
-    }
-
-    function openSubStyleMenu() {
-      const st = getSubStyle();
-      const set = (patch) => { const n = Object.assign({}, getSubStyle(), patch); saveSubStyle(n); applySubCss(); };
-      const edgeName = (e) => e === 'outline' ? T.t('Контур') : e === 'shadow' ? T.t('Тень') : T.t('Нет');
-      T.menu(T.t('Стиль субтитров'), [
-        { label: T.t('Шрифт') + ': ' + st.font, run: () => T.menu(T.t('Шрифт'), ['SF Pro Display', 'Roboto', 'Serif', 'Monospace'].map((f) => ({
-          label: f, on: st.font === f, run: () => set({ font: f }),
-        }))) },
-        { label: T.t('Размер') + ': ' + st.size + ' px', run: () => T.menu(T.t('Размер'), [20, 24, 28, 34, 40].map((sz) => ({
-          label: sz + ' px', on: st.size === sz, run: () => set({ size: sz }),
-        }))) },
-        { label: T.t('Цвет текста'), run: () => T.menu(T.t('Цвет текста'), [
-          ['#FFFFFF', '#FFFFFF'], ['#FFE600', '#FFE600'], ['#00E5FF', '#00E5FF'], ['#69F0AE', '#69F0AE'],
-        ].map(([lb, c]) => ({ label: lb, on: st.color === c, run: () => set({ color: c }) }))) },
-        { label: T.t('Фон'), run: () => T.menu(T.t('Фон'), [
-          ['0%', 'transparent'], ['50%', 'rgba(0,0,0,0.5)'], ['65%', 'rgba(0,0,0,0.65)'], ['85%', 'rgba(0,0,0,0.85)'], ['100%', '#000000'],
-        ].map(([lb, bg]) => ({ label: lb, on: st.bg === bg, run: () => set({ bg }) }))) },
-        { label: T.t('Контур') + ': ' + edgeName(st.edge), run: () => T.menu(T.t('Контур'), [
-          [T.t('Контур'), 'outline'], [T.t('Тень'), 'shadow'], [T.t('Нет'), 'none'],
-        ].map(([lb, edge]) => ({ label: lb, on: st.edge === edge, run: () => set({ edge }) }))) },
-      ]);
-    }
-
-    function openSubMenu() {
-      const items = [{
-        label: T.t('Выключены'),
-        on: curSub === -1,
-        run: () => { curSub = -1; subTxt.textContent = ''; if (T.native.setSubtitleTrack) T.native.setSubtitleTrack(-1); },
-      }].concat(subTracks.map((tr) => ({
-        label: tr.label,
-        on: curSub === tr.index,
-        run: () => { curSub = tr.index; if (T.native.setSubtitleTrack) T.native.setSubtitleTrack(tr.index); },
-      })));
-      items.push({ label: T.t('Настроить субтитры…'), run: openSubStyleMenu });
+    const bPlay = h('div', { class: 'btn red f', onok: () => ctl.toggle() }, T.icon('pause'), T.t('Пауза'));
+    const bQual = ctl.qualityMenu ? h('div', { class: 'btn f', onok: ctl.qualityMenu }, T.t('Качество')) : null;
+    const bSub = h('div', { class: 'btn f', onok: () => {
+      const tracks = ctl.subtitleTracks();
+      const items = [{ label: T.t('Выключены'), on: ctl.subtitle() === -1, run: () => { ctl.setSubtitle(-1); subTxt.textContent = ''; } }]
+        .concat(tracks.map((tr) => ({ label: tr.label, on: ctl.subtitle() === tr.index, run: () => ctl.setSubtitle(tr.index) })));
+      if (!tracks.length) items.push({ label: T.t('У этого видео нет субтитров'), run: () => {} });
+      items.push({ label: T.t('Стиль субтитров…'), run: () => subMenu() });
       T.menu(T.t('Субтитры'), items);
-    }
-
-    const bPlay = h('div', { class: 'btn red f', onok: () => T.native.videoToggle && T.native.videoToggle() }, T.icon('pause'), T.t('Пауза'));
-    const bQual = h('div', { class: 'btn f', onok: openQualityMenu }, T.t('Качество'));
-    const bSub  = h('div', { class: 'btn f', onok: openSubMenu }, T.t('Субтитры'));
+    } }, T.t('Субтитры'));
     const vFill = h('div', 'vfill'), tCur = h('span', null, '0:00'), tTot = h('span', null, a.durationInMillis ? T.dur(a.durationInMillis) : '0:00');
-    const prog = h('div', { class: 'f row', onok: () => bPlay._onok() }, h('div', 'vbar', vFill), h('div', 'vtime', tCur, tTot));
+    const prog = h('div', { class: 'f row', onok: () => ctl.toggle() }, h('div', 'vbar', vFill), h('div', 'vtime', tCur, tTot));
     prog._onkey = (k) => {
       if (k !== 'left' && k !== 'right') return false;
-      if (T.native.videoSeekDelta) T.native.videoSeekDelta(k === 'right' ? 10 : -10);
+      ctl.seekBy(k === 'right' ? 10 : -10);
       return true;
     };
 
     const osd = h('div', 'osd',
-      h('div', null, h('div', 'vtitle', T.title(item)), h('div', 'vsub', a.artistName || '')),
+      h('div', 'vtop', h('div', null, h('div', 'vtitle', T.title(item)), h('div', 'vsub', a.artistName || '')), h('div', 'vengine', engineLabel)),
       h('div', null, h('div', 'vctrls row', bPlay, bQual, bSub), prog));
 
     s.el.insertBefore(vWrap, s.page);
@@ -1419,6 +1491,169 @@
       wake();
       return false;
     };
+    s.off.push(() => clearTimeout(idleT));
+
+    return {
+      vWrap, subTxt, wake,
+      progress(posMs, durMs) {
+        const f = durMs > 0 ? Math.min(1, posMs / durMs) : 0;
+        vFill.style.transform = 'scaleX(' + f.toFixed(4) + ')';
+        tCur.textContent = T.dur(posMs);
+        if (durMs > 0) tTot.textContent = T.dur(durMs);
+      },
+      playing(on) { bPlay.replaceChildren(T.icon(on ? 'pause' : 'play'), on ? T.t('Пауза') : T.t('Смотреть')); },
+      cue(text) { subTxt.textContent = text || ''; },
+    };
+  }
+
+  // ---- MusicKit: Apple's web player plays the video; this screen shows its <video> element and drives it.
+  function musicKitVideo(s, item) {
+    const mk = T.mk();
+    const a = item.attributes || {};
+    s.el.classList.add('mkv');
+    if (T.stopNativeAudio) T.stopNativeAudio();
+
+    let video = null, home = null, homeStyle = null, tracks = [], curSub = -1, dropped = false;
+    const ui = videoShell(s, item, 'MusicKit', {
+      toggle: () => { try { mk.playbackState === 2 ? mk.pause() : mk.play(); } catch (e) {} },
+      seekBy: (d) => { try { mk.seekToTime(Math.max(0, (mk.currentPlaybackTime || 0) + d)); } catch (e) {} },
+      subtitleTracks: () => tracks,
+      subtitle: () => curSub,
+      setSubtitle: (i) => setSub(i),
+    });
+
+    const poster = h('div', 'vposter');
+    if (a.artwork) poster.style.backgroundImage = 'url("' + T.art(a.artwork, 1280) + '")';
+    const loader = h('div', 'vload', h('div', 'ring'), h('div', null, T.t('Загрузка видео…')));
+    ui.vWrap.append(poster, loader);
+
+    // MusicKit's current player and its media element (its private fields differ between builds: several are tried).
+    function mediaElement() {
+      try {
+        const mip = mk._mediaItemPlayback;
+        const p = mip && (mip._currentPlayer || (mip.getCurrentPlayer && mip.getCurrentPlayer()));
+        const cands = p ? [p._targetElement, p.targetElement, p.video, p._video, p.mediaElement, p._mediaElement] : [];
+        const v = cands.find((c) => c && c.tagName === 'VIDEO');
+        if (v) return v;
+      } catch (e) {}
+      const byId = document.getElementById('apple-music-video-player');
+      return byId && byId.tagName === 'VIDEO' ? byId : null;
+    }
+
+    function adopt(v) {
+      if (!v || v === video || dropped) return;
+      video = v;
+      home = { parent: v.parentNode, next: v.nextSibling };
+      homeStyle = v.getAttribute('style');
+      v.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;z-index:1');
+      ui.vWrap.insertBefore(v, loader);
+      if (v.textTracks) {
+        v.textTracks.addEventListener('addtrack', readTracks);
+        v.textTracks.addEventListener('removetrack', readTracks);
+      }
+      v.addEventListener('playing', reveal);
+      if (!v.paused) reveal();
+      readTracks();
+    }
+    function reveal() { poster.classList.add('gone'); loader.classList.add('gone'); }
+
+    // Subtitles: the element's text tracks, drawn by this screen (track mode 'hidden') so the style applies.
+    function readTracks() {
+      if (!video || !video.textTracks) return;
+      tracks = [...video.textTracks].map((t, i) => ({ t, i }))
+        .filter(({ t }) => t.kind === 'subtitles' || t.kind === 'captions')
+        .map(({ t, i }) => ({ index: i, label: t.label || (t.language ? t.language.toUpperCase() : T.t('Дорожка') + ' ' + (i + 1)) }));
+    }
+    function onCue(e) {
+      const t = e.target;
+      const cues = t.activeCues ? [...t.activeCues] : [];
+      ui.cue(cues.map((c) => String(c.text || '').replace(/<[^>]+>/g, '')).join('\n'));
+    }
+    function setSub(i) {
+      if (!video || !video.textTracks) return;
+      [...video.textTracks].forEach((t, j) => {
+        t.removeEventListener('cuechange', onCue);
+        t.mode = j === i ? 'hidden' : 'disabled';
+      });
+      curSub = i;
+      ui.cue('');
+      if (i >= 0 && video.textTracks[i]) video.textTracks[i].addEventListener('cuechange', onCue);
+    }
+
+    const look = setInterval(() => { const v = mediaElement(); if (v) adopt(v); }, 250);
+    const giveUp = setTimeout(() => {
+      clearInterval(look);
+      if (!video) { loader.lastChild.textContent = T.t('MusicKit не показал видео. Попробуйте встроенный плеер в Настройках.'); loader.firstChild.hidden = true; }
+    }, 20000);
+
+    T.on('playbackStateDidChange', () => {
+      const st = mk.playbackState;
+      ui.playing(st === 2);
+      if (st === 2) { const v = mediaElement(); if (v) adopt(v); reveal(); }
+      if (st === 10 || st === 5) ui.wake();                    // completed / ended: controls back
+    }, s);
+    T.on('playbackTimeDidChange', () => {
+      ui.progress((mk.currentPlaybackTime || 0) * 1000, (mk.currentPlaybackDuration || 0) * 1000);
+    }, s);
+
+    const pp = a.playParams || {};
+    const id = /^\d+$/.test(item.id) ? item.id : (pp.catalogId || pp.id || item.id);
+    T.nativeItem = null;
+    (async () => {
+      try {
+        try { mk.shuffleMode = 0; } catch (e) {}
+        await mk.setQueue({ musicVideo: id, startPlaying: true });
+        if (mk.playbackState !== 2) await mk.play();
+      } catch (e) {
+        console.log('amtv mk video', e);
+        loader.firstChild.hidden = true;
+        loader.lastChild.textContent = T.t('Не получилось включить') + ' · ' + T.plain(e && (e.errorCode || e.message) || e);
+        ui.wake();
+      }
+    })();
+
+    s.ondrop = () => {
+      dropped = true;
+      clearInterval(look);
+      clearTimeout(giveUp);
+      if (video) {
+        if (video.textTracks) [...video.textTracks].forEach((t) => t.removeEventListener('cuechange', onCue));
+        video.removeEventListener('playing', reveal);
+      }
+      try { mk.stop ? mk.stop() : mk.pause(); } catch (e) { try { mk.pause(); } catch (e2) {} }
+      // MusicKit keeps its element: back where it was, as it was.
+      if (video && home) {
+        if (homeStyle == null) video.removeAttribute('style'); else video.setAttribute('style', homeStyle);
+        try { home.parent ? home.parent.insertBefore(video, home.next && home.next.parentNode === home.parent ? home.next : null) : video.remove(); } catch (e) {}
+      }
+    };
+    ui.wake();
+    T.ready(s);
+  }
+
+  // ---- Native: the Media3 player (MainActivity), drawn on a surface behind the page.
+  function nativeVideo(s, item) {
+    const mk = T.mk();
+    try { if (mk && mk.playbackState === 2) mk.pause(); } catch (e) {}
+    if (T.stopNativeAudio) T.stopNativeAudio();
+
+    let curQuality = 'auto', curSub = -1, qualities = ['auto'], subTracks = [];
+    const ui = videoShell(s, item, T.t('Встроенный'), {
+      toggle: () => T.native.videoToggle && T.native.videoToggle(),
+      seekBy: (d) => T.native.videoSeekDelta && T.native.videoSeekDelta(d),
+      subtitleTracks: () => subTracks,
+      subtitle: () => curSub,
+      setSubtitle: (i) => { curSub = i; if (T.native.setSubtitleTrack) T.native.setSubtitleTrack(i); },
+      qualityMenu: () => T.menu(T.t('Качество видео'), qualities.map((q) => ({
+        label: q === 'auto' ? T.t('Авто') : q + 'p',
+        on: String(curQuality) === String(q),
+        run: () => {
+          curQuality = q;
+          if (T.native.setVideoQuality) T.native.setVideoQuality(q === 'auto' ? -1 : Number(q));
+          T.toast(T.t('Качество видео') + ': ' + (q === 'auto' ? T.t('Авто') : q + 'p'));
+        },
+      }))),
+    });
 
     window.__amtvVideoEvent = (ev) => {
       if (!ev) return;
@@ -1426,18 +1661,15 @@
         qualities = ['auto'].concat(ev.heights || []);
         subTracks = ev.subtitles || [];
       } else if (ev.type === 'progress') {
-        const f = ev.dur > 0 ? Math.min(1, ev.pos / ev.dur) : 0;
-        vFill.style.transform = 'scaleX(' + f.toFixed(4) + ')';
-        tCur.textContent = T.dur(ev.pos);
-        tTot.textContent = T.dur(ev.dur);
+        ui.progress(ev.pos, ev.dur);
       } else if (ev.type === 'state') {
-        bPlay.replaceChildren(T.icon(ev.playing ? 'pause' : 'play'), ev.playing ? T.t('Пауза') : T.t('Слушать'));
+        ui.playing(ev.playing);
       } else if (ev.type === 'cue') {
-        subTxt.textContent = ev.text || '';
+        ui.cue(ev.text);
       } else if (ev.type === 'error') {
         // e.g. "ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED ← ...": the code alone on screen, the rest in Statistics.
         T.toast(T.t('Не получилось включить') + ' · ' + String(ev.message || '').split(' ← ')[0].replace(/^ERROR_CODE_/, ''));
-        wake();
+        ui.wake();
       }
     };
 
@@ -1454,12 +1686,17 @@
     }
 
     s.ondrop = () => {
-      clearTimeout(idleT);
       delete window.__amtvVideoEvent;
       if (T.native.stopVideo) T.native.stopVideo();
     };
-    wake();
+    ui.wake();
     T.ready(s);
+  }
+
+  T.screens.video = function (s, params) {
+    const item = (params && params.item) || {};
+    const native = T.cfg.get('videoEngine') === 'native' && !!T.native.playVideo;
+    return native ? nativeVideo(s, item) : musicKitVideo(s, item);
   };
 
   // ---------------------------------------------------------------- playback statistics (Settings → Playback statistics)

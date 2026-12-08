@@ -750,6 +750,34 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2600);
   };
 
+  // A notice card at the top: icon (an element), a title, a line under it. Slides in, leaves by itself.
+  let noticeEl = null, noticeTimer = 0;
+  T.notice = function (icon, title, sub, ms) {
+    if (!noticeEl) { noticeEl = h('div', 'notice'); toastEl.parentNode.append(noticeEl); }
+    noticeEl.replaceChildren(icon ? h('div', 'ni', icon) : null, h('div', 'nt', h('div', 'n1', title), sub ? h('div', 'n2', sub) : null));
+    noticeEl.classList.remove('on');
+    void noticeEl.offsetWidth;                               // restart the entrance if one is already showing
+    noticeEl.classList.add('on');
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => noticeEl.classList.remove('on'), ms || 5200);
+  };
+  T.css(`
+.notice { position: absolute; left: 50%; top: 28px; z-index: 22; display: flex; align-items: center; gap: 16px; max-width: 64%;
+  padding: 14px 22px 14px 16px; border-radius: 20px; background: rgba(44,44,50,.62); border: 1px solid rgba(255,255,255,.12);
+  -webkit-backdrop-filter: blur(34px) saturate(1.7); backdrop-filter: blur(34px) saturate(1.7); box-shadow: 0 18px 50px rgba(0,0,0,.35);
+  opacity: 0; transform: translate(-50%, -16px) scale(.98); pointer-events: none;
+  transition: opacity .35s ease, transform .45s cubic-bezier(.2,.9,.25,1.15); }
+.notice.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.notice .ni { display: flex; align-items: center; gap: 10px; padding-right: 16px; border-right: 1px solid rgba(255,255,255,.14); color: #fff; }
+.notice .ni svg { height: 15px; width: auto; display: block; }
+.notice .ni .from { opacity: .55; position: relative; }
+.notice .ni .from::after { content: ''; position: absolute; left: -3px; right: -3px; top: 50%; height: 1.5px; background: currentColor; transform: rotate(-8deg); }
+.notice .ni .arr { font-size: 15px; opacity: .6; }
+.notice .ni .chip { font-size: 12px; font-weight: 700; letter-spacing: .06em; padding: 4px 9px; border-radius: 8px; background: rgba(255,255,255,.92); color: #1c1c1e; }
+.notice .n1 { font-size: 16px; font-weight: 600; }
+.notice .n2 { font-size: 13px; color: rgba(255,255,255,.66); margin-top: 3px; }
+`);
+
   let menuReturn = null, menuOpenedAt = 0;
   // items: [{label, run, on}] — a held OK opens these; its own release must not pick the first item.
   // In a list of options, `on` is the current one: ticked, and where the focus starts.
@@ -903,6 +931,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     stopMusicKit();
     const catalogId = (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(x.id) ? x.id : '');
     T.nat.active = true;
+    T.nat.noAtmos = false;
     T.nativeItem = x;                                        // the statistics panel reads it
     T.nat.queue = { items: list, position: i };
     T.nat.nowPlayingItem = Object.assign({}, x, {
@@ -940,6 +969,16 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
       emitNat('playbackTimeDidChange');
     } else if (ev.type === 'ended') {
       T.nat.skipToNextItem();
+    } else if (ev.type === 'fallback') {
+      // The Atmos stream stopped; the player went on in AAC from the same second. Say so, quietly.
+      T.nat.noAtmos = true;
+      if (typeof ev.pos === 'number') T.nat.currentPlaybackTime = ev.pos / 1000;
+      emitNat('nowPlayingItemDidChange');
+      const icon = h('span', null);
+      if (T.atmosLogo) icon.append(h('span', 'from', T.atmosLogo()));
+      icon.append(h('span', 'arr', '→'), h('span', 'chip', 'AAC'));
+      icon.style.display = 'contents';
+      T.notice(icon, T.t('Dolby Atmos недоступен для этой песни'), T.t('Продолжаем в AAC с того же места'));
     }
   };
 

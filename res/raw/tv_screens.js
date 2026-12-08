@@ -76,6 +76,7 @@
 .set .item.focus { background: #fff; box-shadow: none; }
 .set .item .ck { width: 11px; height: 20px; margin: -6px 4px 0 18px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); flex: none; opacity: 0; }
 .set .item .ck.on { opacity: 1; }
+.set .sethd { padding: 26px 56px 8px; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.5); }
 `);
 
   // ---------------------------------------------------------------- shared pieces
@@ -522,6 +523,14 @@
       };
       return el;
     };
+    // Subtitle style: a summary of the current one; OK opens the style menu, whose preview line shows each change.
+    const subItem = () => {
+      const b = h('div', 'b', T.subStyle ? T.subStyle.summary() : '');
+      const el = h('div', { class: 'item f row', onok: () => T.subStyle && T.subStyle.menu() },
+        h('div', 'tx', h('div', 'a', T.t('Стиль субтитров')), b));
+      if (T.subStyle) s.off.push(T.subStyle.listen(() => { b.textContent = T.subStyle.summary(); }));
+      return el;
+    };
     const now = [
       typed(T.t('Токен Musixmatch'), 'mxm', true, () => (cfg.get('mxm') ? T.t('Задан') : T.t('Не задан — для перевода, если его нет у Apple'))),
       cycle(T.t('Дополнительная строка'), 'extra', [['none', T.t('Нет')], ['translation', T.t('Перевод')], ['romanization', T.t('Романизация')], ['both', T.t('Романизация и перевод')]]),
@@ -539,6 +548,14 @@
         ['highest', T.t('Максимальное (Авто Hi-Res)')],
       ]),
       toggle(T.t('Статистика воспроизведения'), 'stats', T.t('Формат, кодек и битрейт поверх экрана')),
+      h('div', 'sethd', T.t('Клипы')),
+      cycle(T.t('Видеоплеер'), 'videoEngine', [
+        ['musickit', T.t('MusicKit — веб-плеер Apple')],
+        ['native', T.t('Встроенный — Media3 (экспериментальный)')],
+      ]),
+      subItem(),
+      typed(T.t('Свой шрифт субтитров'), 'subfont', false,
+        () => (cfg.get('subfont') ? cfg.get('subfont') : T.t('Не задан — имя шрифта, установленного на ТВ'))),
     ];
     s.page.append(h('h1', null, T.t('Настройки')), h('div', 'list set',
       item(T.t('Режим сайта'), T.t('Сайт Apple Music с курсором. «Назад» вернёт сюда.'), () => T.site()),
