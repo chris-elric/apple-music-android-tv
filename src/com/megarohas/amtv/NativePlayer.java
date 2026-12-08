@@ -9,6 +9,7 @@ import android.util.Log;
 import android.view.SurfaceView;
 
 import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.ColorInfo;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
@@ -23,6 +24,8 @@ import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
+import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.drm.DefaultDrmSessionManager;
 import androidx.media3.exoplayer.drm.ExoMediaDrm;
 import androidx.media3.exoplayer.drm.FrameworkMediaDrm;
@@ -95,6 +98,14 @@ public class NativePlayer {
     private boolean lastIsLibrary = false;
     private boolean triedFallback = false;
 
+    // Playback statistics (Settings → Playback statistics): what is really playing, sent to the page.
+    private String streamSource = "";                 // which Apple endpoint the stream came from
+    private String audioDecoder = "", videoDecoder = "";
+    private String audioOutput = "";                  // how the AudioTrack was opened: PCM or passthrough
+    private long bandwidthBps = 0;
+    private int droppedFrames = 0;
+    private int statsTick = 0;
+
     private final Runnable progressTick = new Runnable() {
         @Override
         public void run() {
@@ -102,6 +113,7 @@ public class NativePlayer {
             long pos = Math.max(0, player.getCurrentPosition());
             long dur = Math.max(0, player.getDuration());
             sink.onEvent("{\"type\":\"progress\",\"pos\":" + pos + ",\"dur\":" + dur + "}");
+            if ((statsTick++ & 1) == 0) emitStats();      // once a second
             main.postDelayed(this, 500);
         }
     };
@@ -133,6 +145,7 @@ public class NativePlayer {
             @Override
             public void onTracksChanged(Tracks tracks) {
                 emitTracks(tracks);
+                emitStats();
             }
 
             @Override
@@ -142,6 +155,7 @@ public class NativePlayer {
                     triedFallback = true;
                     Log.i(TAG, "Falling back to standard Widevine webPlayback HLS stream");
                     applyAudioTrackPrefs(false, "aac_256");
+                    resetStats("webPlayback (" + error.getErrorCodeName() + " → fallback)");
                     startHls(fallbackHlsUrl, fallbackKeyUri, lastAdamId, lastIsLibrary, lastDevToken, lastUserToken);
                 }
             }
@@ -161,6 +175,35 @@ public class NativePlayer {
                     ev.put("text", sb.toString());
                     sink.onEvent(ev.toString());
                 } catch (Exception ignored) {}
+            }
+        });
+
+        this.player.addAnalyticsListener(new AnalyticsListener() {
+            @Override
+            public void onAudioDecoderInitialized(EventTime t, String name, long initializedMs, long durationMs) {
+                audioDecoder = name; emitStats();
+            }
+
+            @Override
+            public void onVideoDecoderInitialized(EventTime t, String name, long initializedMs, long durationMs) {
+                videoDecoder = name; emitStats();
+            }
+
+            @Override
+            public void onAudioTrackInitialized(EventTime t, AudioSink.AudioTrackConfig c) {
+                audioOutput = encodingName(c.encoding) + (c.offload ? " offload" : "") + (c.tunneling ? " tunneled" : "")
+                        + " · " + c.sampleRate + " Hz";
+                emitStats();
+            }
+
+            @Override
+            public void onBandwidthEstimate(EventTime t, int loadMs, long bytes, long bitrateEstimate) {
+                bandwidthBps = bitrateEstimate;
+            }
+
+            @Override
+            public void onDroppedVideoFrames(EventTime t, int dropped, long elapsedMs) {
+                droppedFrames += dropped;
             }
         });
     }
@@ -217,6 +260,7 @@ public class NativePlayer {
                 }
                 String keyUri = probeWidevineKeyUri(hlsUrl, devToken, userToken);
                 main.post(() -> {
+                    resetStats("webPlayback (hls-playlist-url)");
                     videoActive = true;
                     audioActive = false;
                     triedFallback = true;
@@ -276,7 +320,9 @@ public class NativePlayer {
                 final String finalPrimaryKey = primaryKeyUri;
                 final String finalFallback = (standardUrl != null && !standardUrl.equals(primaryUrl)) ? standardUrl : null;
                 final String finalFallbackKey = standardKeyUri;
+                final String source = finalPrimary.equals(standardUrl) ? "webPlayback" : "enhancedHls";
                 main.post(() -> {
+                    resetStats(source);
                     videoActive = false;
                     audioActive = true;
                     triedFallback = false;
@@ -356,6 +402,7 @@ public class NativePlayer {
             audioActive = false;
             fallbackHlsUrl = null;
             fallbackKeyUri = null;
+            sink.onEvent("{\"type\":\"stats\",\"engine\":null}");
             if (wasVideo) sink.onVideoMode(false);
         });
     }
@@ -408,6 +455,81 @@ public class NativePlayer {
             }
             trackSelector.setParameters(b.build());
         });
+    }
+
+    private void resetStats(String source) {
+        streamSource = source;
+        audioDecoder = videoDecoder = audioOutput = "";
+        bandwidthBps = 0;
+        droppedFrames = 0;
+    }
+
+    private static String encodingName(int e) {
+        switch (e) {
+            case C.ENCODING_PCM_16BIT: return "PCM 16-bit";
+            case C.ENCODING_PCM_24BIT: return "PCM 24-bit";
+            case C.ENCODING_PCM_32BIT: return "PCM 32-bit";
+            case C.ENCODING_PCM_FLOAT: return "PCM float";
+            case C.ENCODING_AC3: return "Passthrough AC-3";
+            case C.ENCODING_E_AC3: return "Passthrough E-AC-3";
+            case C.ENCODING_E_AC3_JOC: return "Passthrough E-AC-3 JOC (Atmos)";
+            case C.ENCODING_AC4: return "Passthrough AC-4";
+            case C.ENCODING_DTS: return "Passthrough DTS";
+            case C.ENCODING_DOLBY_TRUEHD: return "Passthrough TrueHD";
+            default: return "encoding " + e;
+        }
+    }
+
+    private static void putFormat(JSONObject o, Format f) throws Exception {
+        if (f == null) return;
+        if (f.sampleMimeType != null) o.put("mime", f.sampleMimeType);
+        if (f.containerMimeType != null) o.put("container", f.containerMimeType);
+        if (f.codecs != null) o.put("codecs", f.codecs);
+        if (f.bitrate != Format.NO_VALUE) o.put("bitrate", f.bitrate);
+        if (f.averageBitrate != Format.NO_VALUE) o.put("avgBitrate", f.averageBitrate);
+        if (f.peakBitrate != Format.NO_VALUE) o.put("peakBitrate", f.peakBitrate);
+        if (f.sampleRate != Format.NO_VALUE) o.put("sampleRate", f.sampleRate);
+        if (f.channelCount != Format.NO_VALUE) o.put("channels", f.channelCount);
+        if (f.pcmEncoding != Format.NO_VALUE) o.put("pcm", f.pcmEncoding);
+        if (f.width != Format.NO_VALUE) o.put("width", f.width);
+        if (f.height != Format.NO_VALUE) o.put("height", f.height);
+        if (f.frameRate != Format.NO_VALUE) o.put("fps", f.frameRate);
+        if (f.label != null) o.put("label", f.label);
+        if (f.language != null) o.put("lang", f.language);
+        o.put("drm", f.drmInitData != null);
+        ColorInfo ci = f.colorInfo;
+        if (ci != null) {
+            String hdr = ci.colorTransfer == C.COLOR_TRANSFER_ST2084 ? "HDR10 (PQ)"
+                    : ci.colorTransfer == C.COLOR_TRANSFER_HLG ? "HLG" : null;
+            if (hdr != null) o.put("hdr", hdr);
+        }
+    }
+
+    // Runs on the main thread (player callbacks and the progress tick).
+    private void emitStats() {
+        if (!videoActive && !audioActive) return;
+        try {
+            JSONObject ev = new JSONObject();
+            ev.put("type", "stats");
+            ev.put("engine", videoActive ? "video" : "audio");
+            ev.put("source", streamSource);
+            ev.put("playing", player.isPlaying());
+            JSONObject au = new JSONObject();
+            putFormat(au, player.getAudioFormat());
+            if (!audioDecoder.isEmpty()) au.put("decoder", audioDecoder);
+            if (!audioOutput.isEmpty()) au.put("output", audioOutput);
+            ev.put("audio", au);
+            if (videoActive) {
+                JSONObject vi = new JSONObject();
+                putFormat(vi, player.getVideoFormat());
+                if (!videoDecoder.isEmpty()) vi.put("decoder", videoDecoder);
+                vi.put("dropped", droppedFrames);
+                ev.put("video", vi);
+            }
+            if (bandwidthBps > 0) ev.put("bandwidth", bandwidthBps);
+            ev.put("buffered", Math.max(0, player.getBufferedPosition() - player.getCurrentPosition()));
+            sink.onEvent(ev.toString());
+        } catch (Exception ignored) {}
     }
 
     private void emitTracks(Tracks tracks) {

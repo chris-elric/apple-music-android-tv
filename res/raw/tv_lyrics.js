@@ -12,7 +12,7 @@
   if (!T) return;
 
   // ---------------------------------------------------------------- settings
-  const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256' };
+  const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256', stats: false };
   const cfgVals = {};
   T.cfg = {
     stamp: 0,
@@ -33,6 +33,7 @@
       if (k === 'explicit' || k === 'trlang' || k === 'extra' || k === 'mxm') { T.lyr.forget(); this.stamp = Date.now(); }
       if (k === 'explicit') T.art2.forget();
       if (k === 'full' && T.rebuildTab) T.rebuildTab('now');
+      if (k === 'stats' && T.statsOn) T.statsOn(v);
       if (k === 'atmos' || k === 'audioQuality') {
         try { T.native.updateAudioSettings && T.native.updateAudioSettings(!!this.get('atmos'), this.get('audioQuality')); } catch (e) {}
       }

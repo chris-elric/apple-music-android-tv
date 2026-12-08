@@ -1434,6 +1434,7 @@
       }
     };
 
+    T.nativeItem = item;
     if (T.native.playVideo) {
       T.native.playVideo(JSON.stringify({
         id: item.id,
@@ -1453,5 +1454,106 @@
     wake();
     T.ready(s);
   };
+
+  // ---------------------------------------------------------------- playback statistics (Settings → Playback statistics)
+  // What is really playing: the native player (Media3) reports its formats once a second through __amtvStats;
+  // otherwise MusicKit (the site's own web player, AAC over HLS) is asked directly.
+  T.css(`
+.stats { position: absolute; top: 24px; right: 24px; z-index: 30; min-width: 330px; max-width: 470px; pointer-events: none;
+  padding: 14px 18px; border-radius: 14px; background: rgba(0,0,0,.74); border: 1px solid rgba(255,255,255,.14);
+  font: 13px/1.45 ui-monospace, "SF Mono", "Roboto Mono", monospace; color: #fff; white-space: pre-wrap; }
+.stats b { display: inline-block; min-width: 96px; color: rgba(255,255,255,.55); font-weight: 600; }
+.stats .hd { font-weight: 700; font-size: 14px; margin-bottom: 6px; color: #ff5a6e; }
+`);
+  const statsEl = h('div', 'stats');
+  statsEl.hidden = true;
+  T.root.append(statsEl);
+  let nat = null, natAt = 0, statsTimer = 0;
+
+  const kbps = (b) => b > 0 ? (b >= 1e6 ? (b / 1e6).toFixed(2) + ' Mbps' : Math.round(b / 1000) + ' kbps') : '';
+  const AAC = { '40.2': 'AAC-LC', '40.5': 'HE-AAC', '40.29': 'HE-AAC v2', '40.42': 'xHE-AAC' };
+  function audioCodec(f) {
+    const m = f.mime || '', c = (f.codecs || '').toLowerCase();
+    if (m === 'audio/alac' || c.startsWith('alac')) return 'ALAC (Lossless)';
+    if (m === 'audio/eac3-joc' || /ec\+3|joc/.test(c)) return 'Dolby Atmos (E-AC-3 JOC)';
+    if (m === 'audio/eac3' || c.startsWith('ec-3')) return 'Dolby Digital Plus (E-AC-3)';
+    if (m === 'audio/ac3' || c.startsWith('ac-3')) return 'Dolby Digital (AC-3)';
+    if (m === 'audio/ac4' || c.startsWith('ac-4')) return 'Dolby AC-4';
+    if (m === 'audio/flac') return 'FLAC';
+    if (/mp4a/.test(c) || /aac|mp4a/.test(m)) {
+      const k = (c.match(/mp4a\.(40\.\d+)/) || [])[1];
+      return AAC[k] || 'AAC';
+    }
+    return m || c || '?';
+  }
+  function videoCodec(f) {
+    const m = f.mime || '', c = (f.codecs || '').toLowerCase();
+    if (m === 'video/dolby-vision' || /^dv(h|a)/.test(c)) return 'Dolby Vision';
+    if (m === 'video/hevc' || /^(hvc1|hev1)/.test(c)) return 'HEVC (H.265)';
+    if (m === 'video/avc' || /^avc/.test(c)) return 'H.264 (AVC)';
+    if (m === 'video/av01' || /^av01/.test(c)) return 'AV1';
+    return m || c || '?';
+  }
+  const container = (f) => ({ 'audio/mp4': 'fMP4', 'video/mp4': 'fMP4', 'video/mp2t': 'MPEG-TS', 'audio/mpeg': 'MP3',
+    'audio/aac': 'ADTS', 'application/x-mpegURL': 'HLS' })[f.container] || f.container || '';
+  const chans = (n) => n === 1 ? 'mono' : n === 2 ? 'stereo' : n === 6 ? '5.1' : n === 8 ? '7.1' : n > 0 ? n + 'ch' : '';
+  const traitsOf = (x) => ((x && x.attributes && x.attributes.audioTraits) || []).join(', ');
+
+  function row(label, ...parts) {
+    const v = parts.filter((p) => p !== '' && p != null).join(' · ');
+    return v ? h('div', null, h('b', null, label), v) : null;
+  }
+
+  function renderNative(e) {
+    const a = e.audio || {}, v = e.video;
+    const it = T.nativeItem;
+    statsEl.replaceChildren(
+      h('div', 'hd', T.t('Статистика воспроизведения')),
+      row(T.t('Движок'), 'Media3 / ExoPlayer', e.engine === 'video' ? T.t('Видео') : T.t('Аудио'), e.playing ? '▶' : '❚❚'),
+      row(T.t('Источник'), e.source, 'HLS', a.drm || (v && v.drm) ? 'Widevine' : ''),
+      it ? row('', T.title(it)) : null,
+      row(T.t('Аудио'), a.mime ? audioCodec(a) : '', container(a), kbps(a.bitrate || a.avgBitrate || a.peakBitrate),
+        a.sampleRate ? (a.sampleRate / 1000) + ' kHz' : '', chans(a.channels), a.lang || ''),
+      a.codecs ? row('', 'codecs=' + a.codecs + (a.mime ? '  ' + a.mime : '')) : null,
+      row(T.t('Декодер'), a.decoder),
+      row(T.t('Вывод'), a.output),
+      v ? row(T.t('Видео'), v.mime ? videoCodec(v) : '', v.width ? v.width + '×' + v.height : '',
+        v.fps > 0 ? (Math.round(v.fps * 100) / 100) + ' fps' : '', kbps(v.bitrate || v.avgBitrate || v.peakBitrate), v.hdr || 'SDR', container(v)) : null,
+      v && v.codecs ? row('', 'codecs=' + v.codecs) : null,
+      v ? row(T.t('Декодер'), v.decoder) : null,
+      v ? row(T.t('Пропущено кадров'), String(v.dropped || 0)) : null,
+      row(T.t('Сеть'), kbps(e.bandwidth), e.buffered != null ? T.t('Буфер') + ' ' + (e.buffered / 1000).toFixed(1) + ' s' : ''),
+      row(T.t('Доступно'), traitsOf(it)));
+  }
+
+  function renderMusicKit() {
+    const mk = T.mk(), np = mk && mk.nowPlayingItem;
+    if (!np) { statsEl.replaceChildren(h('div', 'hd', T.t('Статистика воспроизведения')), h('div', null, T.t('Сейчас ничего не играет'))); return; }
+    const br = Number(mk.bitrate) || 0;
+    const states = ['none', 'loading', '▶', '❚❚', 'stopped', 'ended', 'seeking', '', 'waiting', 'stalled', 'completed'];
+    statsEl.replaceChildren(
+      h('div', 'hd', T.t('Статистика воспроизведения')),
+      row(T.t('Движок'), 'MusicKit JS (web)', states[mk.playbackState] || String(mk.playbackState)),
+      row(T.t('Источник'), 'HLS', 'fMP4', 'Widevine'),
+      row('', T.title(np)),
+      row(T.t('Аудио'), br && br <= 64 ? 'HE-AAC' : 'AAC-LC', br ? br + ' kbps' : '', 'stereo'),
+      row(T.t('Доступно'), traitsOf(np)));
+  }
+
+  function tick() {
+    if (!T.cfg.get('stats')) return;
+    if (nat && Date.now() - natAt < 3000) renderNative(nat); else renderMusicKit();
+  }
+  window.__amtvStats = (e) => {
+    if (!e || e.type !== 'stats') return;
+    if (e.engine == null) { nat = null; } else { nat = e; natAt = Date.now(); }
+    if (T.cfg.get('stats')) tick();
+  };
+  T.statsOn = (on) => {
+    statsEl.hidden = !on;
+    clearInterval(statsTimer);
+    if (on) { tick(); statsTimer = setInterval(tick, 1000); }
+  };
+  T.statsOn(!!T.cfg.get('stats'));
 
 })();

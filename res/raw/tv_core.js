@@ -861,6 +861,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     try {
       if (/^(songs|library-songs)$/.test(x.type) && T.wantsNativeAudio()) {
         try { if (mk.playbackState === 2) mk.pause(); } catch (e) {}
+        T.nativeItem = x;
         native.playAudio(JSON.stringify({
           id: x.id,
           type: x.type,

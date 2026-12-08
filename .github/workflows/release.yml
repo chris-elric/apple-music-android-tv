@@ -17,7 +17,7 @@ jobs:
   release:
     name: Build the APK and publish the release
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45   # the first FFmpeg build (no cache yet) takes a while
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +47,19 @@ jobs:
           else keytool -genkeypair -keystore "$RUNNER_TEMP/release.keystore" -storepass android -alias androiddebugkey -keypass android \
                  -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"; echo "TEMP_KEY=1" >> "$GITHUB_ENV"; fi
 
+      - name: Restore cached Media3 FFmpeg ALAC decoder AAR
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: libs/decoder-ffmpeg.aar
+          key: media3-1.5.1-ffmpeg-alac-v1-${{ hashFiles('tools/build-ffmpeg-aar.sh') }}
+
+      - name: Build Media3 FFmpeg ALAC decoder AAR (on cache miss)
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          sdkmanager "ndk;26.3.11579264" "cmake;3.22.1"
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264" bash tools/build-ffmpeg-aar.sh
+
       - name: Build
         run: make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/release.keystore" all
 
@@ -55,6 +68,8 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose build/amtv.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/amtv.apk | tee build/apk-metadata.txt
           grep -q "package: name='com.megarohas.amtv'" build/apk-metadata.txt
+          unzip -l build/amtv.apk | grep -q "lib/arm64-v8a/libffmpegJNI.so"
+          unzip -l build/amtv.apk | grep -q "lib/armeabi-v7a/libffmpegJNI.so"
           VN=$(grep -o "versionName='[^']*'" build/apk-metadata.txt | cut -d"'" -f2)
           echo "TAG=v$VN" >> "$GITHUB_ENV"; echo "VER=$VN" >> "$GITHUB_ENV"
           case "$GITHUB_REF" in refs/tags/*) [ "v$VN" = "$GITHUB_REF_NAME" ] || { echo "tag does not match versionName $VN"; exit 1; };; esac

@@ -12,6 +12,7 @@ on:
       - 'src/**'
       - 'res/**'
       - 'assets/**'
+      - 'tools/build-ffmpeg-aar.sh'
   workflow_dispatch:
 
 permissions:
@@ -21,7 +22,7 @@ jobs:
   build-debug-apk:
     name: Build and verify debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45   # the first FFmpeg build (no cache yet) takes a while
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -59,6 +60,19 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Restore cached Media3 FFmpeg ALAC decoder AAR
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: libs/decoder-ffmpeg.aar
+          key: media3-1.5.1-ffmpeg-alac-v1-${{ hashFiles('tools/build-ffmpeg-aar.sh') }}
+
+      - name: Build Media3 FFmpeg ALAC decoder AAR (on cache miss)
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          sdkmanager "ndk;26.3.11579264" "cmake;3.22.1"
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264" bash tools/build-ffmpeg-aar.sh
+
       - name: Build APK using repository Makefile
         run: |
           if [ "$GITHUB_REF_NAME" = "video-atmos-alac" ]; then
@@ -76,6 +90,8 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose build/amtv.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/amtv.apk | tee build/apk-metadata.txt
           grep -q "package: name='$APK_PKG'" build/apk-metadata.txt
+          unzip -l build/amtv.apk | grep -q "lib/arm64-v8a/libffmpegJNI.so"
+          unzip -l build/amtv.apk | grep -q "lib/armeabi-v7a/libffmpegJNI.so"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

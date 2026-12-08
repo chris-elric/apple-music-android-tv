@@ -43,9 +43,9 @@ all: $(APK)
 
 deps: $(DEPS_DIR)/.done
 
-# The dependency list lives in this Makefile: changing it re-fetches.
-$(DEPS_DIR)/.done: Makefile
-	mkdir -p $(LIBS_DIR) $(DEPS_DIR) $(DEPS_DIR)/jni
+# Re-extracted when this Makefile's list changes or a library in libs/ (e.g. decoder-ffmpeg.aar) is added.
+$(DEPS_DIR)/.done: Makefile $(wildcard $(LIBS_DIR)/*.aar) $(wildcard $(LIBS_DIR)/*.jar)
+	rm -rf $(DEPS_DIR) && mkdir -p $(LIBS_DIR) $(DEPS_DIR) $(DEPS_DIR)/jni
 	@set -e; \
 	dl() { \
 	  out="$(LIBS_DIR)/$$(basename $$1)"; \

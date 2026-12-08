@@ -537,6 +537,7 @@
         ['alac_hires', 'Hi-Res Lossless (ALAC 24-bit / 192 kHz)'],
         ['highest', T.t('Максимальное (Авто Hi-Res)')],
       ]),
+      toggle(T.t('Статистика воспроизведения'), 'stats', T.t('Формат, кодек и битрейт поверх экрана')),
     ];
     s.page.append(h('h1', null, T.t('Настройки')), h('div', 'list set',
       item(T.t('Режим сайта'), T.t('Сайт Apple Music с курсором. «Назад» вернёт сюда.'), () => T.site()),

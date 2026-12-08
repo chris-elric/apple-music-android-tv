@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
         nativePlayer = new NativePlayer(this, videoSurface, new NativePlayer.EventSink() {
             @Override
             public void onEvent(String jsObj) {
-                runOnUiThread(() -> web.evaluateJavascript("window.__amtvVideoEvent&&__amtvVideoEvent(" + jsObj + ")", null));
+                runOnUiThread(() -> web.evaluateJavascript("(function(o){window.__amtvStats&&__amtvStats(o);window.__amtvVideoEvent&&__amtvVideoEvent(o)})(" + jsObj + ")", null));
             }
             @Override
             public void onVideoMode(boolean active) {
