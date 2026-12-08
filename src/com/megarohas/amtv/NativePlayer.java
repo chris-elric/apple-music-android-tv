@@ -191,14 +191,17 @@ public class NativePlayer {
     private volatile String atmosMissReason = null;
 
     // Music videos: a ladder of ways to play, tried in order on an error or when no frame shows up.
-    //  0) Apple's video playlist with Widevine L3 (SW_SECURE_CRYPTO), as on the web: a normal decoder whose
-    //     frames the SurfaceView behind the page shows. (With L1 the box picks its secure decoder, which
-    //     renders into a protected hardware plane that stays grey behind the WebView: sound, no picture.)
-    //  1) the same with the device's own Widevine level (L1 where available)
-    //  2) the webPlayback ctrp asset with L3, when there is one
+    //  0) Widevine L3 (SW_SECURE_CRYPTO), as on the web, up to 576p: Apple's L3 license refuses HD
+    //     ("Key use prohibited as HDCP or resolution requirements not met" at 1080p), and L3 uses the
+    //     normal decoder, whose frames the SurfaceView behind the page shows
+    //  1) the same up to 360p, should the license allow only that
+    //  2) the device's own level (L1) up to 1080p: HD keys, secure decoder (the surface is marked secure)
+    //  3) the webPlayback ctrp asset with L3, when there is one
+    // Choosing a quality above 576p in the player switches to the L1 step, and back, from the same second.
+    private static final int L3_MAX_HEIGHT = 576;
     private static final class VideoTry {
-        final String url; final boolean l3;
-        VideoTry(String url, boolean l3) { this.url = url; this.l3 = l3; }
+        final String url; final boolean l3; int maxH;
+        VideoTry(String url, boolean l3, int maxH) { this.url = url; this.l3 = l3; this.maxH = maxH; }
     }
     private final List<VideoTry> videoPlan = new ArrayList<>();
     private int videoStep = 0;
@@ -432,9 +435,10 @@ public class NativePlayer {
                 diag("VIDEO", "id=" + id + " keys=" + videoKeys.size() + " alt=" + (alt != null));
                 main.post(() -> {
                     videoPlan.clear();
-                    videoPlan.add(new VideoTry(hlsUrl, true));
-                    videoPlan.add(new VideoTry(hlsUrl, false));
-                    if (alt != null && !alt.equals(hlsUrl)) videoPlan.add(new VideoTry(alt, true));
+                    videoPlan.add(new VideoTry(hlsUrl, true, L3_MAX_HEIGHT));
+                    videoPlan.add(new VideoTry(hlsUrl, true, 360));
+                    videoPlan.add(new VideoTry(hlsUrl, false, 1080));
+                    if (alt != null && !alt.equals(hlsUrl)) videoPlan.add(new VideoTry(alt, true, L3_MAX_HEIGHT));
                     videoStep = 0;
                     vId = id; vIsLibrary = isLibrary; vDevToken = devToken; vUserToken = userToken;
                     vPrimaryKeys = videoKeys;
@@ -446,10 +450,9 @@ public class NativePlayer {
                     fallbackKeyUri = null;
                     sink.onVideoMode(true);
                     applyAudioTrackPrefs(atmosEnabled, audioQuality);
-                    // Prefer Widevine-compatible H.264 (avc1) up to 1080p by default; avoids HEVC/HDR (c22) key failures
+                    // Prefer Widevine-compatible H.264 (avc1); each step of the ladder sets its own height cap
                     trackSelector.setParameters(trackSelector.buildUponParameters()
                             .setPreferredVideoMimeTypes(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265)
-                            .setMaxVideoSize(1920, 1080)
                             .build());
                     startVideoStep();
                 });
@@ -467,7 +470,11 @@ public class NativePlayer {
         videoForceL3 = t.l3;
         videoFirstFrame = false;
         videoStepAt = android.os.SystemClock.uptimeMillis();
-        diag("VIDEO_TRY", (videoStep + 1) + "/" + videoPlan.size() + " " + (t.l3 ? "L3" : "nivel nativo")
+        trackSelector.setParameters(trackSelector.buildUponParameters()
+                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                .setMaxVideoSize(Integer.MAX_VALUE, t.maxH)
+                .build());
+        diag("VIDEO_TRY", (videoStep + 1) + "/" + videoPlan.size() + " " + (t.l3 ? "L3" : "nivel nativo") + " <=" + t.maxH + "p"
                 + (videoStep > 0 && !t.url.equals(videoPlan.get(0).url) ? " asset alterno" : ""));
         if (vPrimaryKeys != null && t.url.equals(videoPlan.get(0).url)) {
             String keyUri = vPrimaryKeys.isEmpty() ? null : vPrimaryKeys.get(0);
@@ -701,10 +708,36 @@ public class NativePlayer {
 
     public void setVideoQuality(int maxHeight) {
         main.post(() -> {
+            if (videoActive && !videoPlan.isEmpty() && videoStep < videoPlan.size()) {
+                int want = maxHeight <= 0 ? L3_MAX_HEIGHT : maxHeight;     // Auto: what plays everywhere
+                boolean needL1 = want > L3_MAX_HEIGHT;
+                VideoTry cur = videoPlan.get(videoStep);
+                if (needL1 == cur.l3) {
+                    int target = -1;
+                    for (int i = 0; i < videoPlan.size(); i++) {
+                        VideoTry t = videoPlan.get(i);
+                        if (t.url.equals(cur.url) && t.l3 == !needL1 && (target < 0 || t.maxH > videoPlan.get(target).maxH)) target = i;
+                    }
+                    if (target >= 0) {
+                        long resumeAt = Math.max(0, player.getCurrentPosition());
+                        if (needL1) videoPlan.get(target).maxH = want;
+                        videoStep = target;
+                        diag("VIDEO_QUALITY", want + "p -> " + (needL1 ? "nivel nativo" : "L3"));
+                        resetStats("webPlayback video (" + want + "p)");
+                        startVideoStep();
+                        if (resumeAt > 1000) player.seekTo(resumeAt);
+                        return;
+                    }
+                }
+                if (maxHeight > 0) cur.maxH = want;                // same level, new cap
+            }
+            // Auto: no fixed track, up to the current step's cap (L3 stays within what its license allows)
+            int autoCap = videoActive && !videoPlan.isEmpty() && videoStep < videoPlan.size()
+                    ? videoPlan.get(videoStep).maxH : Integer.MAX_VALUE;
             DefaultTrackSelector.Parameters.Builder b = trackSelector.buildUponParameters();
             if (maxHeight <= 0) {
                 b.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                 .setMaxVideoSize(Integer.MAX_VALUE, Integer.MAX_VALUE);
+                 .setMaxVideoSize(Integer.MAX_VALUE, autoCap);
             } else {
                 boolean matched = false;
                 for (Tracks.Group g : player.getCurrentTracks().getGroups()) {

@@ -1752,7 +1752,8 @@
       subtitle: () => curSub,
       setSubtitle: (i) => { curSub = i; if (T.native.setSubtitleTrack) T.native.setSubtitleTrack(i); },
       qualityMenu: () => T.menu(T.t('Качество видео'), qualities.map((q) => ({
-        label: q === 'auto' ? T.t('Авто') : q + 'p',
+        // above 576p the player switches to the TV's own Widevine level (L1): Apple's L3 license is SD only
+        label: q === 'auto' ? T.t('Авто') + ' (≤ 576p)' : q + 'p' + (Number(q) > 576 ? ' · Widevine L1' : ''),
         on: String(curQuality) === String(q),
         run: () => {
           curQuality = q;

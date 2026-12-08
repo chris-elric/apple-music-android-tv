@@ -114,6 +114,8 @@ public class MainActivity extends Activity {
         // builds its first screen; it lifts when the page says ready (25 s at most, never stuck).
         root = new FrameLayout(this);
         videoSurface = new android.view.SurfaceView(this);
+        // Secure (L1) decoders draw protected buffers: only a secure surface may show them (set before attach).
+        videoSurface.setSecure(true);
         videoSurface.setVisibility(View.GONE);
         root.addView(videoSurface, FILL);
         root.addView(pages, FILL);
