@@ -77,7 +77,7 @@ jobs:
         run: |
           if [ "$GITHUB_REF_NAME" = "video-atmos-alac" ]; then
             # Side-by-side test install: its own package and name next to the everyday app.
-            make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" DEV=1 DEV_PKG=com.chriselric.encore.video DEV_LABEL="Encore Video" all
+            make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" DEV=1 DEV_PKG=com.chriselric.encore.video DEV_LABEL="encore video" all
             cp build-dev/amtv-dev.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.chriselric.encore.video" >> "$GITHUB_ENV"
           else
             make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" all
@@ -111,5 +111,5 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
           gh release create "$TAG" "$RUNNER_TEMP/Encore-debug.apk" -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease \
-            --title "Encore debug (latest build of $GITHUB_REF_NAME)" \
+            --title "encore debug (latest build of $GITHUB_REF_NAME)" \
             --notes "Debug build of commit $GITHUB_SHA. Install with adb or a file manager."

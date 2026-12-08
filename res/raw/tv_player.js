@@ -1383,7 +1383,7 @@
     ]);
     subPreview(true);
     if (focusLabel) {
-      const el = [...document.querySelectorAll('.menu .mi')].find((m) => m.textContent.startsWith(focusLabel));
+      const el = [...T.root.querySelectorAll('.menu .mi')].find((m) => m.textContent.startsWith(focusLabel));
       if (el) T.focus(el);
     }
   }
@@ -1393,14 +1393,16 @@
   function subPreview(on) {
     if (!prevEl) {
       prevEl = h('div', 'subprev', h('span', 'subtxt', T.t('Так будут выглядеть субтитры')));
-      document.body.append(prevEl);
+      // Inside the app's own layer: there it gets its styles (hidden unless .on). On document.body it had
+      // none, so the sample line stayed on screen over the video after the menu closed.
+      T.root.append(prevEl);
       subListeners.add(() => subApply(prevEl.firstChild, prevEl));
     }
     subApply(prevEl.firstChild, prevEl);
     prevEl.classList.toggle('on', !!on);
     clearInterval(prevTimer);
     // hidden again once the menu has closed
-    if (on) prevTimer = setInterval(() => { if (!document.querySelector('.menu')) { prevEl.classList.remove('on'); clearInterval(prevTimer); } }, 300);
+    if (on) prevTimer = setInterval(() => { if (!T.root.querySelector('.menu')) { prevEl.classList.remove('on'); clearInterval(prevTimer); } }, 300);
   }
 
   T.subStyle = { get: subGet, set: subSet, apply: subApply, summary: subSummary, menu: () => subMenu(),

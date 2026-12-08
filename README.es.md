@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/icon.png" width="96" alt="Ícono de Encore">
+<img src="docs/icon.png" width="96" alt="Ícono de encore">
 
-# Encore — Apple Music para Android TV y Google TV
+# encore — Apple Music para Android TV y Google TV
 
 **Una app no oficial de Apple Music para Android TV, Google TV, Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield y otros TV box con Android, hecha para el control remoto.**
 
@@ -14,7 +14,7 @@
 
 [Instalación en 5 minutos](#instalación) · [El control remoto](#uso-con-el-control-remoto) · [Preguntas frecuentes](#preguntas-frecuentes) · [Cómo funciona](#cómo-funciona)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="Pantalla En reproducción de Encore en un televisor">
+<img src="docs/screenshots/now_controls.jpg" width="820" alt="Pantalla En reproducción de encore en un televisor">
 
 </div>
 
@@ -24,7 +24,7 @@
 
 No existe **ninguna app oficial de Apple Music para Android TV / Google TV**. La app de Apple para teléfonos Android se puede instalar manualmente, pero está pensada para pantallas táctiles y usarla con un control remoto es un suplicio. Transmitir desde el teléfono funciona, pero entonces tu teléfono pasa a ser el control remoto.
 
-**Encore** le da a tu televisor una app de Apple Music como debe ser:
+**encore** le da a tu televisor una app de Apple Music como debe ser:
 
 - inicias sesión **una sola vez** con tu Apple ID, en la propia página de inicio de sesión de Apple;
 - recorres **Inicio, Explorar, Radio, Biblioteca y Buscar** con las flechas del control remoto;
@@ -32,7 +32,7 @@ No existe **ninguna app oficial de Apple Music para Android TV / Google TV**. La
 
 Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el **reproductor web oficial de Apple** ([music.apple.com](https://music.apple.com)) y solo le pone encima una interfaz pensada para la TV. La reproducción, el DRM y tu cuenta siguen en manos de Apple.
 
-> Necesitas una **suscripción a Apple Music**. Encore no está afiliada a Apple ni cuenta con su respaldo.
+> Necesitas una **suscripción a Apple Music**. encore no está afiliada a Apple ni cuenta con su respaldo.
 
 ## Capturas de pantalla
 
@@ -101,12 +101,12 @@ adb install amtv.apk
 
 ### Primer inicio
 
-1. Abre **Encore** desde la fila de apps (recuadro rojo con una nota musical).
+1. Abre **encore** desde la fila de apps (recuadro rojo con una nota musical).
 2. Presiona **Iniciar sesión** y se abrirá la propia página de inicio de sesión de Apple, adaptada al control remoto: **↑ / ↓** eligen un campo o un botón (marco rojo), **OK** en un campo abre el teclado en pantalla y **OK** en un botón lo presiona. Escribe tu Apple ID → Continuar → contraseña → Iniciar sesión. Los códigos de autenticación de dos factores llegan a tu iPhone / Mac como siempre.
    > Consejo: la app **Google TV** del teléfono funciona como teclado para el televisor; puedes pegar tu contraseña desde un administrador de contraseñas.
-3. Listo: Encore pasa a la interfaz de TV. Tu sesión queda iniciada; la próxima vez se abre directamente en Inicio.
+3. Listo: encore pasa a la interfaz de TV. Tu sesión queda iniciada; la próxima vez se abre directamente en Inicio.
 
-> Tu contraseña se escribe **solo en la página de Apple** (`idmsa.apple.com`). Encore nunca la ve ni la guarda.
+> Tu contraseña se escribe **solo en la página de Apple** (`idmsa.apple.com`). encore nunca la ve ni la guarda.
 
 ## Uso con el control remoto
 
@@ -131,7 +131,7 @@ En la pantalla **En reproducción**:
 
 ## Asistentes de voz y automatización
 
-Encore acepta comandos simples como intents de Android, así que la pueden manejar controles remotos por voz, herramientas tipo Tasker o un script:
+encore acepta comandos simples como intents de Android, así que la pueden manejar controles remotos por voz, herramientas tipo Tasker o un script:
 
 ```bash
 # inicia una estación / playlist / álbum (abre la app si hace falta y muestra el reproductor cuando empieza la música)
@@ -144,18 +144,18 @@ adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es
 adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd unfavorite  # la quita (no hace nada si no es favorita)
 ```
 
-Los ID son los de los enlaces de Apple Music (`music.apple.com/…/playlist/…/pl.xxxx`, las estaciones `ra.…`, los álbumes son números). El control remoto por voz [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) usa exactamente esto: *“Remote, play music”* despierta el TV box, abre Encore e inicia tu estación.
+Los ID son los de los enlaces de Apple Music (`music.apple.com/…/playlist/…/pl.xxxx`, las estaciones `ra.…`, los álbumes son números). El control remoto por voz [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) usa exactamente esto: *“Remote, play music”* despierta el TV box, abre encore e inicia tu estación.
 
 ## Preguntas frecuentes
 
 <details><summary><b>¿Hay una app oficial de Apple Music para Android TV / Google TV?</b></summary>
 
-No (al menos en 2026). Apple ofrece Apple Music para teléfonos Android y para algunos televisores inteligentes (Samsung, LG), pero no para dispositivos Android TV / Google TV. Encore cubre ese vacío usando el propio reproductor web de Apple.
+No (al menos en 2026). Apple ofrece Apple Music para teléfonos Android y para algunos televisores inteligentes (Samsung, LG), pero no para dispositivos Android TV / Google TV. encore cubre ese vacío usando el propio reproductor web de Apple.
 </details>
 
 <details><summary><b>¿Es legal? ¿Rompe el DRM?</b></summary>
 
-Encore **no** elude el DRM ni extrae tokens. La música se reproduce con el reproductor web oficial de Apple y el Widevine integrado del televisor, exactamente como en un navegador de computadora en music.apple.com. Necesitas tu propia suscripción de pago. Encore es un proyecto independiente y no oficial.
+encore **no** elude el DRM ni extrae tokens. La música se reproduce con el reproductor web oficial de Apple y el Widevine integrado del televisor, exactamente como en un navegador de computadora en music.apple.com. Necesitas tu propia suscripción de pago. encore es un proyecto independiente y no oficial.
 </details>
 
 <details><summary><b>¿Funcionará en mi TV box / Fire TV?</b></summary>
@@ -165,7 +165,7 @@ Está probada en un **Xiaomi TV Box S (2.ª generación), Google TV, Android 14*
 
 <details><summary><b>¿Lossless, Dolby Atmos, videos musicales?</b></summary>
 
-Encore reproduce lo mismo que el reproductor web de Apple: AAC de alta calidad. Lossless y Dolby Atmos no están disponibles en la web. Los videos musicales aún no son compatibles.
+encore reproduce lo mismo que el reproductor web de Apple: AAC de alta calidad. Lossless y Dolby Atmos no están disponibles en la web. Los videos musicales aún no son compatibles.
 </details>
 
 <details><summary><b>¿Por qué el primer inicio tarda ~10 segundos?</b></summary>
@@ -196,7 +196,7 @@ Apple Music muestra el catálogo del país de tu Apple ID. Antes de que inicies 
 ## Cómo funciona
 
 ```
-┌──────────────── Encore (app Android) ────────────────┐
+┌──────────────── encore (app Android) ────────────────┐
 │  WebView ── music.apple.com (reproductor de Apple)  │
 │    │          ├── MusicKit JS: tu sesión iniciada    │
 │    │          └── <audio> + Widevine: reproducción   │
@@ -209,7 +209,7 @@ Apple Music muestra el catálogo del país de tu Apple ID. Antes de que inicies 
 ```
 
 - **Sin trucos con el DRM ni extracción de tokens.** La interfaz consulta la API de Apple a través de la sesión de MusicKit que la propia página ya tiene abierta y empieza la reproducción con MusicKit, igual que el sitio web.
-- **La propia página de Apple sigue cargada pero oculta** (`display: none`): es la dueña del reproductor. Encore la mantiene en una página sin ilustraciones animadas y rechaza las solicitudes que haría solo para sí misma (video de ilustraciones animadas, sus propias miniaturas, analíticas): en un dispositivo lento, eso marcó la diferencia entre que una estación arranque en 20 s o en 4 s.
+- **La propia página de Apple sigue cargada pero oculta** (`display: none`): es la dueña del reproductor. encore la mantiene en una página sin ilustraciones animadas y rechaza las solicitudes que haría solo para sí misma (video de ilustraciones animadas, sus propias miniaturas, analíticas): en un dispositivo lento, eso marcó la diferencia entre que una estación arranque en 20 s o en 4 s.
 - **Pensada para GPU modestas** — sin filtros de desenfoque ni animaciones infinitas; el fondo de En reproducción es un lienzo desenfocado de 64×36 que se pinta una vez por canción y se estira; la letra avanza con temporizadores dirigidos a la siguiente palabra, no con un bucle por fotograma; la flotación, el texto que se desplaza y la barra de progreso comparten un único tic de 10 por segundo y se mueven mediante animaciones en pausa, así que un paso nunca obliga a la página a rehacer sus capas; las barras de la pestaña En reproducción avanzan unas pocas veces por segundo, solo mientras suena música y la barra superior está en pantalla, y descansan tras un minuto sin que se presione ningún botón; a la página oculta de Apple no se le permite animar nada.
 - **Tiempo de reproducción exacto** — MusicKit informa el tiempo en segundos enteros; la barra de progreso y el reloj siguen el tiempo exacto del reproductor, así que nunca retroceden.
 - **Navegación con el control remoto** — un pequeño motor de foco: filas de elementos enfocables, memoria de posición en cada fila, secciones que se deslizan con `transform`, cambio de pestaña desde los bordes y un puntero en pantalla para el modo sitio web.
@@ -243,7 +243,7 @@ make                                   # → build/amtv.apk (firmado con tu clav
 make install TV=192.168.1.50:5555      # TV box conectado por adb; o pon `TV = …` en local.mk
 make start
 
-make dev-install && make dev-start    # una app “Encore Dev” aparte, junto a la principal (con su propia sesión y datos), para pruebas
+make dev-install && make dev-start    # una app “encore Dev” aparte, junto a la principal (con su propia sesión y datos), para pruebas
 ```
 
 Las rutas se pueden cambiar: `make SDK=/ruta/al/sdk BT=$SDK/build-tools/36.0.0`.
@@ -270,14 +270,14 @@ Mantén las cadenas de una longitud parecida a las inglesas: la barra superior y
 
 ## Créditos
 
-- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — un cliente nativo de Apple Music para Android TV cuya investigación sobre la API web de Apple (endpoints de Inicio, Explorar, Radio, letras, favoritos) y cuyas ideas de experiencia de usuario para TV ayudaron mucho. No se copió código. Ese proyecto descifra los streams por su cuenta; Encore deliberadamente no lo hace y deja que el reproductor de Apple se encargue de la reproducción.
-- [**Material Icons**](https://github.com/google/material-design-icons) (Apache License 2.0) — la base del conjunto de íconos de Encore. Consulta [NOTICE](NOTICE).
+- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — un cliente nativo de Apple Music para Android TV cuya investigación sobre la API web de Apple (endpoints de Inicio, Explorar, Radio, letras, favoritos) y cuyas ideas de experiencia de usuario para TV ayudaron mucho. No se copió código. Ese proyecto descifra los streams por su cuenta; encore deliberadamente no lo hace y deja que el reproductor de Apple se encargue de la reproducción.
+- [**Material Icons**](https://github.com/google/material-design-icons) (Apache License 2.0) — la base del conjunto de íconos de encore. Consulta [NOTICE](NOTICE).
 - **Traducciones** — la del francés es de [NeoNathoon](https://github.com/NeoNathoon). Los demás idiomas todavía no los han revisado hablantes nativos: se agradecen las correcciones mediante pull requests.
-- **Apple MusicKit on the Web** — el reproductor y la API de Apple con los que se comunica Encore.
+- **Apple MusicKit on the Web** — el reproductor y la API de Apple con los que se comunica encore.
 
 ## Aviso legal
 
-Encore es un proyecto independiente de código abierto, **no afiliado a Apple Inc. ni autorizado ni respaldado por Apple Inc.** Apple, Apple Music y Apple ID son marcas comerciales de Apple Inc. y aquí se usan solo para describir con qué funciona la app. Encore no incluye fuentes, íconos ni logotipos de Apple, no modifica ni elude el DRM y requiere una suscripción válida a Apple Music. Las portadas de álbumes de las capturas de pantalla pertenecen a sus propietarios y se muestran con fines ilustrativos.
+encore es un proyecto independiente de código abierto, **no afiliado a Apple Inc. ni autorizado ni respaldado por Apple Inc.** Apple, Apple Music y Apple ID son marcas comerciales de Apple Inc. y aquí se usan solo para describir con qué funciona la app. encore no incluye fuentes, íconos ni logotipos de Apple, no modifica ni elude el DRM y requiere una suscripción válida a Apple Music. Las portadas de álbumes de las capturas de pantalla pertenecen a sus propietarios y se muestran con fines ilustrativos.
 
 ## Licencia
 

@@ -82,6 +82,11 @@
   padding: 0 16px; font-size: 15px; color: rgba(255,255,255,.65); transition: transform .15s; }
 .sbox.focus { transform: scale(1.03); background: rgba(255,250,242,.96); color: #000; }
 .sbox.focus input { color: #000; }
+/* Find in this list: a button that turns into a text field on OK */
+.btn.fbox { gap: 8px; }
+.btn.fbox input { background: transparent; border: 0; outline: 0; color: inherit; font: inherit; width: 230px; padding: 0; }
+.btn.fbox .q { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg.nofind { margin: 8px 48px; }
 .sbox input { all: unset; flex: 1; color: #fff; font-size: 15px; caret-color: #fff; }
 .set .item { margin: 0; padding: 16px 56px; border-radius: 0; font-size: 18px; font-weight: 500; }
 .set .item .b { font-size: 13px; }
@@ -321,8 +326,23 @@
   S.library = function (s) {
     const body = h('div');
     const chips = h('div', 'chips row', LIB.map(([id, label]) => h('div', { class: 'chip f', onok: (el) => pick(id, el) }, T.icon(LIB_ICON[id]), label)));
+    let section = null, all = [], query = '';
+    // Find in the open section (title, artist, curator), from the same row as the section chips.
+    const find = findButton((q) => { query = q; show(); });
+    chips.append(find);
     s.page.append(chips, body);
-    let section = null;
+    const matches = (x) => {
+      if (!query) return true;
+      const a = attrs(x);
+      return fold([T.title(x), a.artistName, a.curatorName, a.albumName].filter(Boolean).join(' ')).includes(query);
+    };
+    function show() {
+      const items = all.filter(matches);
+      if (!all.length) return body.replaceChildren(h('div', 'msg', T.t('Пусто')));
+      if (!items.length) return body.replaceChildren(h('div', 'msg', T.t('Ничего не найдено')));
+      if (section === 'songs') body.replaceChildren(h('div', 'list', twoColumns(items, (x, i) => T.playSongs(items, i))));
+      else body.replaceChildren(...grid(items, 5, 146));
+    }
     function pick(id, chip) {
       section = id;
       chips.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('sel', LIB[i][0] === id));
@@ -333,12 +353,8 @@
         if (section !== id) return;
         let items = (r.data || []).filter(notVideo);
         if (id === 'artists') items = await withArtistArt(items);
-        if (!items.length) return body.replaceChildren(h('div', 'msg', T.t('Пусто')));
-        if (id === 'songs') {
-          body.replaceChildren(h('div', 'list', twoColumns(items, (x, i) => T.playSongs(items, i))));
-        } else {
-          body.replaceChildren(...grid(items, 5, 146));
-        }
+        all = items;
+        show();
         T.ready(s);
       }).catch((e) => body.replaceChildren(h('div', 'msg err', T.t('Не удалось загрузить: ') + T.plain(e && (e.errorCode || e.message)))));
     }
@@ -383,6 +399,51 @@
       h('span', 'd', a.durationInMillis ? T.dur(a.durationInMillis) : ''));
   }
   T.songRow = songRow;
+
+  // ---- Find in a list (album, playlist, library section): OK turns the button into a field, the TV keyboard
+  // comes up, and onQuery gets the text as it is typed (accents and case ignored). Back/↑/↓ leave the field.
+  const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function findButton(onQuery) {
+    const input = h('input', { type: 'search', enterkeyhint: 'search', autocomplete: 'off', spellcheck: 'false',
+      placeholder: T.t('Найти в списке') });
+    const shown = () => (input.value.trim()
+      ? [T.icon('search'), h('span', 'q', input.value.trim())]
+      : [T.icon('search'), h('span', null, T.t('Найти'))]);
+    let editing = false, timer = 0;
+    const btn = h('div', { class: 'btn f fbox', onok: () => {
+      if (!editing) { editing = true; btn.replaceChildren(T.icon('search'), input); }
+      input.focus();
+      T.native.keyboard();
+    } }, ...shown());
+    const stop = () => {
+      if (!editing) return;
+      editing = false;
+      input.blur();
+      btn.replaceChildren(...shown());
+    };
+    btn._onkey = (k) => {
+      if (k === 'back' && editing) { stop(); return true; }
+      if (k === 'down' || k === 'up') stop();
+      return false;
+    };
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => onQuery(fold(input.value)), 250); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onQuery(fold(input.value)); stop(); } });
+    return btn;
+  }
+  // Hides the rows of a song list that do not match; a line says so when nothing does.
+  function filterRows(list, q) {
+    let shownN = 0;
+    for (const r of list.children) {
+      if (r.classList.contains('nofind')) continue;
+      const ok = !q || fold(r.textContent).includes(q);
+      r.hidden = !ok;
+      if (ok) shownN++;
+    }
+    let none = list.querySelector('.nofind');
+    if (!shownN) { if (!none) list.append(h('div', 'msg nofind', T.t('Ничего не найдено'))); }
+    else if (none) none.remove();
+  }
+  T.findButton = findButton;
 
   // Mark the playing track in any list on this screen.
   function markNow(s) {
@@ -619,10 +680,14 @@
     return side;
   }
 
-  function actions(x, tracks) {
+  // opt.list: the song list to search in (adds a Find button); opt.artist: the album's artist (a button to their page).
+  function actions(x, tracks, opt) {
+    opt = opt || {};
     return h('div', 'btns row',
       h('div', { class: 'btn red f', onok: () => T.play(x) }, T.icon('play'), T.t('Слушать')),
       h('div', { class: 'btn f', onok: () => T.play(x, { shuffle: true }) }, T.icon('shuffle'), T.t('Перемешать')),
+      opt.artist ? h('div', { class: 'btn f', onok: () => T.open('artist', { item: opt.artist }) }, T.icon('artists'), attrs(opt.artist).name || attrs(x).artistName || T.t('Артист')) : null,
+      opt.list ? findButton((q) => filterRows(opt.list, q)) : null,
       /^(albums|playlists)$/.test(x.type) ? h('div', { class: 'btn f', onok: () => T.addToLibrary(x) }, T.icon('plus')) : null,
       h('div', { class: 'btn f', onok: () => T.itemMenu(x) }, T.icon('more')));
   }
@@ -636,7 +701,11 @@
         const lib = (await T.api('/v1/me/library/albums/' + x.id, { include: 'catalog,tracks' })).data[0];
         const c = rel(lib, 'catalog')[0];
         if (c) x = c;
-        else { const ltracks = rel(lib, 'tracks'); return [actions(lib), h('div', 'list', ltracks.map((t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.playNativeQueue(ltracks, j) : T.play(lib, { startWith: j })), { num: true, sub: false, row: true })))]; }
+        else {
+          const ltracks = rel(lib, 'tracks');
+          const llist = h('div', 'list', ltracks.map((t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.playNativeQueue(ltracks, j) : T.play(lib, { startWith: j })), { num: true, sub: false, row: true })));
+          return [actions(lib, ltracks, { list: llist }), llist];
+        }
       }
       const [al, tr] = await Promise.all([
         T.api('/v1/catalog/{sf}/albums/' + x.id, { include: 'artists' }),
@@ -657,9 +726,9 @@
       const cut = pops.length >= 4 ? Math.max(pops[Math.min(4, Math.floor(pops.length / 4))], pops[Math.floor(pops.length / 2)] + 1e-9) : Infinity;
       const list = tracks.map((t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.playNativeQueue(tracks, j) : T.play(album, { startWith: j })),
         { num: true, sub: attrs(t).artistName !== a.artistName, row: true, pop: attrs(t).popularity >= cut }));
-      const out = [actions(album), h('div', 'list', list)];
-      if (artist) out.push(h('div', { class: 'btns row', style: 'margin-top:14px' },
-        h('div', { class: 'btn f', onok: () => T.open('artist', { item: artist }) }, T.t('Об артисте: ') + a.artistName)));
+      // The artist is a button up with the others (it used to sit below the last track only).
+      const listEl = h('div', 'list', list);
+      const out = [actions(album, tracks, { list: listEl, artist }), listEl];
       markNow(s);
       return out;
     });
@@ -684,7 +753,8 @@
       if (T.notes(a)) side.querySelector('.nt').textContent = T.plain(T.notes(a));
       const list = tracks.map((t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.playNativeQueue(tracks, j) : T.play(pl, { startWith: j })), { art: true, row: true, album: true }));
       markNow(s);
-      return [actions(pl), h('div', 'list', list)];
+      const listEl = h('div', 'list', list);
+      return [actions(pl, tracks, { list: listEl }), listEl];
     });
   };
 

@@ -19,7 +19,7 @@ ADB := adb $(if $(TV),-s $(TV))
 ifdef DEV
 DEV_PKG   ?= $(PKG).dev
 PKG       := $(DEV_PKG)
-DEV_LABEL ?= Encore Dev
+DEV_LABEL ?= encore dev
 B    := build-dev
 APK  := $(B)/amtv-dev.apk
 else

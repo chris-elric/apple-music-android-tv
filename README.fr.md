@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/icon.png" width="96" alt="Icône Encore">
+<img src="docs/icon.png" width="96" alt="Icône encore">
 
-# Encore — Apple Music pour Android TV et Google TV
+# encore — Apple Music pour Android TV et Google TV
 
 **Une appli Apple Music non officielle pour Android TV, Google TV, Xiaomi Mi Box, Chromecast avec Google TV, NVIDIA Shield et les autres boîtiers TV sous Android, faite pour la télécommande.**
 
@@ -14,7 +14,7 @@
 
 [Installation en 5 minutes](#installation) · [La télécommande](#utilisation-avec-la-télécommande) · [Questions fréquentes](#questions-fréquentes) · [Fonctionnement](#fonctionnement)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="L’écran Lecture en cours d’Encore sur une TV">
+<img src="docs/screenshots/now_controls.jpg" width="820" alt="L’écran Lecture en cours d’encore sur une TV">
 
 </div>
 
@@ -24,7 +24,7 @@
 
 Il n’existe **pas d’appli Apple Music officielle pour Android TV / Google TV**. On peut installer à la main l’appli Android pour téléphone, mais elle est faite pour l’écran tactile et pénible à la télécommande. On peut aussi diffuser depuis un téléphone, mais c’est alors le téléphone qui sert de télécommande.
 
-**Encore** donne à votre TV une vraie appli Apple Music :
+**encore** donne à votre TV une vraie appli Apple Music :
 
 - vous vous connectez **une seule fois** avec votre Apple ID, sur la page de connexion d’Apple ;
 - vous parcourez **Accueil, Explorer, Radio, Bibliothèque et Rechercher** avec les flèches de la télécommande ;
@@ -32,7 +32,7 @@ Il n’existe **pas d’appli Apple Music officielle pour Android TV / Google TV
 
 Elle est gratuite, open source et ne contient **aucun bidouillage** : elle fait tourner le **lecteur web officiel d’Apple** ([music.apple.com](https://music.apple.com)) et ajoute seulement par-dessus une interface adaptée à la TV. La lecture, les DRM et votre compte restent chez Apple.
 
-> Il faut un **abonnement Apple Music**. Encore n’est ni affiliée à Apple ni approuvée par Apple.
+> Il faut un **abonnement Apple Music**. encore n’est ni affiliée à Apple ni approuvée par Apple.
 
 ## Captures d’écran
 
@@ -101,12 +101,12 @@ adb install amtv.apk
 
 ### Premier lancement
 
-1. Ouvrez **Encore** depuis la rangée des applis (tuile rouge avec une note de musique).
+1. Ouvrez **encore** depuis la rangée des applis (tuile rouge avec une note de musique).
 2. Appuyez sur **Se connecter** : la page de connexion d’Apple s’ouvre, adaptée à la télécommande. **↑ / ↓** choisissent un champ ou un bouton (cadre rouge), **OK** sur un champ ouvre le clavier à l’écran, **OK** sur un bouton l’active. Tapez votre Apple ID → Continuer → mot de passe → Se connecter. Les codes de double authentification arrivent sur votre iPhone / Mac comme d’habitude.
    > Astuce : l’appli **Google TV** du téléphone sert de clavier pour la TV ; vous pouvez y coller votre mot de passe depuis un gestionnaire de mots de passe.
-3. C’est fini : Encore passe à l’interface TV. Vous restez connecté ; la fois suivante, elle s’ouvre directement sur l’Accueil.
+3. C’est fini : encore passe à l’interface TV. Vous restez connecté ; la fois suivante, elle s’ouvre directement sur l’Accueil.
 
-> Votre mot de passe est tapé **uniquement dans la page d’Apple** (`idmsa.apple.com`). Encore ne le voit jamais et ne l’enregistre pas.
+> Votre mot de passe est tapé **uniquement dans la page d’Apple** (`idmsa.apple.com`). encore ne le voit jamais et ne l’enregistre pas.
 
 ## Utilisation avec la télécommande
 
@@ -131,7 +131,7 @@ Dans **Lecture en cours** :
 
 ## Assistants vocaux et automatisation
 
-Encore accepte des commandes simples sous forme d’intents Android : une télécommande vocale, un outil du genre Tasker ou un script peuvent la piloter :
+encore accepte des commandes simples sous forme d’intents Android : une télécommande vocale, un outil du genre Tasker ou un script peuvent la piloter :
 
 ```bash
 # lancer une station / playlist / un album (ouvre l’appli si besoin, affiche le lecteur quand la musique démarre)
@@ -144,18 +144,18 @@ adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es
 adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd unfavorite  # le retire (ne fait rien s’il n’est pas en favori)
 ```
 
-Les identifiants sont ceux des liens Apple Music (`music.apple.com/…/playlist/…/pl.xxxx`, stations `ra.…`, les albums sont des nombres). La télécommande vocale [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) s’en sert exactement ainsi : *« Remote, play music »* réveille le boîtier TV, ouvre Encore et lance votre station.
+Les identifiants sont ceux des liens Apple Music (`music.apple.com/…/playlist/…/pl.xxxx`, stations `ra.…`, les albums sont des nombres). La télécommande vocale [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) s’en sert exactement ainsi : *« Remote, play music »* réveille le boîtier TV, ouvre encore et lance votre station.
 
 ## Questions fréquentes
 
 <details><summary><b>Existe-t-il une appli Apple Music officielle pour Android TV / Google TV ?</b></summary>
 
-Non (en 2026). Apple propose Apple Music sur les téléphones Android et sur certaines TV connectées (Samsung, LG), mais pas sur les boîtiers Android TV / Google TV. Encore comble ce manque avec le lecteur web d’Apple.
+Non (en 2026). Apple propose Apple Music sur les téléphones Android et sur certaines TV connectées (Samsung, LG), mais pas sur les boîtiers Android TV / Google TV. encore comble ce manque avec le lecteur web d’Apple.
 </details>
 
 <details><summary><b>Est-ce légal ? Est-ce que ça casse les DRM ?</b></summary>
 
-Encore ne contourne **pas** les DRM et n’extrait aucun jeton. La musique passe par le lecteur web officiel d’Apple avec le Widevine intégré à la TV, exactement comme dans un navigateur d’ordinateur sur music.apple.com. Il faut votre propre abonnement payant. Encore est un projet indépendant et non officiel.
+encore ne contourne **pas** les DRM et n’extrait aucun jeton. La musique passe par le lecteur web officiel d’Apple avec le Widevine intégré à la TV, exactement comme dans un navigateur d’ordinateur sur music.apple.com. Il faut votre propre abonnement payant. encore est un projet indépendant et non officiel.
 </details>
 
 <details><summary><b>Est-ce que ça marchera sur mon boîtier TV / ma Fire TV ?</b></summary>
@@ -165,7 +165,7 @@ Elle est testée sur une **Xiaomi TV Box S (2e génération), Google TV, Android
 
 <details><summary><b>Lossless, Dolby Atmos, clips vidéo ?</b></summary>
 
-Encore lit ce que lit le lecteur web d’Apple : de l’AAC haute qualité. Le lossless et le Dolby Atmos ne sont pas disponibles sur le web. Les clips vidéo ne sont pas encore pris en charge.
+encore lit ce que lit le lecteur web d’Apple : de l’AAC haute qualité. Le lossless et le Dolby Atmos ne sont pas disponibles sur le web. Les clips vidéo ne sont pas encore pris en charge.
 </details>
 
 <details><summary><b>Pourquoi le tout premier lancement prend-il ~10 secondes ?</b></summary>
@@ -196,7 +196,7 @@ Apple Music affiche le catalogue du pays de votre Apple ID. Avant la connexion, 
 ## Fonctionnement
 
 ```
-┌────────────────── Encore (appli Android) ──────────────────┐
+┌────────────────── encore (appli Android) ──────────────────┐
 │  WebView ── music.apple.com (lecteur web d’Apple)        │
 │    │          ├── MusicKit JS : votre session connectée  │
 │    │          └── <audio> + Widevine : la lecture        │
@@ -209,7 +209,7 @@ Apple Music affiche le catalogue du pays de votre Apple ID. Avant la connexion, 
 ```
 
 - **Pas d’astuce DRM, pas d’extraction de jeton.** L’interface interroge l’API d’Apple par la session MusicKit déjà connectée de la page et lance la lecture avec MusicKit, comme le fait le site.
-- **La page d’Apple reste chargée mais cachée** (`display: none`) : c’est elle qui possède le lecteur. Encore la garde sur une page sans pochette animée et refuse les requêtes qu’elle ne ferait que pour elle-même (vidéo des pochettes animées, ses propres vignettes, statistiques) : sur un boîtier lent, c’est la différence entre une station qui démarre en 20 s et en 4 s.
+- **La page d’Apple reste chargée mais cachée** (`display: none`) : c’est elle qui possède le lecteur. encore la garde sur une page sans pochette animée et refuse les requêtes qu’elle ne ferait que pour elle-même (vidéo des pochettes animées, ses propres vignettes, statistiques) : sur un boîtier lent, c’est la différence entre une station qui démarre en 20 s et en 4 s.
 - **Faite pour les GPU modestes** — pas de filtres de flou ni d’animations sans fin ; le fond de Lecture en cours est un canvas flouté de 64×36 peint une fois par morceau puis étiré ; les paroles avancent sur des minuteurs calés sur le mot suivant, pas sur une boucle par image ; la dérive, le titre qui défile et la barre de progression partagent un seul tic de 10 par seconde et bougent par des animations en pause, donc un pas ne force jamais la page à recréer ses calques ; les barres de l’onglet Lecture en cours avancent quelques pas par seconde, seulement pendant la musique et quand la barre du haut est à l’écran, et s’arrêtent après une minute sans appui sur une touche ; la page cachée d’Apple n’a pas le droit d’animer quoi que ce soit.
 - **Temps exact** — MusicKit donne le temps à la seconde entière ; la barre de progression et le compteur suivent le temps exact du lecteur, donc ils ne reculent jamais.
 - **Navigation à la télécommande** — un petit moteur de focus : des rangées d’éléments focalisables, la mémoire de chaque rangée, des étagères qui glissent avec `transform`, le passage à l’onglet voisin depuis les bords, et un pointeur de souris pour le mode site web.
@@ -243,7 +243,7 @@ make                                   # → build/amtv.apk (signé avec votre c
 make install TV=192.168.1.50:5555      # boîtier TV connecté en adb ; ou mettez `TV = …` dans local.mk
 make start
 
-make dev-install && make dev-start    # une appli « Encore Dev » séparée à côté (sa propre connexion et ses données) pour tester
+make dev-install && make dev-start    # une appli « encore Dev » séparée à côté (sa propre connexion et ses données) pour tester
 ```
 
 Les chemins peuvent être changés : `make SDK=/chemin/vers/sdk BT=$SDK/build-tools/36.0.0`.
@@ -270,14 +270,14 @@ Gardez des textes à peu près aussi longs que l’anglais : la barre du haut et
 
 ## Remerciements
 
-- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — un client Apple Music natif pour Android TV, dont les recherches sur l’API web d’Apple (les adresses pour Accueil, Explorer, Radio, paroles, favoris) et les idées d’interface TV ont beaucoup aidé. Aucun code n’a été copié. Ce projet déchiffre lui-même les flux ; Encore ne le fait volontairement pas et laisse le lecteur d’Apple s’occuper de la lecture.
-- [**Material Icons**](https://github.com/google/material-design-icons) (Apache License 2.0) — la base du jeu d’icônes d’Encore. Voir [NOTICE](NOTICE).
+- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — un client Apple Music natif pour Android TV, dont les recherches sur l’API web d’Apple (les adresses pour Accueil, Explorer, Radio, paroles, favoris) et les idées d’interface TV ont beaucoup aidé. Aucun code n’a été copié. Ce projet déchiffre lui-même les flux ; encore ne le fait volontairement pas et laisse le lecteur d’Apple s’occuper de la lecture.
+- [**Material Icons**](https://github.com/google/material-design-icons) (Apache License 2.0) — la base du jeu d’icônes d’encore. Voir [NOTICE](NOTICE).
 - **Traductions** — le français par [NeoNathoon](https://github.com/NeoNathoon). Les autres langues n’ont pas encore été relues par des locuteurs natifs : les corrections sont bienvenues en pull request.
-- **Apple MusicKit on the Web** — le lecteur et l’API d’Apple avec lesquels Encore communique.
+- **Apple MusicKit on the Web** — le lecteur et l’API d’Apple avec lesquels encore communique.
 
 ## Mentions légales
 
-Encore est un projet open source indépendant, **ni affilié à Apple Inc., ni autorisé, ni approuvé par Apple Inc.** Apple, Apple Music et Apple ID sont des marques d’Apple Inc., citées ici seulement pour décrire ce avec quoi l’appli fonctionne. Encore n’inclut ni les polices, ni les icônes, ni les logos d’Apple, ne modifie ni ne contourne les DRM, et demande un abonnement Apple Music valide. Les pochettes d’albums des captures d’écran appartiennent à leurs propriétaires et servent d’illustration.
+encore est un projet open source indépendant, **ni affilié à Apple Inc., ni autorisé, ni approuvé par Apple Inc.** Apple, Apple Music et Apple ID sont des marques d’Apple Inc., citées ici seulement pour décrire ce avec quoi l’appli fonctionne. encore n’inclut ni les polices, ni les icônes, ni les logos d’Apple, ne modifie ni ne contourne les DRM, et demande un abonnement Apple Music valide. Les pochettes d’albums des captures d’écran appartiennent à leurs propriétaires et servent d’illustration.
 
 ## Licence
 

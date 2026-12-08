@@ -83,4 +83,4 @@ jobs:
           echo "" >> "$NOTES"; echo "Full history: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/changelog.html" >> "$NOTES"
           cp build/amtv.apk "$RUNNER_TEMP/Encore-$VER.apk"
           gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
-          gh release create "$TAG" "$RUNNER_TEMP/Encore-$VER.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Encore $VER" --notes-file "$NOTES" --latest
+          gh release create "$TAG" "$RUNNER_TEMP/Encore-$VER.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "encore $VER" --notes-file "$NOTES" --latest
