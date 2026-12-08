@@ -595,7 +595,8 @@ public class NativePlayer {
         // Apple's playlists say METHOD=ISO-23001-7 and give Widevine keys as bare key IDs: rewritten for Media3.
         DiagLogger diagLog = this::diag;
         // Music videos: hvc1/dvh1 variants are dropped from the master when avc1 ones exist (see rewritePlaylist)
-        DataSource.Factory playlistFactory = new PlaylistRewritingDataSource.Factory(httpFactory, videoActive, diagLog);
+        DataSource.Factory playlistFactory = new PlaylistRewritingDataSource.Factory(httpFactory, videoActive, diagLog,
+                new ConcurrentHashMap<>());
         DataSource.Factory dsFactory = atmosCtx != null
                 ? new AtmosPatchingDataSource.Factory(playlistFactory, atmosCtx.keyMap, atmosCtx.mapUrlToKid, diagLog)
                 : playlistFactory;
@@ -1403,28 +1404,99 @@ public class NativePlayer {
             private final DataSource.Factory upstreamFactory;
             private final boolean filterVideoToAvc;
             @Nullable private final DiagLogger diagLog;
-            Factory(DataSource.Factory upstreamFactory, boolean filterVideoToAvc, @Nullable DiagLogger diagLog) {
+            private final ConcurrentHashMap<String, byte[]> initKids;
+            Factory(DataSource.Factory upstreamFactory, boolean filterVideoToAvc, @Nullable DiagLogger diagLog,
+                    ConcurrentHashMap<String, byte[]> initKids) {
                 this.upstreamFactory = upstreamFactory;
                 this.filterVideoToAvc = filterVideoToAvc;
                 this.diagLog = diagLog;
+                this.initKids = initKids;
             }
             @Override public DataSource createDataSource() {
-                return new PlaylistRewritingDataSource(upstreamFactory.createDataSource(), filterVideoToAvc, diagLog);
+                return new PlaylistRewritingDataSource(upstreamFactory.createDataSource(), filterVideoToAvc, diagLog, initKids);
             }
         }
 
         private final DataSource upstream;
         private final boolean filterVideoToAvc;
         @Nullable private final DiagLogger diagLog;
+        // Init segment URL (or URL@offset for BYTERANGE) -> the key ID of the #EXT-X-KEY that precedes its
+        // #EXT-X-MAP, shared by every source of one stream (playlists are always read before their segments).
+        private final ConcurrentHashMap<String, byte[]> initKids;
         private byte[] buffer;
         private int readPos;
         private Uri uri;
         private Map<String, List<String>> headers = Collections.emptyMap();
 
-        PlaylistRewritingDataSource(DataSource upstream, boolean filterVideoToAvc, @Nullable DiagLogger diagLog) {
+        PlaylistRewritingDataSource(DataSource upstream, boolean filterVideoToAvc, @Nullable DiagLogger diagLog,
+                                    ConcurrentHashMap<String, byte[]> initKids) {
             this.upstream = upstream;
             this.filterVideoToAvc = filterVideoToAvc;
             this.diagLog = diagLog;
+            this.initKids = initKids;
+        }
+
+        private static String noQuery(String u) { int q = u.indexOf('?'); return q < 0 ? u : u.substring(0, q); }
+
+        /** Each #EXT-X-MAP of a media playlist, with the key ID of the #EXT-X-KEY in force there. */
+        private void recordInitKids(String text, String base) {
+            byte[] cur = null, last = null;
+            int n = 0;
+            for (String raw : text.split("\r?\n")) {
+                String line = raw.trim();
+                if (line.startsWith("#EXT-X-KEY:")) {
+                    if (line.contains("METHOD=NONE")) { cur = null; continue; }
+                    byte[] k = keyIdOfKeyLine(line);
+                    if (k != null) cur = k;
+                } else if (line.startsWith("#EXT-X-MAP:") && cur != null) {
+                    int a = line.indexOf("URI=\"");
+                    if (a < 0) continue;
+                    int b = line.indexOf('"', a + 5);
+                    if (b < 0) continue;
+                    String url;
+                    try { url = java.net.URI.create(base).resolve(line.substring(a + 5, b)).toString(); }
+                    catch (Exception e) { continue; }
+                    Matcher br = MAP_BYTERANGE.matcher(line);
+                    String off = br.find() ? (br.group(2) != null ? br.group(2) : "0") : null;
+                    for (String u : new String[] { url, noQuery(url) }) {
+                        initKids.put(off != null ? u + "@" + off : u, cur);
+                        if (off == null) initKids.put(u + "@0", cur);
+                    }
+                    n++;
+                    last = cur;
+                }
+            }
+            if (n > 0 && last != null && diagLog != null) diagLog.log("INIT_KID", n + " init -> kid=" + bytesToHex(last).substring(0, 12));
+        }
+
+        @Nullable
+        private byte[] initKidFor(DataSpec ds) {
+            if (initKids.isEmpty() || ds.uri == null) return null;
+            String u = ds.uri.toString();
+            byte[] k = initKids.get(u + "@" + ds.position);
+            if (k == null) k = initKids.get(noQuery(u) + "@" + ds.position);
+            if (k == null && ds.position == 0) { k = initKids.get(u); if (k == null) k = initKids.get(noQuery(u)); }
+            return k;
+        }
+
+        /** Apple's init segments carry an all-zero default KID in 'tenc'; the CDM then asks for key 000…0,
+         *  which no license holds ("Provided content key is not in license"). The real one goes in its place. */
+        private byte[] patchZeroTenc(byte[] data, byte[] kid) {
+            byte[] out = null;
+            int fixed = 0;
+            for (int i = 0; i + 28 <= data.length; i++) {
+                if (data[i] != 't' || data[i + 1] != 'e' || data[i + 2] != 'n' || data[i + 3] != 'c') continue;
+                boolean zero = true;
+                for (int j = i + 12; j < i + 28; j++) if (data[j] != 0) { zero = false; break; }
+                if (zero) {
+                    if (out == null) out = data.clone();
+                    System.arraycopy(kid, 0, out, i + 12, 16);
+                    fixed++;
+                }
+                i += 27;
+            }
+            if (fixed > 0 && diagLog != null) diagLog.log("TENC_FIX", fixed + "x 000…0 -> " + bytesToHex(kid).substring(0, 12));
+            return out != null ? out : data;
         }
 
         @Override public void addTransferListener(TransferListener l) { upstream.addTransferListener(l); }
@@ -1444,7 +1516,23 @@ public class NativePlayer {
             readPos = 0;
             long len = upstream.open(dataSpec);
             String url = dataSpec.uri != null ? dataSpec.uri.toString() : "";
-            if (!isPlaylist(url, upstream.getResponseHeaders())) return len;
+            if (!isPlaylist(url, upstream.getResponseHeaders())) {
+                byte[] kid = initKidFor(dataSpec);
+                if (kid == null) return len;
+                // An init segment of an encrypted stream: read it whole and give 'tenc' the real key ID.
+                uri = upstream.getUri();
+                headers = upstream.getResponseHeaders();
+                try {
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    byte[] tmp = new byte[16384];
+                    int n;
+                    while ((n = upstream.read(tmp, 0, tmp.length)) != C.RESULT_END_OF_INPUT) if (n > 0) baos.write(tmp, 0, n);
+                    buffer = patchZeroTenc(baos.toByteArray(), kid);
+                } finally {
+                    upstream.close();
+                }
+                return buffer.length;
+            }
             uri = upstream.getUri();
             headers = upstream.getResponseHeaders();
             try {
@@ -1453,6 +1541,7 @@ public class NativePlayer {
                 int n;
                 while ((n = upstream.read(tmp, 0, tmp.length)) != C.RESULT_END_OF_INPUT) if (n > 0) baos.write(tmp, 0, n);
                 String text = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+                if (text.contains("#EXT-X-MAP:")) recordInitKids(text, url);
                 buffer = rewritePlaylist(text, filterVideoToAvc, diagLog).getBytes(StandardCharsets.UTF_8);
             } finally {
                 upstream.close();
