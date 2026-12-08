@@ -1512,6 +1512,13 @@
     const a = item.attributes || {};
     s.el.classList.add('mkv');
     if (T.stopNativeAudio) T.stopNativeAudio();
+    // The app refuses the site's animated-artwork video (page.js, MainActivity) and music videos come from
+    // the very same host and path: without this the video never got a single segment and kept loading.
+    const segments = (on) => {
+      window.__amtvVideo = on;
+      try { T.native.videoSegments && T.native.videoSegments(on); } catch (e) {}
+    };
+    segments(true);
 
     let video = null, home = null, homeStyle = null, tracks = [], curSub = -1, dropped = false;
     const ui = videoShell(s, item, 'MusicKit', {
@@ -1547,6 +1554,7 @@
       homeStyle = v.getAttribute('style');
       v.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;z-index:1');
       ui.vWrap.insertBefore(v, loader);
+      v.addEventListener('timeupdate', onTime);
       if (v.textTracks) {
         v.textTracks.addEventListener('addtrack', readTracks);
         v.textTracks.addEventListener('removetrack', readTracks);
@@ -1555,7 +1563,14 @@
       if (!v.paused) reveal();
       readTracks();
     }
-    function reveal() { poster.classList.add('gone'); loader.classList.add('gone'); }
+    let shown = false;
+    function reveal() { shown = true; poster.classList.add('gone'); loader.classList.add('gone'); }
+    function fail(msg) {
+      if (shown || dropped) return;
+      loader.firstChild.hidden = true;
+      loader.lastChild.textContent = msg;
+      ui.wake();
+    }
 
     // Subtitles: the element's text tracks, drawn by this screen (track mode 'hidden') so the style applies.
     function readTracks() {
@@ -1580,11 +1595,16 @@
       if (i >= 0 && video.textTracks[i]) video.textTracks[i].addEventListener('cuechange', onCue);
     }
 
+    // Some builds fire no 'playing' on the borrowed element: moving pictures are proof enough.
+    function onTime() { if (video && video.currentTime > 0.2 && !video.paused) reveal(); }
+
     const look = setInterval(() => { const v = mediaElement(); if (v) adopt(v); }, 250);
     const giveUp = setTimeout(() => {
       clearInterval(look);
-      if (!video) { loader.lastChild.textContent = T.t('MusicKit не показал видео. Попробуйте встроенный плеер в Настройках.'); loader.firstChild.hidden = true; }
+      if (!video) fail(T.t('MusicKit не показал видео. Попробуйте встроенный плеер в Настройках.'));
     }, 20000);
+    // Found but never started (no segments, a DRM refusal): say so instead of spinning for ever.
+    const stall = setTimeout(() => fail(T.t('Видео не запускается. Попробуйте встроенный плеер в Настройках.')), 35000);
 
     T.on('playbackStateDidChange', () => {
       const st = mk.playbackState;
@@ -1606,9 +1626,7 @@
         if (mk.playbackState !== 2) await mk.play();
       } catch (e) {
         console.log('amtv mk video', e);
-        loader.firstChild.hidden = true;
-        loader.lastChild.textContent = T.t('Не получилось включить') + ' · ' + T.plain(e && (e.errorCode || e.message) || e);
-        ui.wake();
+        fail(T.t('Не получилось включить') + ' · ' + T.plain(e && (e.errorCode || e.message) || e));
       }
     })();
 
@@ -1616,11 +1634,14 @@
       dropped = true;
       clearInterval(look);
       clearTimeout(giveUp);
+      clearTimeout(stall);
       if (video) {
         if (video.textTracks) [...video.textTracks].forEach((t) => t.removeEventListener('cuechange', onCue));
         video.removeEventListener('playing', reveal);
+        video.removeEventListener('timeupdate', onTime);
       }
       try { mk.stop ? mk.stop() : mk.pause(); } catch (e) { try { mk.pause(); } catch (e2) {} }
+      segments(false);
       // MusicKit keeps its element: back where it was, as it was.
       if (video && home) {
         if (homeStyle == null) video.removeAttribute('style'); else video.setAttribute('style', homeStyle);

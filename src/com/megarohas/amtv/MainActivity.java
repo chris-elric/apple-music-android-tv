@@ -507,11 +507,13 @@ public class MainActivity extends Activity {
     // its own artwork (webp; ours is always jpg) and Apple's analytics. Answered empty, never sent.
     // True while our own animated cover is playing: its HLS comes from the very host the hidden site's videos use.
     private static volatile boolean motionOn = false;
+    // True while a music video plays in MusicKit: its HLS segments come from that same host and path.
+    private static volatile boolean videoOn = false;
 
     private static boolean useless(Uri u) {
         String host = u.getHost(), path = u.getPath();
         if (host == null || path == null) return false;
-        if (host.equals("mvod.itunes.apple.com") && path.startsWith("/itunes-assets/")) return !motionOn;
+        if (host.equals("mvod.itunes.apple.com") && path.startsWith("/itunes-assets/")) return !motionOn && !videoOn;
         if (host.endsWith("mzstatic.com") && path.endsWith(".webp")) return true;
         return host.equals("xp.apple.com");
     }
@@ -713,6 +715,24 @@ public class MainActivity extends Activity {
         /** hls.js (assets/web/hls.min.js), run in the page the first time an animated cover needs it. */
         @JavascriptInterface
         public void motion(boolean on) { motionOn = on; }
+
+        /** A MusicKit music video is open: its segments (mvod.itunes.apple.com) must go through. */
+        @JavascriptInterface
+        public void videoSegments(boolean on) { videoOn = on; }
+
+        /**
+         * MusicKit just lost its session. If the sign-in host holds a session the site does not have
+         * (a fresh token, or one the site has an older copy of), it is copied over and the site reopens:
+         * true. False when there is nothing newer to bring over (a real sign-out).
+         */
+        @JavascriptInterface
+        public boolean recoverSession() {
+            final boolean[] done = { false };
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> { done[0] = keepSession(); latch.countDown(); });
+            try { latch.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+            return done[0];
+        }
 
         @JavascriptInterface
         public void loadHls() {
@@ -962,25 +982,30 @@ public class MainActivity extends Activity {
         p.destroy();
         if (!tv && popups.isEmpty()) cursor.setVisibility(View.VISIBLE);
         Log.i(TAG, "popup closed");
-        if (popups.isEmpty()) keepSession();
+        CookieManager.getInstance().flush();
+        // A moment for MusicKit to take the token the popup handed over before deciding anything.
+        if (popups.isEmpty()) web.postDelayed(() -> { if (popups.isEmpty()) keepSession(); }, 1200);
     }
 
     // Apple's sign-in can leave the new session (media-user-token and its companions) only on
-    // authorize.music.apple.com. The site then sees no token, Apple's sign-in service answers 403 and
-    // MusicKit signs out a second later (issue #2). So when the sign-in host has a token and the site
-    // has none at all, those cookies are copied to apple.com and the site reopens: it starts signed in,
-    // and Apple's service then sets them on music.apple.com itself. A site that sees a token is left alone.
+    // authorize.music.apple.com. The site then sees no token (or the old one of an expired session),
+    // Apple's sign-in service answers 403 and MusicKit signs out a second later (issue #2): the person
+    // had to sign in two or three times. So when the sign-in host has a token the site lacks or holds an
+    // older copy of, those cookies are copied to apple.com and the site reopens: it starts signed in,
+    // and Apple's service then sets them on music.apple.com itself. A site with the same token is left alone.
     private static final String[] SESSION = { "media-user-token", "itre", "itspod", "itua", "pldfltcid", "pltvcid" };
     private static final String SIGNIN_HOST = "https://authorize.music.apple.com/", SITE = "https://music.apple.com/";
 
-    private void keepSession() {
+    private boolean keepSession() {
         CookieManager cm = CookieManager.getInstance();
+        cm.flush();
         String from = cm.getCookie(SIGNIN_HOST), site = cm.getCookie(SITE);
-        if (cookie(from, SESSION[0]) == null || cookie(site, SESSION[0]) != null) return;
+        String fresh = cookie(from, SESSION[0]);
+        if (fresh == null || fresh.equals(cookie(site, SESSION[0]))) return false;
         ArrayList<String> copied = new ArrayList<>();
         for (String name : SESSION) {
             String v = cookie(from, name);
-            if (v == null || cookie(site, name) != null) continue;
+            if (v == null || v.equals(cookie(site, name))) continue;
             cm.setCookie(SITE, name + "=" + v + "; Domain=.apple.com; Path=/; Secure; Max-Age=15552000");
             copied.add(name);
         }
@@ -991,6 +1016,7 @@ public class MainActivity extends Activity {
         // A line in the page's diagnostics log (names only), then the site again.
         web.evaluateJavascript("window.__amtv&&__amtv.diag({ev:'session-cookies-copied',names:"
                 + js(TextUtils.join(",", copied)) + "})", r -> web.loadUrl(home()));
+        return true;
     }
 
     /** The value of cookie `name` in a Cookie header (CookieManager.getCookie), or null. */

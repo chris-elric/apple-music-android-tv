@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/icon.png" width="96" alt="AMTV 图标">
+<img src="docs/icon.png" width="96" alt="Encore 图标">
 
-# AMTV — 适用于 Android TV 和 Google TV 的 Apple Music
+# Encore — 适用于 Android TV 和 Google TV 的 Apple Music
 
 **一款为遥控器打造的非官方 Apple Music 应用，适用于 Android TV、Google TV、Xiaomi Mi Box、Chromecast with Google TV、NVIDIA Shield 及其他基于 Android 的电视盒子。**
 
@@ -14,7 +14,7 @@
 
 [5 分钟完成安装](#安装) · [遥控器操作](#用遥控器操作) · [常见问题](#常见问题) · [工作原理](#工作原理)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="电视上的 AMTV“播放中”界面">
+<img src="docs/screenshots/now_controls.jpg" width="820" alt="电视上的 Encore“播放中”界面">
 
 </div>
 
@@ -24,15 +24,15 @@
 
 **Android TV / Google TV 上没有官方的 Apple Music 应用**。Apple 的 Android 手机版应用虽然可以侧载，但它是为触摸屏设计的，用遥控器操作非常痛苦。从手机投屏倒是可行，但那样一来，手机就成了遥控器。
 
-**AMTV** 让你的电视拥有一款真正好用的 Apple Music 应用：
+**Encore** 让你的电视拥有一款真正好用的 Apple Music 应用：
 
 - 只需在 Apple 自己的登录页面上用 Apple ID 登录**一次**；
 - 用遥控器的方向键浏览**主页、新发现、广播、资料库和搜索**；
 - 按下 OK，音乐就开始播放，并显示简洁的全屏**播放中**界面。
 
-它免费、开源，而且**不含任何破解手段**：底层运行的是 **Apple 官方网页播放器**（[music.apple.com](https://music.apple.com)），AMTV 只是在其上加了一层适合电视的界面。播放、DRM 和你的账户都仍由 Apple 负责。
+它免费、开源，而且**不含任何破解手段**：底层运行的是 **Apple 官方网页播放器**（[music.apple.com](https://music.apple.com)），Encore 只是在其上加了一层适合电视的界面。播放、DRM 和你的账户都仍由 Apple 负责。
 
-> 你需要 **Apple Music 订阅**。AMTV 与 Apple 无关联，也未获得 Apple 的认可。
+> 你需要 **Apple Music 订阅**。Encore 与 Apple 无关联，也未获得 Apple 的认可。
 
 ## 截图
 
@@ -101,12 +101,12 @@ adb install amtv.apk
 
 ### 首次启动
 
-1. 在应用行中打开 **AMTV**（带音符的红色图块）。
+1. 在应用行中打开 **Encore**（带音符的红色图块）。
 2. 按 **登录**，Apple 自己的登录页面随即打开，并已针对遥控器做了适配：**↑ / ↓** 选择输入框或按钮（以红框标出），在输入框上按 **OK** 会调出屏幕键盘，在按钮上按 **OK** 则会按下该按钮。输入 Apple ID → 继续 → 输入密码 → 登录。双重认证验证码会照常发送到你的 iPhone / Mac。
    > 提示：手机上的 **Google TV** 应用可以用作电视的键盘，你可以从密码管理器中粘贴密码。
-3. 大功告成：AMTV 会切换到电视界面。登录状态会一直保留，下次打开时直接进入“主页”。
+3. 大功告成：Encore 会切换到电视界面。登录状态会一直保留，下次打开时直接进入“主页”。
 
-> 你的密码**只会输入到 Apple 的页面中**（`idmsa.apple.com`）。AMTV 既看不到，也不会存储你的密码。
+> 你的密码**只会输入到 Apple 的页面中**（`idmsa.apple.com`）。Encore 既看不到，也不会存储你的密码。
 
 ## 用遥控器操作
 
@@ -131,31 +131,31 @@ adb install amtv.apk
 
 ## 语音助手与自动化
 
-AMTV 支持以 Android intent 形式发送的简单命令，因此可以用语音遥控器、Tasker 之类的工具或脚本来控制它：
+Encore 支持以 Android intent 形式发送的简单命令，因此可以用语音遥控器、Tasker 之类的工具或脚本来控制它：
 
 ```bash
 # 播放电台 / 播放列表 / 专辑（必要时会打开应用，音乐开始后显示播放器）
-adb shell am start -n com.megarohas.amtv/.MainActivity --es play ra.978194965      # Apple Music 1
-adb shell am start -n com.megarohas.amtv/.MainActivity --es play pl.<播放列表ID>
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es play ra.978194965      # Apple Music 1
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es play pl.<播放列表ID>
 
 # 控制播放器
-adb shell am start -n com.megarohas.amtv/.MainActivity --es cmd next        # next | prev | pause | play | toggle
-adb shell am start -n com.megarohas.amtv/.MainActivity --es cmd favorite    # ⭐ 将当前歌曲添加到个人收藏
-adb shell am start -n com.megarohas.amtv/.MainActivity --es cmd unfavorite  # 取消收藏（如果它本来就不在个人收藏中，则不执行任何操作）
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd next        # next | prev | pause | play | toggle
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd favorite    # ⭐ 将当前歌曲添加到个人收藏
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd unfavorite  # 取消收藏（如果它本来就不在个人收藏中，则不执行任何操作）
 ```
 
-ID 就是 Apple Music 链接中的 ID（`music.apple.com/…/playlist/…/pl.xxxx`，电台为 `ra.…`，专辑则是数字）。语音遥控器 [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) 正是这样用的：说一句“Remote, play music”，它就会唤醒电视盒子、打开 AMTV 并播放你的电台。
+ID 就是 Apple Music 链接中的 ID（`music.apple.com/…/playlist/…/pl.xxxx`，电台为 `ra.…`，专辑则是数字）。语音遥控器 [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) 正是这样用的：说一句“Remote, play music”，它就会唤醒电视盒子、打开 Encore 并播放你的电台。
 
 ## 常见问题
 
 <details><summary><b>Android TV / Google TV 有官方的 Apple Music 应用吗？</b></summary>
 
-没有（截至 2026 年）。Apple 为 Android 手机和部分智能电视（Samsung、LG）提供了 Apple Music，但没有为 Android TV / Google TV 电视盒子提供。AMTV 借助 Apple 自己的网页播放器填补了这一空白。
+没有（截至 2026 年）。Apple 为 Android 手机和部分智能电视（Samsung、LG）提供了 Apple Music，但没有为 Android TV / Google TV 电视盒子提供。Encore 借助 Apple 自己的网页播放器填补了这一空白。
 </details>
 
 <details><summary><b>这样合法吗？会破解 DRM 吗？</b></summary>
 
-AMTV **不会**绕过 DRM，也不会提取令牌。音乐通过 Apple 官方网页播放器和电视内置的 Widevine 播放，与在电脑浏览器中访问 music.apple.com 完全一样。你需要自己的付费订阅。AMTV 是一个独立的非官方项目。
+Encore **不会**绕过 DRM，也不会提取令牌。音乐通过 Apple 官方网页播放器和电视内置的 Widevine 播放，与在电脑浏览器中访问 music.apple.com 完全一样。你需要自己的付费订阅。Encore 是一个独立的非官方项目。
 </details>
 
 <details><summary><b>能在我的电视盒子 / Fire TV 上运行吗？</b></summary>
@@ -165,7 +165,7 @@ AMTV **不会**绕过 DRM，也不会提取令牌。音乐通过 Apple 官方网
 
 <details><summary><b>支持无损、杜比全景声和音乐视频吗？</b></summary>
 
-AMTV 能播放的就是 Apple 网页播放器能播放的：高品质 AAC。网页版不提供无损和杜比全景声。音乐视频暂不支持。
+Encore 能播放的就是 Apple 网页播放器能播放的：高品质 AAC。网页版不提供无损和杜比全景声。音乐视频暂不支持。
 </details>
 
 <details><summary><b>为什么第一次启动要花约 10 秒？</b></summary>
@@ -196,7 +196,7 @@ Apple Music 显示的是你的 Apple ID 所属国家或地区的曲库。登录�
 ## 工作原理
 
 ```
-┌──────────────── AMTV (Android app) ────────────────┐
+┌──────────────── Encore (Android app) ────────────────┐
 │  WebView ── music.apple.com (Apple's web player)    │
 │    │          ├── MusicKit JS: your signed-in session│
 │    │          └── <audio> + Widevine: playback       │
@@ -209,7 +209,7 @@ Apple Music 显示的是你的 Apple ID 所属国家或地区的曲库。登录�
 ```
 
 - **不搞 DRM 花招，不提取令牌。** 界面通过页面自身已登录的 MusicKit 会话请求 Apple 的 API，并用 MusicKit 开始播放，与网站的做法相同。
-- **Apple 自己的页面保持载入但处于隐藏状态**（`display: none`），播放器归它所有。AMTV 让它停留在没有动态封面的页面上，并拒绝它只为自身发出的请求（动态封面视频、它自己的缩略图、分析统计）：在慢速盒子上，电台启动时间因此从 20 秒缩短到 4 秒。
+- **Apple 自己的页面保持载入但处于隐藏状态**（`display: none`），播放器归它所有。Encore 让它停留在没有动态封面的页面上，并拒绝它只为自身发出的请求（动态封面视频、它自己的缩略图、分析统计）：在慢速盒子上，电台启动时间因此从 20 秒缩短到 4 秒。
 - **为低性能 GPU 打造**：没有模糊滤镜，也没有无休止的动画；“播放中”的背景是一张 64×36 的模糊 canvas，每首歌只绘制一次，然后拉伸显示；歌词由瞄准下一个词的定时器推进，而不是逐帧循环；漂移效果、滚动标题和进度条共用一个每秒 10 次的节拍，并通过暂停状态的动画来移动，因此每走一步都不会让页面重新分层；“播放中”标签页上的音柱每秒只跳动几次，而且只在播放音乐且顶部栏可见时才会动，一分钟没有按键后便停下；Apple 的隐藏页面则完全不允许播放任何动画。
 - **精确的播放时间**：MusicKit 只以整秒报告时间；进度条和播放计时跟随播放器的精确时间，因此绝不会往回跳。
 - **遥控器导航**：一个小巧的焦点引擎，包括由可聚焦项目组成的行、每行的位置记忆、用 `transform` 滑动的内容栏、在行边缘切换标签页，以及网页模式下的鼠标指针。
@@ -243,7 +243,7 @@ make                                   # → build/amtv.apk（使用你的 debug
 make install TV=192.168.1.50:5555      # 已通过 adb 连接的电视盒子；也可以把 `TV = …` 写进 local.mk
 make start
 
-make dev-install && make dev-start    # 在旁边另装一个独立的“AMTV Dev”应用（登录和数据各自独立），用于测试
+make dev-install && make dev-start    # 在旁边另装一个独立的“Encore Dev”应用（登录和数据各自独立），用于测试
 ```
 
 路径可以覆盖：`make SDK=/path/to/sdk BT=$SDK/build-tools/36.0.0`。
@@ -270,14 +270,14 @@ node tools/cdp.mjs shot screen.png             # 或在 chrome://inspect 中调�
 
 ## 致谢
 
-- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv)：一个原生的 Android TV 版 Apple Music 客户端，它对 Apple 网页 API 的研究（主页、新发现、广播、歌词、个人收藏的端点）以及电视交互设计思路帮了大忙。本项目没有复制它的任何代码。该项目自行解密音频流；AMTV 刻意不这样做，而是让 Apple 的播放器负责播放。
-- [**Material Icons**](https://github.com/google/material-design-icons)（Apache License 2.0）：AMTV 图标集的基础。详见 [NOTICE](NOTICE)。
+- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv)：一个原生的 Android TV 版 Apple Music 客户端，它对 Apple 网页 API 的研究（主页、新发现、广播、歌词、个人收藏的端点）以及电视交互设计思路帮了大忙。本项目没有复制它的任何代码。该项目自行解密音频流；Encore 刻意不这样做，而是让 Apple 的播放器负责播放。
+- [**Material Icons**](https://github.com/google/material-design-icons)（Apache License 2.0）：Encore 图标集的基础。详见 [NOTICE](NOTICE)。
 - **翻译**：法语由 [NeoNathoon](https://github.com/NeoNathoon) 翻译。其他语言尚未经过母语者审校，欢迎通过 pull request 提交修正。
-- **Apple MusicKit on the Web**：AMTV 所对接的 Apple 播放器和 API。
+- **Apple MusicKit on the Web**：Encore 所对接的 Apple 播放器和 API。
 
 ## 法律声明
 
-AMTV 是一个独立的开源项目，**与 Apple Inc. 没有关联，也未经 Apple Inc. 授权或认可。** Apple、Apple Music 和 Apple ID 是 Apple Inc. 的商标，此处仅用于说明本应用的适用对象。AMTV 不包含 Apple 的字体、图标或标志，不修改也不规避 DRM，并且需要有效的 Apple Music 订阅。截图中的专辑封面归其所有者所有，仅用于示意。
+Encore 是一个独立的开源项目，**与 Apple Inc. 没有关联，也未经 Apple Inc. 授权或认可。** Apple、Apple Music 和 Apple ID 是 Apple Inc. 的商标，此处仅用于说明本应用的适用对象。Encore 不包含 Apple 的字体、图标或标志，不修改也不规避 DRM，并且需要有效的 Apple Music 订阅。截图中的专辑封面归其所有者所有，仅用于示意。
 
 ## 许可证
 

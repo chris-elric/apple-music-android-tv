@@ -77,11 +77,11 @@ jobs:
         run: |
           if [ "$GITHUB_REF_NAME" = "video-atmos-alac" ]; then
             # Side-by-side test install: its own package and name next to the everyday app.
-            make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" DEV=1 DEV_PKG=com.megarohas.amtv.video DEV_LABEL="AMTV Video" all
-            cp build-dev/amtv-dev.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.megarohas.amtv.video" >> "$GITHUB_ENV"
+            make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" DEV=1 DEV_PKG=com.chriselric.encore.video DEV_LABEL="Encore Video" all
+            cp build-dev/amtv-dev.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.chriselric.encore.video" >> "$GITHUB_ENV"
           else
             make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" all
-            cp build/amtv.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.megarohas.amtv" >> "$GITHUB_ENV"
+            cp build/amtv.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.chriselric.encore" >> "$GITHUB_ENV"
           fi
           mkdir -p build && cp "$RUNNER_TEMP/out.apk" build/amtv.apk
 
@@ -96,7 +96,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: AMTV-debug-${{ github.sha }}
+          name: Encore-debug-${{ github.sha }}
           path: build/amtv.apk
           if-no-files-found: error
           retention-days: 14
@@ -105,11 +105,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/amtv.apk "$RUNNER_TEMP/AMTV-debug.apk"
+          cp build/amtv.apk "$RUNNER_TEMP/Encore-debug.apk"
           TAG=debug-latest
           [ "$GITHUB_REF_NAME" = "now-playing-airplay-style" ] || TAG="debug-$GITHUB_REF_NAME"
           gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create "$TAG" "$RUNNER_TEMP/AMTV-debug.apk" -R "$GITHUB_REPOSITORY" \
+          gh release create "$TAG" "$RUNNER_TEMP/Encore-debug.apk" -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease \
-            --title "AMTV debug (latest build of $GITHUB_REF_NAME)" \
+            --title "Encore debug (latest build of $GITHUB_REF_NAME)" \
             --notes "Debug build of commit $GITHUB_SHA. Install with adb or a file manager."

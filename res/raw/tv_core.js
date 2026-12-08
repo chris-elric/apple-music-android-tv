@@ -1371,12 +1371,49 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
 
   // Apple can end a session later (its sign-in service refused it): MusicKit then quietly plays
   // 90-second previews. Back to the sign-in screen instead, saying so; a moment's grace first.
-  let signinEl = null, outTimer = 0;
+  let signinEl = null, outTimer = 0, authorizing = false;
+  // A session that drops right after signing in is usually the cookie hand-over (issue #2), not a real
+  // sign-out: the app first tries to bring the fresh session over (once every two minutes at most).
+  function recovered() {
+    let last = 0;
+    try { last = Number(sessionStorage.getItem('amtv.recover')) || 0; } catch (e) {}
+    if (Date.now() - last < 120e3 || !native.recoverSession) return false;
+    try { sessionStorage.setItem('amtv.recover', String(Date.now())); } catch (e) {}
+    try { return !!native.recoverSession(); } catch (e) { return false; }
+  }
   function signedOut(mk) {
-    if (mk.isAuthorized || signinEl) return;
+    if (mk.isAuthorized || authorizing) return;
+    if (recovered()) { diag({ ev: 'session-recovered' }); return; }
+    if (signinEl) { if (!T.visible) showSignin(); return; }
     if (mk.playbackState === 2) mk.pause();
     T.signin();
     T.toast(T.t('Вход в Apple Music слетел — войдите снова'));
+  }
+  // Back to the sign-in screen (it was hidden while Apple's window was open).
+  function showSignin() {
+    if (!signinEl) return T.signin();
+    T.visible = true;
+    tvMode(true);
+    native.mode('tv');
+    for (const el of stage.children) el.hidden = el !== signinEl;
+    signinEl.hidden = false;
+    nav.hidden = true;
+    T.focus(signinEl.querySelector('.f'));
+  }
+  // One Apple window at a time (a second OK used to open a second one, and the first had to be done
+  // again). Closed without signing in: back to this screen, not left on Apple's site.
+  async function authorize() {
+    const mk = T.mk();
+    if (!mk || authorizing) return;
+    authorizing = true;
+    diag({ ev: 'authorize' });
+    T.hide();
+    try { await mk.authorize(); } catch (e) { diag({ ev: 'authorize-failed', error: String(e && (e.errorCode || e.message) || e).slice(0, 80) }); }
+    authorizing = false;
+    if (mk.isAuthorized) return;
+    // The token can arrive a moment after the window closes (or the app reopens the site with it).
+    await new Promise((r) => setTimeout(r, 2500));
+    if (!mk.isAuthorized && signinEl) { showSignin(); T.toast(T.t('Вход не завершён — попробуйте ещё раз')); }
   }
   T.boot = async function () {
     const mk = T.mk();
@@ -1434,6 +1471,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
 
   // Not signed in: one big button that hands over to Apple's own sign-in on the site (cursor mode).
   T.signin = function () {
+    if (signinEl) return showSignin();
     T.visible = true;
     tvMode(true);
     native.mode('tv');
@@ -1446,7 +1484,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     s.page.append(h('h1', { style: 'margin-top:150px;text-align:center' }, 'Apple Music'),
       h('div', { class: 'msg', style: 'text-align:center' }, T.t('Откроется вход Apple: ↑ ↓ — выбрать поле или кнопку, OK — ввести или нажать.')),
       h('div', { class: 'row', style: 'display:flex;justify-content:center' },
-        h('div', { class: 'btn red f', onok: () => { T.hide(); T.mk().authorize().catch(() => {}); } }, T.t('Войти'))));
+        h('div', { class: 'btn red f', onok: () => authorize() }, T.t('Войти'))));
     T.focus(s.page.querySelector('.f'));
     T.splashDone();
   };

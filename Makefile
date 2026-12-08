@@ -1,5 +1,6 @@
 # CI build workflow: .github/workflows/debug-apk.yml
-PKG       := com.megarohas.amtv
+# Application ID (the manifest's package stays com.megarohas.amtv: it is only the source namespace)
+PKG       := com.chriselric.encore
 SDK       ?= $(HOME)/Library/Android/sdk
 BT        ?= $(SDK)/build-tools/36.0.0
 PLATFORM  ?= $(SDK)/platforms/android-36/android.jar
@@ -16,9 +17,9 @@ ADB := adb $(if $(TV),-s $(TV))
 # `make DEV=1 …` (or `make dev`, `make dev-install`): a second, side-by-side install for testing,
 # with its own package, sign-in and data, so the everyday install is never touched.
 ifdef DEV
-DEV_PKG   ?= com.megarohas.amtv.dev
+DEV_PKG   ?= $(PKG).dev
 PKG       := $(DEV_PKG)
-DEV_LABEL ?= AMTV Dev
+DEV_LABEL ?= Encore Dev
 B    := build-dev
 APK  := $(B)/amtv-dev.apk
 else
@@ -72,7 +73,7 @@ $(APK): $(DEPS_DIR)/.done AndroidManifest.xml $(SRC) $(RES) $(ASSETS)
 	rm -rf $(B) && mkdir -p $(B)/classes
 	$(BT)/aapt2 compile --dir res -o $(B)/res.zip
 	sed $(if $(DEV),'s|android:label="@string/app_name"|android:label="$(DEV_LABEL)"|','') AndroidManifest.xml > $(B)/AndroidManifest.xml
-	$(BT)/aapt2 link -I $(PLATFORM) --manifest $(B)/AndroidManifest.xml $(if $(DEV),--rename-manifest-package $(PKG)) \
+	$(BT)/aapt2 link -I $(PLATFORM) --manifest $(B)/AndroidManifest.xml --rename-manifest-package $(PKG) \
 		-A assets -o $(B)/app.unsigned.apk $(B)/res.zip
 	set -e; JARS=$$(find $(DEPS_DIR) -maxdepth 1 -name '*.jar' | tr '\n' ' '); \
 	CP=$$(echo "$$JARS" | tr ' ' ':' | sed 's/:$$//'); \

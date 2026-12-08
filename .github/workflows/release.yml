@@ -67,7 +67,7 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose build/amtv.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/amtv.apk | tee build/apk-metadata.txt
-          grep -q "package: name='com.megarohas.amtv'" build/apk-metadata.txt
+          grep -q "package: name='com.chriselric.encore'" build/apk-metadata.txt
           unzip -l build/amtv.apk | grep -q "lib/arm64-v8a/libffmpegJNI.so"
           unzip -l build/amtv.apk | grep -q "lib/armeabi-v7a/libffmpegJNI.so"
           VN=$(grep -o "versionName='[^']*'" build/apk-metadata.txt | cut -d"'" -f2)
@@ -81,6 +81,6 @@ jobs:
           NOTES="docs/RELEASE_NOTES_${VER}.md"
           [ -f "$NOTES" ] || { awk -v v="$VER" '$0 ~ "^## "v" "{f=1;next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"; NOTES="$RUNNER_TEMP/notes.md"; }
           echo "" >> "$NOTES"; echo "Full history: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/changelog.html" >> "$NOTES"
-          cp build/amtv.apk "$RUNNER_TEMP/amtv.apk"
+          cp build/amtv.apk "$RUNNER_TEMP/Encore-$VER.apk"
           gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
-          gh release create "$TAG" "$RUNNER_TEMP/amtv.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AMTV $VER" --notes-file "$NOTES" --latest
+          gh release create "$TAG" "$RUNNER_TEMP/Encore-$VER.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Encore $VER" --notes-file "$NOTES" --latest

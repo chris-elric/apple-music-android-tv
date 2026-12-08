@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/icon.png" width="96" alt="Ícone do AMTV">
+<img src="docs/icon.png" width="96" alt="Ícone do Encore">
 
-# AMTV — Apple Music para Android TV e Google TV
+# Encore — Apple Music para Android TV e Google TV
 
 **Um app não oficial do Apple Music para Android TV, Google TV, Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield e outros TV boxes com Android — feito para o controle remoto.**
 
@@ -14,7 +14,7 @@
 
 [Instale em 5 minutos](#instalação) · [Controle remoto](#usando-com-o-controle-remoto) · [Perguntas frequentes](#perguntas-frequentes) · [Como funciona](#como-funciona)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="Tela Reproduzindo do AMTV em uma TV">
+<img src="docs/screenshots/now_controls.jpg" width="820" alt="Tela Reproduzindo do Encore em uma TV">
 
 </div>
 
@@ -24,7 +24,7 @@
 
 Não existe **nenhum app oficial do Apple Music para Android TV / Google TV**. O app da Apple para celulares Android pode ser instalado manualmente, mas foi feito para telas sensíveis ao toque e usá-lo com o controle remoto é um sofrimento. Transmitir do celular funciona, mas aí o celular vira o controle remoto.
 
-O **AMTV** dá à sua TV um app do Apple Music de verdade:
+O **Encore** dá à sua TV um app do Apple Music de verdade:
 
 - você inicia sessão **uma única vez** com seu Apple ID, na própria página de início de sessão da Apple;
 - você navega por **Início, Explorar, Rádio, Biblioteca e Buscar** com as setas do controle remoto;
@@ -32,7 +32,7 @@ O **AMTV** dá à sua TV um app do Apple Music de verdade:
 
 É gratuito, de código aberto e **não usa nenhum hack**: por baixo dos panos, ele roda o **player web oficial da Apple** ([music.apple.com](https://music.apple.com)) e só coloca por cima uma interface pensada para a TV. A reprodução, o DRM e a sua conta ficam com a Apple.
 
-> É preciso ter uma **assinatura do Apple Music**. O AMTV não é afiliado à Apple nem endossado por ela.
+> É preciso ter uma **assinatura do Apple Music**. O Encore não é afiliado à Apple nem endossado por ela.
 
 ## Capturas de tela
 
@@ -101,12 +101,12 @@ adb install amtv.apk
 
 ### Primeiro uso
 
-1. Abra o **AMTV** na fileira de apps (ícone vermelho com uma nota musical).
+1. Abra o **Encore** na fileira de apps (ícone vermelho com uma nota musical).
 2. Pressione **Iniciar Sessão** — a própria página de início de sessão da Apple se abre, adaptada para o controle remoto: **↑ / ↓** escolhem um campo ou botão (moldura vermelha), **OK** em um campo abre o teclado na tela, **OK** em um botão o pressiona. Digite seu Apple ID → Continuar → senha → Iniciar Sessão. Os códigos de autenticação de dois fatores chegam ao seu iPhone / Mac, como de costume.
    > Dica: o app **Google TV** no celular funciona como teclado para a TV — dá para colar a senha de um gerenciador de senhas.
-3. Pronto — o AMTV passa para a interface de TV. A sessão continua iniciada; da próxima vez, ele abre direto no Início.
+3. Pronto — o Encore passa para a interface de TV. A sessão continua iniciada; da próxima vez, ele abre direto no Início.
 
-> Sua senha é digitada **somente na página da Apple** (`idmsa.apple.com`). O AMTV nunca a vê nem a armazena.
+> Sua senha é digitada **somente na página da Apple** (`idmsa.apple.com`). O Encore nunca a vê nem a armazena.
 
 ## Usando com o controle remoto
 
@@ -131,31 +131,31 @@ Em **Reproduzindo**:
 
 ## Assistentes de voz e automação
 
-O AMTV aceita comandos simples como intents do Android, então controles remotos por voz, ferramentas do tipo Tasker ou um script podem comandá-lo:
+O Encore aceita comandos simples como intents do Android, então controles remotos por voz, ferramentas do tipo Tasker ou um script podem comandá-lo:
 
 ```bash
 # inicia uma estação / playlist / álbum (abre o app se precisar, mostra o player quando a música começa)
-adb shell am start -n com.megarohas.amtv/.MainActivity --es play ra.978194965      # Apple Music 1
-adb shell am start -n com.megarohas.amtv/.MainActivity --es play pl.<id-da-playlist>
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es play ra.978194965      # Apple Music 1
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es play pl.<id-da-playlist>
 
 # controla o player
-adb shell am start -n com.megarohas.amtv/.MainActivity --es cmd next        # next | prev | pause | play | toggle
-adb shell am start -n com.megarohas.amtv/.MainActivity --es cmd favorite    # ⭐ adiciona a música atual
-adb shell am start -n com.megarohas.amtv/.MainActivity --es cmd unfavorite  # remove a música (não faz nada se ela não for favorita)
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd next        # next | prev | pause | play | toggle
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd favorite    # ⭐ adiciona a música atual
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd unfavorite  # remove a música (não faz nada se ela não for favorita)
 ```
 
-Os IDs são os dos links do Apple Music (`music.apple.com/…/playlist/…/pl.xxxx`, estações `ra.…`, álbuns são números). O controle remoto por voz [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) usa exatamente isso: *“Remote, play music”* acorda o TV box, abre o AMTV e inicia a sua estação.
+Os IDs são os dos links do Apple Music (`music.apple.com/…/playlist/…/pl.xxxx`, estações `ra.…`, álbuns são números). O controle remoto por voz [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) usa exatamente isso: *“Remote, play music”* acorda o TV box, abre o Encore e inicia a sua estação.
 
 ## Perguntas frequentes
 
 <details><summary><b>Existe um app oficial do Apple Music para Android TV / Google TV?</b></summary>
 
-Não (em 2026). A Apple oferece o Apple Music para celulares Android e para algumas smart TVs (Samsung, LG), mas não para TV boxes Android TV / Google TV. O AMTV preenche essa lacuna usando o próprio player web da Apple.
+Não (em 2026). A Apple oferece o Apple Music para celulares Android e para algumas smart TVs (Samsung, LG), mas não para TV boxes Android TV / Google TV. O Encore preenche essa lacuna usando o próprio player web da Apple.
 </details>
 
 <details><summary><b>Está dentro da lei? Ele quebra o DRM?</b></summary>
 
-O AMTV **não** contorna o DRM nem extrai tokens. A música toca pelo player web oficial da Apple com o Widevine embutido na TV, exatamente como em um navegador de computador no music.apple.com. É preciso ter sua própria assinatura paga. O AMTV é um projeto independente e não oficial.
+O Encore **não** contorna o DRM nem extrai tokens. A música toca pelo player web oficial da Apple com o Widevine embutido na TV, exatamente como em um navegador de computador no music.apple.com. É preciso ter sua própria assinatura paga. O Encore é um projeto independente e não oficial.
 </details>
 
 <details><summary><b>Funciona no meu TV box / Fire TV?</b></summary>
@@ -165,7 +165,7 @@ Ele é testado em um **Xiaomi TV Box S (2ª geração), Google TV, Android 14**.
 
 <details><summary><b>Lossless, Dolby Atmos, videoclipes?</b></summary>
 
-O AMTV reproduz o que o player web da Apple reproduz: AAC de alta qualidade. Lossless e Dolby Atmos não estão disponíveis na web. Videoclipes ainda não são suportados.
+O Encore reproduz o que o player web da Apple reproduz: AAC de alta qualidade. Lossless e Dolby Atmos não estão disponíveis na web. Videoclipes ainda não são suportados.
 </details>
 
 <details><summary><b>Por que a primeira inicialização leva ~10 segundos?</b></summary>
@@ -196,7 +196,7 @@ O Apple Music mostra o catálogo do país do seu Apple ID. Antes de você inicia
 ## Como funciona
 
 ```
-┌──────────────── AMTV (app Android) ────────────────┐
+┌──────────────── Encore (app Android) ────────────────┐
 │  WebView ── music.apple.com (player web da Apple)   │
 │    │          ├── MusicKit JS: sua sessão iniciada   │
 │    │          └── <audio> + Widevine: reprodução     │
@@ -209,7 +209,7 @@ O Apple Music mostra o catálogo do país do seu Apple ID. Antes de você inicia
 ```
 
 - **Sem truques com DRM, sem extração de tokens.** A interface consulta a API da Apple pela própria sessão MusicKit da página, já iniciada, e começa a reprodução com o MusicKit, como o site faz.
-- **A própria página da Apple continua carregada, mas escondida** (`display: none`) — o player é dela. O AMTV a mantém em uma página sem capas animadas e recusa as requisições que ela faria só para si mesma (vídeo das capas animadas, suas próprias miniaturas, analytics): num aparelho lento, essa foi a diferença entre uma estação começar em 20 s ou em 4 s.
+- **A própria página da Apple continua carregada, mas escondida** (`display: none`) — o player é dela. O Encore a mantém em uma página sem capas animadas e recusa as requisições que ela faria só para si mesma (vídeo das capas animadas, suas próprias miniaturas, analytics): num aparelho lento, essa foi a diferença entre uma estação começar em 20 s ou em 4 s.
 - **Feito para GPUs fracas** — sem filtros de desfoque nem animações infinitas; o fundo de Reproduzindo é um canvas desfocado de 64×36, pintado uma vez por música e esticado; a letra avança com timers mirando a próxima palavra, não com um loop a cada quadro; a flutuação, a legenda que rola e a barra de progresso compartilham um único tique de 10 por segundo e se movem por animações pausadas, então nenhum passo faz a página refazer as camadas; as barrinhas da aba Reproduzindo mudam algumas vezes por segundo, só enquanto a música toca e a barra superior está na tela, e param após um minuto sem nenhuma tecla pressionada; a página escondida da Apple é impedida de animar qualquer coisa.
 - **Tempo de reprodução exato** — o MusicKit informa o tempo em segundos inteiros; a barra de progresso e o relógio seguem o tempo exato do player, então nunca andam para trás.
 - **Navegação pelo controle remoto** — um pequeno motor de foco: fileiras de itens focáveis, memória de cada fileira, prateleiras que deslizam com `transform`, troca de aba pelas bordas e um ponteiro de mouse para o modo site.
@@ -243,7 +243,7 @@ make                                   # → build/amtv.apk (assinado com a sua 
 make install TV=192.168.1.50:5555      # TV box conectado via adb; ou coloque `TV = …` no local.mk
 make start
 
-make dev-install && make dev-start    # um app “AMTV Dev” separado, ao lado (com sessão e dados próprios), para testes
+make dev-install && make dev-start    # um app “Encore Dev” separado, ao lado (com sessão e dados próprios), para testes
 ```
 
 Os caminhos podem ser substituídos: `make SDK=/caminho/para/sdk BT=$SDK/build-tools/36.0.0`.
@@ -270,14 +270,14 @@ Mantenha os textos mais ou menos do tamanho dos em inglês: a barra superior e o
 
 ## Créditos
 
-- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — um cliente nativo do Apple Music para Android TV cuja pesquisa sobre a API web da Apple (endpoints de Início, Explorar, Rádio, letras, favoritos) e cujas ideias de UX para TV ajudaram muito. Nenhum código foi copiado. Aquele projeto descriptografa os streams por conta própria; o AMTV deliberadamente não faz isso e deixa a reprodução com o player da Apple.
-- [**Material Icons**](https://github.com/google/material-design-icons) (Apache License 2.0) — a base do conjunto de ícones do AMTV. Veja [NOTICE](NOTICE).
+- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — um cliente nativo do Apple Music para Android TV cuja pesquisa sobre a API web da Apple (endpoints de Início, Explorar, Rádio, letras, favoritos) e cujas ideias de UX para TV ajudaram muito. Nenhum código foi copiado. Aquele projeto descriptografa os streams por conta própria; o Encore deliberadamente não faz isso e deixa a reprodução com o player da Apple.
+- [**Material Icons**](https://github.com/google/material-design-icons) (Apache License 2.0) — a base do conjunto de ícones do Encore. Veja [NOTICE](NOTICE).
 - **Traduções** — francês por [NeoNathoon](https://github.com/NeoNathoon). Os outros idiomas ainda não foram revisados por falantes nativos: correções são bem-vindas como pull requests.
-- **Apple MusicKit on the Web** — o player e a API da Apple com os quais o AMTV se comunica.
+- **Apple MusicKit on the Web** — o player e a API da Apple com os quais o Encore se comunica.
 
 ## Aviso legal
 
-O AMTV é um projeto independente de código aberto, **não afiliado à Apple Inc. nem autorizado ou endossado por ela.** Apple, Apple Music e Apple ID são marcas comerciais da Apple Inc., usadas aqui apenas para descrever com o que o app funciona. O AMTV não inclui fontes, ícones nem logotipos da Apple, não modifica nem contorna DRM e exige uma assinatura válida do Apple Music. As capas de álbuns nas capturas de tela pertencem aos seus proprietários e são mostradas a título de ilustração.
+O Encore é um projeto independente de código aberto, **não afiliado à Apple Inc. nem autorizado ou endossado por ela.** Apple, Apple Music e Apple ID são marcas comerciais da Apple Inc., usadas aqui apenas para descrever com o que o app funciona. O Encore não inclui fontes, ícones nem logotipos da Apple, não modifica nem contorna DRM e exige uma assinatura válida do Apple Music. As capas de álbuns nas capturas de tela pertencem aos seus proprietários e são mostradas a título de ilustração.
 
 ## Licença
 

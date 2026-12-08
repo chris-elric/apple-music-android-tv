@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/icon.png" width="96" alt="AMTV のアイコン">
+<img src="docs/icon.png" width="96" alt="Encore のアイコン">
 
-# AMTV — Android TV・Google TV 向け Apple Music
+# Encore — Android TV・Google TV 向け Apple Music
 
 **Android TV、Google TV、Xiaomi Mi Box、Chromecast with Google TV、NVIDIA Shield をはじめ、Android 搭載の TV ボックスで使える非公式の Apple Music アプリです。リモコン操作を前提に作られています。**
 
@@ -14,17 +14,17 @@
 
 [5 分でインストール](#インストール) · [リモコン操作](#リモコンでの操作) · [よくある質問](#よくある質問) · [しくみ](#しくみ)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="テレビに表示された AMTV の「再生中」画面">
+<img src="docs/screenshots/now_controls.jpg" width="820" alt="テレビに表示された Encore の「再生中」画面">
 
 </div>
 
 ---
 
-## AMTV とは
+## Encore とは
 
 **Android TV / Google TV 用の公式 Apple Music アプリはありません**。Apple の Android スマートフォン用アプリを手動でインストールすることはできますが、タッチ操作向けに作られているため、リモコンでは非常に使いづらいです。スマートフォンからキャストすることもできますが、その場合はスマートフォンがリモコン代わりになってしまいます。
 
-**AMTV** があれば、テレビで本格的な Apple Music アプリが使えます：
+**Encore** があれば、テレビで本格的な Apple Music アプリが使えます：
 
 - Apple ID でのサインインは**一度だけ**。Apple 自身のサインインページで行います。
 - リモコンの矢印キーで**ホーム、見つける、ラジオ、ライブラリ、検索**の各画面を見て回れます。
@@ -32,7 +32,7 @@
 
 無料のオープンソースで、**ハックは一切ありません**。内部では **Apple 公式の Webプレーヤー**（[music.apple.com](https://music.apple.com)）を動かし、その上にテレビ向けのインターフェイスを載せているだけです。再生、DRM、アカウントはすべて Apple の管理下にとどまります。
 
-> **Apple Music のサブスクリプション**が必要です。AMTV は Apple と提携しておらず、Apple の承認も受けていません。
+> **Apple Music のサブスクリプション**が必要です。Encore は Apple と提携しておらず、Apple の承認も受けていません。
 
 ## スクリーンショット
 
@@ -101,12 +101,12 @@ adb install amtv.apk
 
 ### 初回起動
 
-1. アプリの行から **AMTV** を開きます（音符の付いた赤いタイル）。
+1. アプリの行から **Encore** を開きます（音符の付いた赤いタイル）。
 2. **サインイン**を押すと、リモコン向けに調整された Apple 自身のサインインページが開きます。**↑ / ↓** で入力欄やボタンを選び（赤い枠）、入力欄で **OK** を押すと画面キーボードが表示され、ボタンで **OK** を押すとそのボタンが押されます。Apple ID を入力 → 「続ける」 → パスワードを入力 → 「サインイン」と進みます。2 ファクタ認証のコードは、いつもどおり iPhone / Mac に届きます。
    > ヒント：スマートフォンの **Google TV** アプリはテレビのキーボードとして使えます。パスワードマネージャからパスワードを貼り付けることもできます。
-3. これで完了です。AMTV が TV インターフェイスに切り替わります。サインインしたままになるので、次回からは「ホーム」が直接開きます。
+3. これで完了です。Encore が TV インターフェイスに切り替わります。サインインしたままになるので、次回からは「ホーム」が直接開きます。
 
-> パスワードを入力するのは **Apple のページだけ**（`idmsa.apple.com`）です。AMTV がパスワードを見たり保存したりすることはありません。
+> パスワードを入力するのは **Apple のページだけ**（`idmsa.apple.com`）です。Encore がパスワードを見たり保存したりすることはありません。
 
 ## リモコンでの操作
 
@@ -131,31 +131,31 @@ adb install amtv.apk
 
 ## 音声アシスタントと自動化
 
-AMTV は簡単なコマンドを Android のインテントとして受け付けるので、音声リモコンや Tasker のようなツール、スクリプトから操作できます：
+Encore は簡単なコマンドを Android のインテントとして受け付けるので、音声リモコンや Tasker のようなツール、スクリプトから操作できます：
 
 ```bash
 # ステーション / プレイリスト / アルバムを再生（必要ならアプリを開き、音楽が始まるとプレーヤーを表示）
-adb shell am start -n com.megarohas.amtv/.MainActivity --es play ra.978194965      # Apple Music 1
-adb shell am start -n com.megarohas.amtv/.MainActivity --es play pl.<プレイリストID>
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es play ra.978194965      # Apple Music 1
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es play pl.<プレイリストID>
 
 # プレーヤーを操作
-adb shell am start -n com.megarohas.amtv/.MainActivity --es cmd next        # next | prev | pause | play | toggle
-adb shell am start -n com.megarohas.amtv/.MainActivity --es cmd favorite    # ⭐ 再生中の曲をお気に入りに追加
-adb shell am start -n com.megarohas.amtv/.MainActivity --es cmd unfavorite  # お気に入りから削除（お気に入りでなければ何もしない）
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd next        # next | prev | pause | play | toggle
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd favorite    # ⭐ 再生中の曲をお気に入りに追加
+adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es cmd unfavorite  # お気に入りから削除（お気に入りでなければ何もしない）
 ```
 
-ID は Apple Music のリンクに含まれているものです（`music.apple.com/…/playlist/…/pl.xxxx`、ステーションは `ra.…`、アルバムは数字）。音声リモコン [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) はまさにこの仕組みを使っています：「リモコン、音楽をかけて」と話しかけると TV ボックスが起動し、AMTV が開いて、あなたのステーションが流れ始めます。
+ID は Apple Music のリンクに含まれているものです（`music.apple.com/…/playlist/…/pl.xxxx`、ステーションは `ra.…`、アルバムは数字）。音声リモコン [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice) はまさにこの仕組みを使っています：「リモコン、音楽をかけて」と話しかけると TV ボックスが起動し、Encore が開いて、あなたのステーションが流れ始めます。
 
 ## よくある質問
 
 <details><summary><b>Android TV / Google TV 用の公式 Apple Music アプリはありますか？</b></summary>
 
-ありません（2026 年時点）。Apple は Android スマートフォン向けと一部のスマートテレビ（Samsung、LG）向けに Apple Music を提供していますが、Android TV / Google TV のボックス向けには提供していません。AMTV は Apple 自身の Webプレーヤーを使って、その空白を埋めます。
+ありません（2026 年時点）。Apple は Android スマートフォン向けと一部のスマートテレビ（Samsung、LG）向けに Apple Music を提供していますが、Android TV / Google TV のボックス向けには提供していません。Encore は Apple 自身の Webプレーヤーを使って、その空白を埋めます。
 </details>
 
 <details><summary><b>合法ですか？DRM を破っているのですか？</b></summary>
 
-AMTV は DRM を回避したり、トークンを抜き出したりは**しません**。音楽はテレビに内蔵された Widevine を使い、Apple 公式の Webプレーヤーで再生されます。パソコンのブラウザで music.apple.com を使う場合とまったく同じです。ご自身の有料サブスクリプションが必要です。AMTV は独立した非公式のプロジェクトです。
+Encore は DRM を回避したり、トークンを抜き出したりは**しません**。音楽はテレビに内蔵された Widevine を使い、Apple 公式の Webプレーヤーで再生されます。パソコンのブラウザで music.apple.com を使う場合とまったく同じです。ご自身の有料サブスクリプションが必要です。Encore は独立した非公式のプロジェクトです。
 </details>
 
 <details><summary><b>手持ちの TV ボックスや Fire TV で動きますか？</b></summary>
@@ -165,7 +165,7 @@ AMTV は DRM を回避したり、トークンを抜き出したりは**しま�
 
 <details><summary><b>ロスレス、Dolby Atmos、ミュージックビデオは？</b></summary>
 
-AMTV が再生できるのは、Apple の Webプレーヤーが再生できるもの、つまり高音質の AAC です。ロスレスと Dolby Atmos は Web では利用できません。ミュージックビデオにはまだ対応していません。
+Encore が再生できるのは、Apple の Webプレーヤーが再生できるもの、つまり高音質の AAC です。ロスレスと Dolby Atmos は Web では利用できません。ミュージックビデオにはまだ対応していません。
 </details>
 
 <details><summary><b>初回の起動に 10 秒ほどかかるのはなぜですか？</b></summary>
@@ -196,7 +196,7 @@ Apple Music には、Apple ID の国のカタログが表示されます。サ�
 ## しくみ
 
 ```
-┌──────────────── AMTV (Android app) ────────────────┐
+┌──────────────── Encore (Android app) ────────────────┐
 │  WebView ── music.apple.com (Apple's web player)    │
 │    │          ├── MusicKit JS: your signed-in session│
 │    │          └── <audio> + Widevine: playback       │
@@ -209,7 +209,7 @@ Apple Music には、Apple ID の国のカタログが表示されます。サ�
 ```
 
 - **DRM の小細工もトークンの抽出もありません。** インターフェイスは、ページ自身のサインイン済み MusicKit セッションを通じて Apple の API に問い合わせ、Webサイトと同じように MusicKit で再生を開始します。
-- **Apple 自身のページは読み込まれたまま非表示になっています**（`display: none`）。プレーヤーを持っているのはこのページです。AMTV はこのページを動くアートワークのないページにとどめ、このページが自分のためだけに行うリクエスト（モーションアートワークの動画、独自のサムネイル、アナリティクス）を拒否します。低速なボックスでは、これがステーション開始までの 20 秒と 4 秒の差になりました。
+- **Apple 自身のページは読み込まれたまま非表示になっています**（`display: none`）。プレーヤーを持っているのはこのページです。Encore はこのページを動くアートワークのないページにとどめ、このページが自分のためだけに行うリクエスト（モーションアートワークの動画、独自のサムネイル、アナリティクス）を拒否します。低速なボックスでは、これがステーション開始までの 20 秒と 4 秒の差になりました。
 - **非力な GPU 向けの設計** — ぼかしフィルタや終わりのないアニメーションは使いません。「再生中」の背景は、曲ごとに 1 回だけ描いて引き伸ばす 64×36 のぼかしたキャンバスです。歌詞はフレームごとのループではなく、次の単語に合わせたタイマーで進みます。漂う動き、スクロールするキャプション、進行状況バーは 1 秒に 10 回の共通のティックで動き、一時停止したアニメーションを使って移動するため、1 ステップごとにページのレイヤーが作り直されることはありません。「再生中」タブのバーは、音楽の再生中かつ上部のバーが画面に出ているときだけ 1 秒に数回更新され、キー操作がないまま 1 分たつと止まります。Apple の非表示のページには、アニメーションを一切させません。
 - **正確な再生時間** — MusicKit は時間を秒単位の整数で返しますが、進行状況バーと時間表示はプレーヤーの正確な時間に従うため、表示が後戻りすることはありません。
 - **リモコンでのナビゲーション** — 小さなフォーカスエンジン：フォーカスできる項目の行、行ごとの位置の記憶、`transform` でスライドするシェルフ、端からのタブ切り替え、Webサイトモード用のマウスポインタ。
@@ -243,7 +243,7 @@ make                                   # → build/amtv.apk（自分のデバッ
 make install TV=192.168.1.50:5555      # adb で接続した TV ボックス。または local.mk に `TV = …` と書く
 make start
 
-make dev-install && make dev-start    # テスト用に、別アプリ「AMTV Dev」を並べてインストール（サインインとデータは別）
+make dev-install && make dev-start    # テスト用に、別アプリ「Encore Dev」を並べてインストール（サインインとデータは別）
 ```
 
 パスは上書きできます：`make SDK=/path/to/sdk BT=$SDK/build-tools/36.0.0`。
@@ -270,14 +270,14 @@ node tools/cdp.mjs shot screen.png             # または chrome://inspect で�
 
 ## クレジット
 
-- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — Android TV 用のネイティブな Apple Music クライアント。Apple の Web API に関する調査（ホーム、見つける、ラジオ、歌詞、お気に入りのエンドポイント）と、テレビ向け UX のアイデアが大いに役立ちました。コードはコピーしていません。あちらのプロジェクトはストリームを自前で復号しますが、AMTV はあえてそうせず、再生は Apple のプレーヤーに任せています。
-- [**Material Icons**](https://github.com/google/material-design-icons)（Apache License 2.0）— AMTV のアイコンセットのベースです。[NOTICE](NOTICE) を参照してください。
+- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — Android TV 用のネイティブな Apple Music クライアント。Apple の Web API に関する調査（ホーム、見つける、ラジオ、歌詞、お気に入りのエンドポイント）と、テレビ向け UX のアイデアが大いに役立ちました。コードはコピーしていません。あちらのプロジェクトはストリームを自前で復号しますが、Encore はあえてそうせず、再生は Apple のプレーヤーに任せています。
+- [**Material Icons**](https://github.com/google/material-design-icons)（Apache License 2.0）— Encore のアイコンセットのベースです。[NOTICE](NOTICE) を参照してください。
 - **翻訳** — フランス語は [NeoNathoon](https://github.com/NeoNathoon) によるものです。そのほかの言語はまだネイティブスピーカーによる確認を受けていません。修正はプルリクエストで歓迎します。
-- **Apple MusicKit on the Web** — AMTV が通信する、Apple のプレーヤーと API。
+- **Apple MusicKit on the Web** — Encore が通信する、Apple のプレーヤーと API。
 
 ## 法的事項
 
-AMTV は独立したオープンソースプロジェクトであり、**Apple Inc. と提携しておらず、Apple Inc. から許可も承認も受けていません。** Apple、Apple Music、Apple ID は Apple Inc. の商標であり、ここではこのアプリが何と連携して動作するかを説明するためにのみ使用しています。AMTV は Apple のフォント、アイコン、ロゴを含まず、DRM を改変したり回避したりせず、有効な Apple Music のサブスクリプションを必要とします。スクリーンショット内のアルバムアートワークはそれぞれの所有者に帰属し、説明のために表示しています。
+Encore は独立したオープンソースプロジェクトであり、**Apple Inc. と提携しておらず、Apple Inc. から許可も承認も受けていません。** Apple、Apple Music、Apple ID は Apple Inc. の商標であり、ここではこのアプリが何と連携して動作するかを説明するためにのみ使用しています。Encore は Apple のフォント、アイコン、ロゴを含まず、DRM を改変したり回避したりせず、有効な Apple Music のサブスクリプションを必要とします。スクリーンショット内のアルバムアートワークはそれぞれの所有者に帰属し、説明のために表示しています。
 
 ## ライセンス
 

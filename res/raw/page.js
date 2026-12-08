@@ -9,7 +9,7 @@
   var xopen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url) {
     var args = Array.prototype.slice.call(arguments);
-    if (MOTION.test(String(url)) && !window.__amtvMotion) args[1] = 'data:,';
+    if (MOTION.test(String(url)) && !window.__amtvMotion && !window.__amtvVideo) args[1] = 'data:,';
     return xopen.apply(this, args);
   };
   // Diagnostics for bug reports: a short log of sign-in events that survives reloads, including the
@@ -28,7 +28,7 @@
   var xfetch = window.fetch;
   window.fetch = function (input) {
     var url = String(typeof input === 'string' ? input : (input && input.url) || input);
-    if (MOTION.test(url) && !window.__amtvMotion) return Promise.resolve(new Response('', { status: 404 }));
+    if (MOTION.test(url) && !window.__amtvMotion && !window.__amtvVideo) return Promise.resolve(new Response('', { status: 404 }));
     var p = xfetch.apply(this, arguments);
     if (AUTH.test(url)) {
       var e = { ev: 'auth-service', url: url.replace(/\?.*/, '') };
