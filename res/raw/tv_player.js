@@ -1419,6 +1419,7 @@
 .vp-scr .vload { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; gap: 18px;
   font-size: 16px; color: rgba(255,255,255,.8); transition: opacity .4s ease; z-index: 3; }
 .vp-scr .vload.gone { opacity: 0; pointer-events: none; }
+.vp-scr .vload > div:last-child { white-space: pre-line; text-align: center; max-width: 70vw; line-height: 1.5; }
 .vp-scr .vload .ring { width: 44px; height: 44px; border-radius: 50%; border: 3px solid rgba(255,255,255,.18); border-top-color: #fff; animation: vpspin .9s linear infinite; }
 @keyframes vpspin { to { transform: rotate(360deg); } }
 .vp-scr .subbox, .subprev { position: absolute; left: 8%; right: 8%; bottom: 96px; text-align: center; pointer-events: none; z-index: 4; transition: bottom .3s ease, top .3s ease; }
@@ -1761,20 +1762,42 @@
       }))),
     });
 
+    // The picture is drawn on a surface behind the page: the poster and spinner cover the wait, and the
+    // player's retries (other Widevine level, other stream) and a final error are said here, not in a toast.
+    const a = item.attributes || {};
+    const poster = h('div', 'vposter');
+    if (a.artwork) poster.style.backgroundImage = 'url("' + T.art(a.artwork, 1280) + '")';
+    const loader = h('div', 'vload', h('div', 'ring'), h('div', null, T.t('Загрузка видео…')));
+    ui.vWrap.append(poster, loader);
+    let shown = false;
+    const reveal = () => { shown = true; poster.classList.add('gone'); loader.classList.add('gone'); };
+    const say = (text, spin) => {
+      poster.classList.remove('gone'); loader.classList.remove('gone');
+      loader.firstChild.hidden = !spin;
+      loader.lastChild.textContent = text;
+    };
+
     window.__amtvVideoEvent = (ev) => {
       if (!ev) return;
-      if (ev.type === 'tracks') {
+      if (ev.type === 'firstframe') reveal();
+      else if (ev.type === 'retry') {
+        shown = false;
+        say(T.t('Пробую другой способ…') + ' (' + ev.step + '/' + ev.of + ')', true);
+      } else if (ev.type === 'tracks') {
         qualities = ['auto'].concat(ev.heights || []);
         subTracks = ev.subtitles || [];
       } else if (ev.type === 'progress') {
         ui.progress(ev.pos, ev.dur);
       } else if (ev.type === 'state') {
         ui.playing(ev.playing);
+        if (ev.playing && !shown) setTimeout(() => { if (!shown) reveal(); }, 1500);   // frames are on the surface
       } else if (ev.type === 'cue') {
         ui.cue(ev.text);
       } else if (ev.type === 'error') {
-        // e.g. "ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED ← ...": the code alone on screen, the rest in Statistics.
-        T.toast(T.t('Не получилось включить') + ' · ' + String(ev.message || '').split(' ← ')[0].replace(/^ERROR_CODE_/, ''));
+        // e.g. "ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED ← ...": the code alone on screen, the rest in Statistics
+        // and in Settings → DRM diagnostics log.
+        const code = String(ev.message || '').split(' ← ')[0].split(':')[0].replace(/^ERROR_CODE_/, '');
+        say(T.t('Не получилось включить') + ' · ' + code + '\n' + T.t('Подробности: Настройки → Журнал диагностики DRM'), false);
         ui.wake();
       }
     };

@@ -188,6 +188,25 @@ public class NativePlayer {
     private boolean lastIsLibrary = false;
     private boolean triedFallback = false;
 
+    // Music videos: a ladder of ways to play, tried in order on an error or when no frame shows up.
+    //  0) Apple's video playlist with the device's own Widevine level (L1 where available)
+    //  1) the same with Widevine L3 (SW_SECURE_CRYPTO), what Apple's web license server is made for
+    //  2) the webPlayback ctrp asset with L3, when there is one
+    private static final class VideoTry {
+        final String url; final boolean l3;
+        VideoTry(String url, boolean l3) { this.url = url; this.l3 = l3; }
+    }
+    private final List<VideoTry> videoPlan = new ArrayList<>();
+    private int videoStep = 0;
+    private String vId, vDevToken, vUserToken;
+    private boolean vIsLibrary;
+    private List<String> vPrimaryKeys;
+    private boolean videoForceL3 = false;
+    private boolean videoFirstFrame = false;
+    private long videoStepAt = 0;
+    private volatile String lastVideoAltUrl = null;
+    private static final long VIDEO_FIRST_FRAME_MS = 25000;
+
     // Playback statistics (Settings → Playback statistics): what is really playing, sent to the page.
     private String streamSource = "";                 // which Apple endpoint the stream came from
     private String audioDecoder = "", videoDecoder = "";
@@ -201,6 +220,14 @@ public class NativePlayer {
         @Override
         public void run() {
             if (!videoActive && !audioActive) return;
+            if (videoActive && !videoFirstFrame && videoStepAt > 0
+                    && android.os.SystemClock.uptimeMillis() - videoStepAt > VIDEO_FIRST_FRAME_MS) {
+                videoStepAt = 0;
+                String why = "sin imagen en " + (VIDEO_FIRST_FRAME_MS / 1000) + "s (" + stateName(player.getPlaybackState())
+                        + (player.getVideoFormat() == null ? ", sin pista de video" : "") + ")";
+                diag("VIDEO_STALL", why);
+                if (!nextVideoStep("NO_FIRST_FRAME")) emitError("NO_FIRST_FRAME: " + why);
+            }
             long pos = Math.max(0, player.getCurrentPosition());
             long dur = Math.max(0, player.getDuration());
             sink.onEvent("{\"type\":\"progress\",\"pos\":" + pos + ",\"dur\":" + dur + "}");
@@ -233,6 +260,15 @@ public class NativePlayer {
             }
 
             @Override
+            public void onRenderedFirstFrame() {
+                if (videoActive && !videoFirstFrame) {
+                    videoFirstFrame = true;
+                    diag("VIDEO_OK", "primer cuadro (paso " + (videoStep + 1) + "/" + videoPlan.size() + ")");
+                    sink.onEvent("{\"type\":\"firstframe\"}");
+                }
+            }
+
+            @Override
             public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_ENDED && (audioActive || videoActive)) {
                     sink.onEvent("{\"type\":\"ended\"}");
@@ -254,6 +290,7 @@ public class NativePlayer {
                         + root.getClass().getSimpleName() + ": " + root.getMessage());
                 Log.w(TAG, "Playback error: " + error.getErrorCodeName() + " / " + error.getMessage(), error);
                 lastError = describe(error);
+                if (videoActive && nextVideoStep(error.getErrorCodeName())) return;
                 emitError(lastError);
                 if (audioActive && !triedFallback && fallbackHlsUrl != null) {
                     triedFallback = true;
@@ -387,9 +424,16 @@ public class NativePlayer {
                 }
                 // Every key of the video (audio, each resolution tier, key rotation) before Widevine starts
                 List<String> videoKeys = collectWidevineKeyUris(hlsUrl, devToken, userToken);
-                String keyUri = videoKeys.isEmpty() ? null : videoKeys.get(0);
-                diag("VIDEO", "id=" + id + " keys=" + videoKeys.size());
+                String alt = lastVideoAltUrl;
+                diag("VIDEO", "id=" + id + " keys=" + videoKeys.size() + " alt=" + (alt != null));
                 main.post(() -> {
+                    videoPlan.clear();
+                    videoPlan.add(new VideoTry(hlsUrl, false));
+                    videoPlan.add(new VideoTry(hlsUrl, true));
+                    if (alt != null && !alt.equals(hlsUrl)) videoPlan.add(new VideoTry(alt, true));
+                    videoStep = 0;
+                    vId = id; vIsLibrary = isLibrary; vDevToken = devToken; vUserToken = userToken;
+                    vPrimaryKeys = videoKeys;
                     resetStats("webPlayback (hls-playlist-url)");
                     videoActive = true;
                     audioActive = false;
@@ -403,13 +447,51 @@ public class NativePlayer {
                             .setPreferredVideoMimeTypes(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265)
                             .setMaxVideoSize(1920, 1080)
                             .build());
-                    startHls(hlsUrl, keyUri, null, videoKeys, id, isLibrary, devToken, userToken);
+                    startVideoStep();
                 });
             } catch (Exception e) {
                 Log.e(TAG, "playVideo failed", e);
                 main.post(() -> emitError("playVideo: " + e.getClass().getSimpleName() + ": " + e.getMessage()));
             }
         });
+    }
+
+    /** Starts the current step of the video ladder (main thread). */
+    private void startVideoStep() {
+        if (videoStep >= videoPlan.size()) return;
+        VideoTry t = videoPlan.get(videoStep);
+        videoForceL3 = t.l3;
+        videoFirstFrame = false;
+        videoStepAt = android.os.SystemClock.uptimeMillis();
+        diag("VIDEO_TRY", (videoStep + 1) + "/" + videoPlan.size() + " " + (t.l3 ? "L3" : "nivel nativo")
+                + (videoStep > 0 && !t.url.equals(videoPlan.get(0).url) ? " asset alterno" : ""));
+        if (vPrimaryKeys != null && t.url.equals(videoPlan.get(0).url)) {
+            String keyUri = vPrimaryKeys.isEmpty() ? null : vPrimaryKeys.get(0);
+            startHls(t.url, keyUri, null, vPrimaryKeys, vId, vIsLibrary, vDevToken, vUserToken);
+            return;
+        }
+        final int step = videoStep;
+        io.execute(() -> {
+            List<String> keys = collectWidevineKeyUris(t.url, vDevToken, vUserToken);
+            main.post(() -> {
+                if (!videoActive || videoStep != step) return;
+                startHls(t.url, keys.isEmpty() ? null : keys.get(0), null, keys, vId, vIsLibrary, vDevToken, vUserToken);
+            });
+        });
+    }
+
+    /** On a video error or no picture: the next way to play, if any is left. True when one was started. */
+    private boolean nextVideoStep(String reason) {
+        if (videoStep + 1 >= videoPlan.size()) return false;
+        long resumeAt = Math.max(0, player.getCurrentPosition());
+        videoStep++;
+        diag("FALLBACK", "video: " + reason + " -> paso " + (videoStep + 1) + "/" + videoPlan.size());
+        resetStats("webPlayback video (" + reason + " → " + (videoStep + 1) + "/" + videoPlan.size() + ")");
+        sink.onEvent("{\"type\":\"retry\",\"step\":" + (videoStep + 1) + ",\"of\":" + videoPlan.size()
+                + ",\"reason\":" + JSONObject.quote(reason) + "}");
+        startVideoStep();
+        if (resumeAt > 1000) player.seekTo(resumeAt);
+        return true;
     }
 
     public void playAudio(String jsonPayload) {
@@ -524,7 +606,7 @@ public class NativePlayer {
         // Widevine L3 (SW_SECURE_CRYPTO) for audio/Atmos, as on the web, so the license exchange matches Apple's.
         // Video keeps the device's native level (L1 where available) so HD/4K keys are permitted.
         // MultiKeyExoMediaDrm loads every key of the stream (Atmos: default + track) into each session.
-        final boolean forceL3 = !videoActive;
+        final boolean forceL3 = !videoActive || videoForceL3;
         ExoMediaDrm.Provider drmProvider = uuid -> {
             ExoMediaDrm base = FrameworkMediaDrm.DEFAULT_PROVIDER.acquireExoMediaDrm(uuid);
             if (forceL3) {
@@ -591,6 +673,8 @@ public class NativePlayer {
             player.clearMediaItems();
             boolean wasVideo = videoActive;
             videoActive = false;
+            videoStepAt = 0;
+            videoPlan.clear();
             audioActive = false;
             fallbackHlsUrl = null;
             fallbackKeyUri = null;
@@ -1036,6 +1120,7 @@ public class NativePlayer {
         JSONObject entry = songList.getJSONObject(0);
 
         if (isVideo) {
+            lastVideoAltUrl = null;
             JSONArray vAssets = entry.optJSONArray("assets");
             String ctrpUrl = null;
             StringBuilder flavors = new StringBuilder();
@@ -1051,8 +1136,11 @@ public class NativePlayer {
             }
             String direct = entry.optString("hls-playlist-url", "");
             diag("VID_ASSETS", "flavors=[" + flavors + "] ctrp=" + (ctrpUrl != null) + " hls=" + (!direct.isEmpty()));
-            if (ctrpUrl != null) return ctrpUrl;
+            // hls-playlist-url is the video's own master (video + audio + subtitles); a "ctrp" asset is
+            // usually an audio rendition, so it is kept only as the last resort of the ladder.
+            lastVideoAltUrl = !direct.isEmpty() ? ctrpUrl : null;
             if (!direct.isEmpty()) return direct;
+            if (ctrpUrl != null) return ctrpUrl;
         }
 
         String preferFlavor = "aac_64".equals(quality) ? "32:ctrp64" : "28:ctrp256";
