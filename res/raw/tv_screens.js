@@ -620,8 +620,6 @@
         ['alac_hires', 'Hi-Res Lossless (ALAC 24-bit / 192 kHz)'],
         ['highest', T.t('Максимальное (Авто Hi-Res)')],
       ]),
-      toggle(T.t('Статистика воспроизведения'), 'stats', T.t('Формат, кодек и битрейт поверх экрана')),
-      toggle(T.t('Подробная диагностика воспроизведения'), 'verboseDiag', T.t('Показывать шаги DRM, ключи и ошибки поверх плеера')),
       h('div', 'sethd', T.t('Клипы')),
       cycle(T.t('Видеоплеер'), 'videoEngine', [
         ['musickit', T.t('MusicKit — веб-плеер Apple')],
@@ -637,13 +635,24 @@
       item(T.t('Язык'), T.LANGS.map((l) => l[1]).join(' · '), () => T.menu(T.t('Язык'), T.LANGS.map(([id, name]) => (
         { label: name, on: id === T.lang, run: () => { if (id !== T.lang) T.setLang(id); } })))),
       ...now,
-      item(T.t('Диагностика обложек'), T.t('Что нашлось для анимированной обложки'), () => T.menu(T.t('Диагностика обложек'),
-        (T.art2.diag.length ? T.art2.diag.slice(-12) : [T.t('Пока пусто — включите песню')]).map((l) => ({ label: l, run: () => {} })))),
-      item(T.t('Журнал диагностики DRM'), T.t('Последние события Media3 / Widevine / Atmos'), () => {
-        const raw = (T.native.getPlaybackDiag && T.native.getPlaybackDiag()) || '';
-        const lines = raw ? raw.split('\n').slice(-18) : [T.t('Пока пусто — включите песню')];
-        T.menu(T.t('Журнал диагностики DRM'), lines.map((l) => ({ label: l, run: () => {} })));
-      }),
+      // Developer options: shown only after OK seven times on the Settings tab (tv_core.js, devTap).
+      ...(cfg.get('devMenu') ? [
+        h('div', 'sethd', T.t('Для разработчиков')),
+        toggle(T.t('Статистика воспроизведения'), 'stats', T.t('Формат, кодек и битрейт поверх экрана')),
+        toggle(T.t('Подробная диагностика воспроизведения'), 'verboseDiag', T.t('Показывать шаги DRM, ключи и ошибки поверх плеера')),
+        item(T.t('Диагностика обложек'), T.t('Что нашлось для анимированной обложки'), () => T.menu(T.t('Диагностика обложек'),
+          (T.art2.diag.length ? T.art2.diag.slice(-12) : [T.t('Пока пусто — включите песню')]).map((l) => ({ label: l, run: () => {} })))),
+        item(T.t('Журнал диагностики DRM'), T.t('Последние события Media3 / Widevine / Atmos'), () => {
+          const raw = (T.native.getPlaybackDiag && T.native.getPlaybackDiag()) || '';
+          const lines = raw ? raw.split('\n').slice(-18) : [T.t('Пока пусто — включите песню')];
+          T.menu(T.t('Журнал диагностики DRM'), lines.map((l) => ({ label: l, run: () => {} })));
+        }),
+        item(T.t('Скрыть параметры разработчика'), T.t('Снова: семь раз OK на вкладке настроек'), () => {
+          cfg.set('devMenu', false);
+          T.toast(T.t('Параметры разработчика скрыты'));
+          if (T.rebuildTab) T.rebuildTab('settings');
+        }),
+      ] : []),
       item(T.t('Обновить данные'), T.t('Сбросить кэш подборок и медиатеки'), () => { T.forget(''); T.toast(T.t('Кэш сброшен')); }),
       item(T.t('Выйти из Apple ID'), null, () => T.menu(T.t('Выйти из Apple ID?'), [
         { label: T.t('Отмена'), run: () => {} },
@@ -804,7 +813,17 @@
         }
         return got;
       };
-      const all = await every('/v1/catalog/{sf}/artists/' + x.id + '/albums', { limit: 100 });
+      // Music videos too: the view has only the top handful (Olivia Rodrigo's "drop dead" was missing although
+      // Search found it); the artist's own music-videos relationship has them all, a page at a time.
+      const [all, allVideos] = await Promise.all([
+        every('/v1/catalog/{sf}/artists/' + x.id + '/albums', { limit: 100 }),
+        every('/v1/catalog/{sf}/artists/' + x.id + '/music-videos', { limit: 25 }),
+      ]);
+      const vidById = new Map();
+      for (const mv of view('top-music-videos')) vidById.set(mv.id, mv);              // the top ones first
+      const byNewest = (m, n) => String(attrs(n).releaseDate || '').localeCompare(String(attrs(m).releaseDate || ''));
+      for (const mv of allVideos.slice().sort(byNewest)) if (!vidById.has(mv.id)) vidById.set(mv.id, mv);
+      const videos = [...vidById.values()];
       const byId = new Map();
       for (const al of view('full-albums').concat(all)) if (!byId.has(al.id)) byId.set(al.id, al);
       const albums = [...byId.values()], isSingle = (al) => attrs(al).isSingle || /- (single|ep)$/i.test(attrs(al).name || '');
@@ -821,7 +840,7 @@
           h('div', { class: 'btn red f', onok: () => T.playSongs(top, 0) }, T.icon('play'), T.t('Популярное')),
           h('div', { class: 'btn f', onok: () => { T.mk().shuffleMode = 1; T.playSongs(top.slice().sort(() => Math.random() - 0.5), 0); } }, T.icon('shuffle'), T.t('Перемешать'))) : null,
         songShelf(T.t('Популярные песни'), top),
-        T.shelf(T.t('Клипы'), view('top-music-videos'), { w: 220, h: 124 }),
+        T.shelf(T.t('Клипы'), videos, { w: 220, h: 124 }),
         T.shelf(T.t('Последний релиз'), view('latest-release'), { w: 160 }),
         T.shelf(T.t('Альбомы'), full),
         T.shelf(T.t('Синглы и EP'), singles.length ? singles : view('singles')),

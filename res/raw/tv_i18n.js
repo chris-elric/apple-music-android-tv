@@ -6,6 +6,13 @@
 window.__amtvI18n = {
 LANGS: [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français'], ['pt', 'Português'], ['ru', 'Русский'], ['hi', 'हिन्दी'], ['ja', '日本語'], ['zh', '简体中文']],
 en: {
+"Снова: семь раз OK на вкладке настроек": "To show them again: OK seven times on the Settings tab",
+"Скрыть параметры разработчика": "Hide developer options",
+"Для разработчиков": "For developers",
+"Скрыть параметры разработчика: ещё ": "Hide developer options: ",
+"Параметры разработчика: ещё ": "Developer options: ",
+"Параметры разработчика скрыты": "Developer options hidden",
+"Параметры разработчика включены": "Developer options on",
 "Артист": "Artist",
 "Ничего не найдено": "Nothing found",
 "Найти в списке": "Find in this list",
@@ -216,6 +223,13 @@ en: {
 "Язык": "Language"
 },
 de: {
+"Снова: семь раз OK на вкладке настроек": "Wieder anzeigen: siebenmal OK auf dem Einstellungen-Tab",
+"Скрыть параметры разработчика": "Entwickleroptionen ausblenden",
+"Для разработчиков": "Für Entwickler",
+"Скрыть параметры разработчика: ещё ": "Entwickleroptionen ausblenden: noch ",
+"Параметры разработчика: ещё ": "Entwickleroptionen: noch ",
+"Параметры разработчика скрыты": "Entwickleroptionen ausgeblendet",
+"Параметры разработчика включены": "Entwickleroptionen an",
 "Артист": "Künstler",
 "Ничего не найдено": "Nichts gefunden",
 "Найти в списке": "In dieser Liste suchen",
@@ -395,6 +409,13 @@ de: {
 "Язык": "Sprache"
 },
 es: {
+"Снова: семь раз OK на вкладке настроек": "Para volver a verlas: OK siete veces en la pestaña de Ajustes",
+"Скрыть параметры разработчика": "Ocultar opciones de desarrollador",
+"Для разработчиков": "Para desarrolladores",
+"Скрыть параметры разработчика: ещё ": "Ocultar opciones de desarrollador: faltan ",
+"Параметры разработчика: ещё ": "Opciones de desarrollador: faltan ",
+"Параметры разработчика скрыты": "Opciones de desarrollador ocultas",
+"Параметры разработчика включены": "Opciones de desarrollador activadas",
 "Артист": "Artista",
 "Ничего не найдено": "No se encontró nada",
 "Найти в списке": "Buscar en esta lista",
@@ -605,6 +626,13 @@ es: {
 "Язык": "Idioma"
 },
 fr: {
+"Снова: семь раз OK на вкладке настроек": "Pour les revoir : OK sept fois sur l’onglet Réglages",
+"Скрыть параметры разработчика": "Masquer les options pour les développeurs",
+"Для разработчиков": "Pour les développeurs",
+"Скрыть параметры разработчика: ещё ": "Masquer les options : encore ",
+"Параметры разработчика: ещё ": "Options pour les développeurs : encore ",
+"Параметры разработчика скрыты": "Options pour les développeurs masquées",
+"Параметры разработчика включены": "Options pour les développeurs activées",
 "Артист": "Artiste",
 "Ничего не найдено": "Aucun résultat",
 "Найти в списке": "Rechercher dans la liste",
@@ -784,6 +812,13 @@ fr: {
 "Язык": "Langue"
 },
 pt: {
+"Снова: семь раз OK на вкладке настроек": "Para mostrar de novo: OK sete vezes na aba Ajustes",
+"Скрыть параметры разработчика": "Ocultar opções do desenvolvedor",
+"Для разработчиков": "Para desenvolvedores",
+"Скрыть параметры разработчика: ещё ": "Ocultar opções do desenvolvedor: faltam ",
+"Параметры разработчика: ещё ": "Opções do desenvolvedor: faltam ",
+"Параметры разработчика скрыты": "Opções do desenvolvedor ocultas",
+"Параметры разработчика включены": "Opções do desenvolvedor ativadas",
 "Артист": "Artista",
 "Ничего не найдено": "Nada encontrado",
 "Найти в списке": "Buscar nesta lista",
@@ -963,6 +998,13 @@ pt: {
 "Язык": "Idioma"
 },
 hi: {
+"Снова: семь раз OK на вкладке настроек": "फिर से दिखाने के लिए: सेटिंग्स टैब पर सात बार OK",
+"Скрыть параметры разработчика": "डेवलपर विकल्प छिपाएँ",
+"Для разработчиков": "डेवलपर के लिए",
+"Скрыть параметры разработчика: ещё ": "डेवलपर विकल्प छिपाने में बाकी ",
+"Параметры разработчика: ещё ": "डेवलपर विकल्प: बाकी ",
+"Параметры разработчика скрыты": "डेवलपर विकल्प छिपाए गए",
+"Параметры разработчика включены": "डेवलपर विकल्प चालू",
 "Артист": "कलाकार",
 "Ничего не найдено": "कुछ नहीं मिला",
 "Найти в списке": "इस सूची में खोजें",
@@ -1102,6 +1144,13 @@ hi: {
 "Язык": "भाषा"
 },
 ja: {
+"Снова: семь раз OK на вкладке настроек": "再表示：設定タブでOKを7回",
+"Скрыть параметры разработчика": "開発者向けオプションを隠す",
+"Для разработчиков": "開発者向け",
+"Скрыть параметры разработчика: ещё ": "開発者向けオプションを隠すまであと ",
+"Параметры разработчика: ещё ": "開発者向けオプションまであと ",
+"Параметры разработчика скрыты": "開発者向けオプションを非表示",
+"Параметры разработчика включены": "開発者向けオプションを表示",
 "Артист": "アーティスト",
 "Ничего не найдено": "見つかりません",
 "Найти в списке": "このリスト内を検索",
@@ -1241,6 +1290,13 @@ ja: {
 "Язык": "言語"
 },
 zh: {
+"Снова: семь раз OK на вкладке настроек": "再次显示：在设置标签上按 OK 七次",
+"Скрыть параметры разработчика": "隐藏开发者选项",
+"Для разработчиков": "开发者",
+"Скрыть параметры разработчика: ещё ": "隐藏开发者选项：还差 ",
+"Параметры разработчика: ещё ": "开发者选项：还差 ",
+"Параметры разработчика скрыты": "已隐藏开发者选项",
+"Параметры разработчика включены": "已开启开发者选项",
 "Артист": "艺人",
 "Ничего не найдено": "未找到",
 "Найти в списке": "在此列表中查找",

@@ -488,7 +488,7 @@
     s.marquee = marquee;                                       // (for tools/cdp.mjs experiments)
     // Leaving this screen (another tab): the video, its decoder and its network traffic are let go at once —
     // a hidden video cannot be fed, stalls, and its retries starve the music. It starts afresh on return.
-    s.onhide = () => { dropVideo(); };
+    s.onhide = () => { dropVideo(); ensureStill(itemKey); };
     s.onshow = () => {
       applyScale();
       if (motionNp && !vidEl && motionNp.key === itemKey) setTimeout(() => { if (!s.el.hidden) startMotion(motionNp.np, motionNp.key); }, 300);
@@ -805,8 +805,20 @@
     let waiting = false, curArtUrl = '', waitTimer = 0;
     const setWaiting = (on) => { waiting = on; s.el.classList.toggle('waiting', on); if (!on) clearTimeout(waitTimer); };
     // No animated cover (or it failed): the ordinary way — the still, and the field made from it.
+    // With an animated cover the still was never drawn (the video covered it). Once the video is let go (another
+    // tab, an error) the still goes under it, or the cover was left empty — only the colour field — on return.
+    function ensureStill(key) {
+      if (itemKey !== key || !curArtUrl || paneA.classList.contains('on') || paneB.classList.contains('on')) return;
+      const url = curArtUrl;
+      loadImg(url).then((img) => {
+        if (itemKey !== key || !img || paneA.classList.contains('on') || paneB.classList.contains('on')) return;
+        showImg(img, url, !lastSoft);                          // keep the field made from the video, if any
+        if (motionNp && motionNp.key === key) hqStill(motionNp.np, key);
+      });
+    }
     function fallbackStill(key) {
-      if (itemKey !== key || !waiting) return;
+      if (itemKey !== key) return;
+      if (!waiting) { ensureStill(key); return; }
       setWaiting(false);
       const url = curArtUrl;
       loadImg(url).then((img) => {

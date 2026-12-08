@@ -12,16 +12,17 @@
 ### Dolby Atmos and Lossless
 - **Dolby Atmos** (E-AC-3 JOC, passed through to your receiver or soundbar) and **ALAC Lossless / Hi-Res** through the built-in player (Settings → Dolby Atmos, Audio quality).
 - Every Atmos variant is checked for a Widevine key, in both of the forms Apple uses. Songs whose Atmos Apple offers only to its own devices (FairPlay) play in AAC with a clear notice instead of an error.
-- **Playback statistics** (codec, bitrate, decoder, output) and **detailed playback diagnostics** (DRM steps, keys, errors) can be shown over the player, and there is a DRM log in Settings.
+- **Developer options**, hidden from everyday use: press OK **seven times** on the Settings tab to show playback statistics (codec, bitrate, decoder, output), detailed playback diagnostics (DRM steps, keys, errors), the cover diagnostics and the DRM log. Seven more hide them again.
 
 ### Everyday things
 - **Find** in albums, playlists (Favourite Songs included) and every Library section: type a few letters and the list filters as you type.
 - Album pages: the **artist** is a button at the top, next to Play and Shuffle.
-- Artist pages: a full-width, full-resolution photo that the navigation no longer covers, and it comes back when you scroll up again.
+- Artist pages: a full-width, full-resolution photo that the navigation no longer covers, and it comes back when you scroll up again; **every** music video of the artist is listed, not only the top handful.
 
 ### Fixes
 - **Sign-in had to be done two or three times.** One Apple window at a time; closing it without finishing brings you back to the sign-in screen; a fresh session replaces a stale one left on the site; a session that drops right after signing in is recovered once.
 - The "This is how subtitles will look" sample stayed on screen over the video.
+- Now Playing could come back without its cover (only the colour field) after visiting another tab while an animated cover played.
 - Music videos stayed grey (the hidden site's page background covered the picture), kept loading for ever, or failed with "Provided content key is not in license" (Apple's init segments carry an all-zero key ID).
 - Atmos songs of the same album played in AAC (the track key in its bare ISO-23001-7 form was not recognised).
 

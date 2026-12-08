@@ -72,7 +72,7 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 - 💿 **Páginas de álbum, playlist y artista** — Reproducir, Aleatorio, Agregar a la biblioteca; las canciones populares aparecen marcadas como en Apple Music.
 - 🎵 **En reproducción** — portada grande, cambios de canción suaves, fondo teñido con el color de la portada; los controles se ocultan solos, **←/→ cambian de canción** mientras están ocultos, y el avance por la canción se hace con un control deslizante fluido. Los títulos largos se desplazan; la portada, el título, el artista y el reloj flotan lentamente juntos, para que nada quede marcado en la pantalla. El protector de pantalla del televisor no aparece mientras suena música, y mientras tanto las barras de la pestaña En reproducción se mueven.
 - 🎬 **Videos musicales (v1.2)** — un reproductor integrado (Media3 / ExoPlayer, Widevine) hasta 1080p H.264, o el reproductor web de Apple (Configuración → Reproductor de video). Calidad, **Formato de imagen** (proporción original, zoom o estirar) y subtítulos con tu propio estilo (fuente, tamaño, color, fondo, borde, posición).
-- 🔊 **Dolby Atmos y Lossless (v1.2)** — Atmos (E-AC-3 JOC, enviado tal cual a tu receptor o barra de sonido) y ALAC Lossless / Hi-Res con el reproductor integrado; las canciones cuyo Atmos Apple solo ofrece para sus dispositivos suenan en AAC con un aviso. **Estadísticas de reproducción** y **diagnóstico detallado** cuando los necesites.
+- 🔊 **Dolby Atmos y Lossless (v1.2)** — Atmos (E-AC-3 JOC, enviado tal cual a tu receptor o barra de sonido) y ALAC Lossless / Hi-Res con el reproductor integrado; las canciones cuyo Atmos Apple solo ofrece para sus dispositivos suenan en AAC con un aviso. **Estadísticas de reproducción** y **diagnóstico detallado** entre las opciones de desarrollador ocultas (OK siete veces en la pestaña de Ajustes).
 - 🔎 **Buscar en listas (v1.2)** — en álbumes, playlists y cada sección de la Biblioteca, la lista se filtra mientras escribes.
 - ⭐ **Favoritos** — la estrella del reproductor (la misma que ⭐ en Apple Music).
 - 📝 **Letra** — la letra de Apple Music sincronizada palabra por palabra (actívala con el botón de letra del reproductor).
@@ -206,7 +206,7 @@ Apple Music muestra el catálogo del país de tu Apple ID. Antes de que inicies 
 | No hay sonido o aparece “No se pudo reproducir” | Tu dispositivo necesita Widevine (todos los televisores certificados por Google lo tienen). Comprueba que tu suscripción esté activa en music.apple.com. |
 | Aparece el puntero en lugar de la interfaz de TV | Presiona **Atrás**: vuelve del modo sitio web a la interfaz de TV. |
 | Algo se ve mal después de una actualización | Configuración → **Actualizar datos**, o borra el almacenamiento de la app en la configuración de Android (tendrás que volver a iniciar sesión). |
-| Un video o una canción Atmos no se reproduce | Configuración → **Diagnóstico detallado de reproducción**, vuelve a intentarlo y mira (o toma foto de) las líneas rojas y ámbar; Configuración → **Registro de diagnóstico DRM** guarda las últimas. |
+| Un video o una canción Atmos no se reproduce | Presiona OK **siete veces** en la pestaña de Ajustes para ver las opciones de desarrollador, activa **Diagnóstico detallado de reproducción**, vuelve a intentarlo y mira (o toma foto de) las líneas rojas y ámbar; **Registro de diagnóstico DRM** guarda las últimas. |
 | Un video se ve estirado o con barras | En el reproductor, **Formato de imagen**: Original (predeterminado), Zoom o Estirar. |
 
 ## Cómo funciona

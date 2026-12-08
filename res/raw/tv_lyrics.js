@@ -13,7 +13,7 @@
 
   // ---------------------------------------------------------------- settings
   const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256', stats: false,
-    videoEngine: 'musickit', subfont: '', verboseDiag: false, videoScale: 'fit' };
+    videoEngine: 'musickit', subfont: '', verboseDiag: false, videoScale: 'fit', devMenu: false };
   const cfgVals = {};
   T.cfg = {
     stamp: 0,
@@ -39,6 +39,10 @@
       if (k === 'atmos' || k === 'audioQuality') {
         try { T.native.updateAudioSettings && T.native.updateAudioSettings(!!this.get('atmos'), this.get('audioQuality')); } catch (e) {}
       }
+      if (k === 'devMenu' && !v) {                           // hiding them turns their overlays off too
+        this.set('stats', false);
+        this.set('verboseDiag', false);
+      }
       if (k === 'verboseDiag') {
         try { T.native.setVerboseDiag && T.native.setVerboseDiag(!!v); } catch (e) {}
         try { T.setDiagOverlay && T.setDiagOverlay(!!v); } catch (e) {}
@@ -46,6 +50,10 @@
       return v;
     },
   };
+  if (!T.cfg.get('devMenu')) {
+    if (T.cfg.get('stats')) T.cfg.set('stats', false);
+    if (T.cfg.get('verboseDiag')) T.cfg.set('verboseDiag', false);
+  }
   try {
     if (T.native.updateAudioSettings) T.native.updateAudioSettings(!!T.cfg.get('atmos'), T.cfg.get('audioQuality'));
     if (T.native.setVerboseDiag) T.native.setVerboseDiag(!!T.cfg.get('verboseDiag'));

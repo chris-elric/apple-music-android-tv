@@ -605,8 +605,27 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   const tabEls = {};
   // Tabs open as soon as focus rests on them (no OK needed); the short wait skips the ones passed over.
   let tabTimer = 0;
+  // Developer options (statistics, diagnostics, DRM log) stay hidden from everyday use: OK seven times in a row
+  // on the Settings tab shows them (a countdown says how many are left), seven more hide them again.
+  const DEV_TAPS = 7;
+  let devTaps = 0, devTapAt = 0;
+  function devTap() {
+    const now = Date.now();
+    devTaps = now - devTapAt < 1500 ? devTaps + 1 : 1;
+    devTapAt = now;
+    if (!T.cfg) return;
+    const on = !!T.cfg.get('devMenu');
+    if (devTaps >= DEV_TAPS) {
+      devTaps = 0;
+      T.cfg.set('devMenu', !on);
+      T.toast(on ? T.t('Параметры разработчика скрыты') : T.t('Параметры разработчика включены'));
+      if (T.rebuildTab) T.rebuildTab('settings');
+    } else if (devTaps >= 3) {
+      T.toast((on ? T.t('Скрыть параметры разработчика: ещё ') : T.t('Параметры разработчика: ещё ')) + (DEV_TAPS - devTaps));
+    }
+  }
   for (const [id, label, icon] of TABS) {
-    const t = h('div', { class: 'tab f', onok: () => T.tab(id), onfocus: () => {
+    const t = h('div', { class: 'tab f', onok: () => { if (id === 'settings') devTap(); T.tab(id); }, onfocus: () => {
       clearTimeout(tabTimer);
       tabTimer = setTimeout(() => { if (cur === t && id !== tab) T.tab(id); }, 500);
     } },

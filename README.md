@@ -74,7 +74,7 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 - 🖼️ **Covers** — the sharpest cover of the exact edition (up to 3000 px), explicit-version preference, and **animated covers**: downloaded once and looped from memory, at the quality your screen needs, so there is no network traffic or stutter while it plays.
 - 🎵 **Now Playing (v1.1)** — a full-screen view in the style of AirPlay Speaker: a slowly drifting, softly blurred colour field from the cover, SF Pro type and controls on a glass panel that hide by themselves; **←/→ skip tracks** and **5-second seek** while they are hidden. While an animated cover is looked for you see dark grey and a small spinner; the blur is then built once from the video. Settings → layout switches to the **classic layout** (cover on the left, lyrics beside it). Long titles scroll and the text slowly floats, so nothing is burned into the screen. The TV's screensaver stays away while music plays.
 - 🎬 **Music videos (v1.2)** — a built-in player (Media3 / ExoPlayer, Widevine) up to 1080p H.264, or Apple's own web player (Settings → Video player). Quality, **Picture** (original proportions, zoom or stretch), subtitles in your own style (font, size, colour, background, edge, position).
-- 🔊 **Dolby Atmos & Lossless (v1.2)** — Atmos (E-AC-3 JOC, passed through to your AV receiver or soundbar) and ALAC Lossless / Hi-Res through the built-in player; songs whose Atmos Apple offers only to its own devices play in AAC with a notice. **Playback statistics** and **detailed diagnostics** on demand.
+- 🔊 **Dolby Atmos & Lossless (v1.2)** — Atmos (E-AC-3 JOC, passed through to your AV receiver or soundbar) and ALAC Lossless / Hi-Res through the built-in player; songs whose Atmos Apple offers only to its own devices play in AAC with a notice. **Playback statistics** and **detailed diagnostics** among the hidden developer options (OK seven times on the Settings tab).
 - 🔎 **Find in lists (v1.2)** — in albums, playlists and every Library section, the list filters as you type.
 - ⭐ **Favorites** — the star in the player (same as ⭐ in Apple Music).
 - 🗣️ **Voice & automation hooks** — start a station or skip tracks from outside the app (see [Automation](#voice-assistants--automation)); works with the open-source voice remote [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice).
@@ -207,7 +207,7 @@ Apple Music shows the catalog of your Apple ID's country. Before you sign in, th
 | No sound, or “Couldn't start playback” | Your device needs Widevine (all Google-certified TVs have it). Check that your subscription is active on music.apple.com. |
 | The pointer appears instead of the TV interface | Press **Back** — it returns from website mode to the TV interface. |
 | Something looks wrong after an update | Settings → **Refresh data**, or clear the app's storage in Android settings (you will need to sign in again). |
-| A video or an Atmos song doesn't play | Settings → **Detailed playback diagnostics**, try again and look at (or photograph) the red and amber lines; Settings → **DRM diagnostics log** keeps the last ones. |
+| A video or an Atmos song doesn't play | Press OK **seven times** on the Settings tab to show the developer options, turn on **Detailed playback diagnostics**, try again and look at (or photograph) the red and amber lines; **DRM diagnostics log** keeps the last ones. |
 | A video looks stretched or has bars | In the player, **Picture**: Original (default), Zoom or Stretch. |
 
 ## How it works
