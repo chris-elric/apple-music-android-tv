@@ -1,11 +1,16 @@
 package com.megarohas.amtv;
 
 import android.app.Activity;
+import android.media.DeniedByServerException;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
+import android.media.MediaCryptoException;
+import android.media.MediaDrmException;
+import android.media.NotProvisionedException;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PersistableBundle;
 import android.util.Base64;
 import android.util.Log;
 import android.view.SurfaceView;
@@ -28,15 +33,13 @@ import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.TransferListener;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.decoder.CryptoConfig;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.analytics.PlayerId;
 import androidx.media3.exoplayer.drm.DefaultDrmSessionManager;
-import androidx.media3.exoplayer.drm.DrmSession;
-import androidx.media3.exoplayer.drm.DrmSessionEventListener;
-import androidx.media3.exoplayer.drm.DrmSessionManager;
 import androidx.media3.exoplayer.drm.ExoMediaDrm;
 import androidx.media3.exoplayer.drm.FrameworkMediaDrm;
 import androidx.media3.exoplayer.drm.MediaDrmCallback;
@@ -64,8 +67,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -100,10 +107,6 @@ public class NativePlayer {
                     + "|URI=\"(data:[^\"]+)\"[^\r\n]*?KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"",
             Pattern.CASE_INSENSITIVE
     );
-    private static final Pattern ISO_KEY_URI = Pattern.compile(
-            "#EXT-X-KEY:[^\r\n]*METHOD=ISO-23001-7[^\r\n]*URI=\"(data:[^\"]+)\"",
-            Pattern.CASE_INSENSITIVE
-    );
     private static final Pattern SESSION_KEY_INFO = Pattern.compile(
             "#EXT-X-SESSION-DATA:[^\r\n]*DATA-ID=\"com\\.apple\\.hls\\.AudioSessionKeyInfo\"[^\r\n]*VALUE=\"([^\"]+)\"",
             Pattern.CASE_INSENSITIVE
@@ -121,6 +124,7 @@ public class NativePlayer {
     private final EventSink sink;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService drmIo = Executors.newCachedThreadPool();   // extra-key license requests
     private final DefaultTrackSelector trackSelector;
     private final ExoPlayer player;
 
@@ -203,7 +207,7 @@ public class NativePlayer {
                     Log.i(TAG, "Atmos failed; falling back to standard Widevine webPlayback HLS stream");
                     applyAudioTrackPrefs(false, "aac_256");
                     resetStats("webPlayback (" + error.getErrorCodeName() + " → fallback)");
-                    startHls(fallbackHlsUrl, fallbackKeyUri, null, lastAdamId, lastIsLibrary, lastDevToken, lastUserToken);
+                    startHls(fallbackHlsUrl, fallbackKeyUri, null, null, lastAdamId, lastIsLibrary, lastDevToken, lastUserToken);
                 }
             }
 
@@ -324,7 +328,9 @@ public class NativePlayer {
                     main.post(() -> emitError("webPlayback: no hls-playlist-url for video " + id));
                     return;
                 }
-                String keyUri = probeWidevineKeyUri(hlsUrl, devToken, userToken);
+                // Every key of the video (audio, each resolution tier, key rotation) before Widevine starts
+                List<String> videoKeys = collectWidevineKeyUris(hlsUrl, devToken, userToken);
+                String keyUri = videoKeys.isEmpty() ? null : videoKeys.get(0);
                 main.post(() -> {
                     resetStats("webPlayback (hls-playlist-url)");
                     videoActive = true;
@@ -334,7 +340,7 @@ public class NativePlayer {
                     fallbackKeyUri = null;
                     sink.onVideoMode(true);
                     applyAudioTrackPrefs(atmosEnabled, audioQuality);
-                    startHls(hlsUrl, keyUri, null, id, isLibrary, devToken, userToken);
+                    startHls(hlsUrl, keyUri, null, videoKeys, id, isLibrary, devToken, userToken);
                 });
             } catch (Exception e) {
                 Log.e(TAG, "playVideo failed", e);
@@ -362,7 +368,10 @@ public class NativePlayer {
 
                 // 1) Resolve standard Widevine HLS stream from webPlayback (also serves as safe fallback)
                 String standardUrl = resolveWebPlayback(id, catalogId, isLibrary, devToken, userToken, false, quality);
-                String standardKeyUri = standardUrl != null ? probeWidevineKeyUri(standardUrl, devToken, userToken) : null;
+                List<String> standardKeys = standardUrl != null
+                        ? collectWidevineKeyUris(standardUrl, devToken, userToken)
+                        : Collections.<String>emptyList();
+                String standardKeyUri = standardKeys.isEmpty() ? null : standardKeys.get(0);
 
                 // 2) FocalSonic Atmos path: query extendedAssetUrls.enhancedHls, extract ec-3 variant + track KID
                 AtmosContext atmosCtx = null;
@@ -408,7 +417,8 @@ public class NativePlayer {
                     lastUserToken = userToken;
                     sink.onVideoMode(false);
                     applyAudioTrackPrefs(finalAtmos != null, quality);
-                    startHls(finalPrimary, finalPrimaryKey, finalAtmos, finalLicenseId, finalIsLibrary, devToken, userToken);
+                    startHls(finalPrimary, finalPrimaryKey, finalAtmos, finalAtmos != null ? null : standardKeys,
+                            finalLicenseId, finalIsLibrary, devToken, userToken);
                 });
             } catch (Exception e) {
                 Log.e(TAG, "playAudio failed", e);
@@ -420,6 +430,7 @@ public class NativePlayer {
             String hlsUrl,
             String fallbackUri,
             @Nullable AtmosContext atmosCtx,
+            @Nullable List<String> knownKeyUris,
             String adamId,
             boolean isLibrary,
             String devToken,
@@ -442,24 +453,23 @@ public class NativePlayer {
                 ? new AtmosPatchingDataSource.Factory(playlistFactory, atmosCtx.keyMap, atmosCtx.mapUrlToKid)
                 : playlistFactory;
 
-        // Widevine L3 (SW_SECURE_CRYPTO) everywhere, as on the web, so the license exchange matches Apple's
+        AppleWidevineCallback drmCallback = new AppleWidevineCallback(
+                hlsUrl, adamId, isLibrary, fallbackUri, atmosCtx, knownKeyUris, devToken, userToken);
+
+        // Widevine L3 (SW_SECURE_CRYPTO) everywhere, as on the web, so the license exchange matches Apple's.
+        // MultiKeyExoMediaDrm loads every key of the stream (Atmos: default + track) into each session.
         ExoMediaDrm.Provider drmProvider = uuid -> {
-            ExoMediaDrm m = FrameworkMediaDrm.DEFAULT_PROVIDER.acquireExoMediaDrm(uuid);
-            try { m.setPropertyString("securityLevel", "L3"); } catch (Exception ignored) {}
-            return m;
+            ExoMediaDrm base = FrameworkMediaDrm.DEFAULT_PROVIDER.acquireExoMediaDrm(uuid);
+            try { base.setPropertyString("securityLevel", "L3"); } catch (Exception ignored) {}
+            return new MultiKeyExoMediaDrm(base, drmCallback, drmIo);
         };
 
-        // MultiSession + no keepalive timeout: music videos (separate audio/video keys) and the two Atmos
-        // licenses each keep their own session instead of evicting one another.
-        DefaultDrmSessionManager baseDrm = new DefaultDrmSessionManager.Builder()
+        // MultiSession + no keepalive timeout: sessions are not evicted while the stream plays.
+        DefaultDrmSessionManager drmManager = new DefaultDrmSessionManager.Builder()
                 .setUuidAndExoMediaDrmProvider(C.WIDEVINE_UUID, drmProvider)
                 .setMultiSession(true)
                 .setSessionKeepaliveMs(C.TIME_UNSET)
-                .build(new AppleWidevineCallback(hlsUrl, adamId, isLibrary, fallbackUri, atmosCtx, devToken, userToken));
-
-        DrmSessionManager drmManager = atmosCtx != null
-                ? new AtmosDualDrmSessionManager(baseDrm, atmosCtx.trackPsshBytes)
-                : baseDrm;
+                .build(drmCallback);
 
         HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(dsFactory)
                 .setDrmSessionManagerProvider(mediaItem -> drmManager);
@@ -521,6 +531,7 @@ public class NativePlayer {
     public void release() {
         stop();
         io.shutdownNow();
+        drmIo.shutdownNow();
         main.post(player::release);
     }
 
@@ -943,36 +954,6 @@ public class NativePlayer {
         return fallback != null && !fallback.isEmpty() ? fallback : null;
     }
 
-    private String probeWidevineKeyUri(String playlistUrl, String devToken, String userToken) {
-        try {
-            String text = getText(playlistUrl, devToken, userToken);
-            String direct = extractWidevineUri(text);
-            if (direct != null) return direct;
-
-            String base = playlistUrl.substring(0, playlistUrl.lastIndexOf('/') + 1);
-            for (String rawLine : text.split("\r?\n")) {
-                String line = rawLine.trim();
-                String child = null;
-                if (line.startsWith("#EXT-X-MEDIA:") && line.contains("URI=\"")) {
-                    int s = line.indexOf("URI=\"") + 5;
-                    int e = line.indexOf('"', s);
-                    if (e > s) child = line.substring(s, e);
-                } else if (!line.isEmpty() && !line.startsWith("#") && line.contains(".m3u8")) {
-                    child = line;
-                }
-                if (child != null) {
-                    String childUrl = child.startsWith("http") ? child : base + child;
-                    String childText = getText(childUrl, devToken, userToken);
-                    String found = extractWidevineUri(childText);
-                    if (found != null) return found;
-                }
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "probeWidevineKeyUri failed: " + e.getMessage());
-        }
-        return null;
-    }
-
     private static List<String> extractAllWidevineUris(String m3u8) {
         List<String> out = new ArrayList<>();
         if (m3u8 == null) return out;
@@ -1074,15 +1055,6 @@ public class NativePlayer {
         return null;
     }
 
-    private static String extractWidevineUri(String m3u8) {
-        if (m3u8 == null) return null;
-        Matcher m = WV_KEY_URI.matcher(m3u8);
-        if (m.find()) return m.group(1) != null ? m.group(1) : m.group(2);
-        // Apple's own form: METHOD=ISO-23001-7 with no KEYFORMAT and a bare key ID (its original URI)
-        Matcher m2 = ISO_KEY_URI.matcher(m3u8);
-        if (m2.find()) return m2.group(1);
-        return null;
-    }
 
     // ---- HTTP helpers ----
 
@@ -1391,73 +1363,142 @@ public class NativePlayer {
         }
     }
 
-    // ---- Dual Widevine session manager: pre-acquires both default Atmos & per-track licenses ----
+    // ---- MultiKeyExoMediaDrm: every key of the stream into each Widevine session ----
 
-    private static final class AtmosDualDrmSessionManager implements DrmSessionManager {
-        private final DefaultDrmSessionManager delegate;
-        private final Format defaultAtmosFormat;
-        @Nullable private final Format trackAtmosFormat;
-        @Nullable private DrmSessionReference defaultRef;
-        @Nullable private DrmSessionReference trackRef;
+    private static String bytesToHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) sb.append(String.format("%02x", b & 0xff));
+        return sb.toString();
+    }
 
-        AtmosDualDrmSessionManager(DefaultDrmSessionManager delegate, @Nullable byte[] trackPsshBytes) {
+    // The (first) key ID in a Widevine 'pssh' box: v1 lists it in the box header; v0 carries it in the
+    // WidevinePsshData protobuf (field 2, 16 bytes: 0x12 0x10 <kid>), after the algorithm field if present.
+    @Nullable
+    static byte[] kidOfPssh(@Nullable byte[] pssh) {
+        if (pssh == null || pssh.length < 32 || pssh[4] != 'p' || pssh[5] != 's' || pssh[6] != 's' || pssh[7] != 'h') return null;
+        int version = pssh[8] & 0xff;
+        int at = 28;
+        if (version >= 1) {
+            int kidCount = ((pssh[28] & 0xff) << 24) | ((pssh[29] & 0xff) << 16) | ((pssh[30] & 0xff) << 8) | (pssh[31] & 0xff);
+            if (kidCount > 0 && pssh.length >= 48) return Arrays.copyOfRange(pssh, 32, 48);
+            at = 32 + 16 * Math.max(0, kidCount);
+        }
+        if (pssh.length < at + 4) return null;
+        int dataStart = at + 4;
+        int dataEnd = Math.min(pssh.length, dataStart + (((pssh[at] & 0xff) << 24) | ((pssh[at + 1] & 0xff) << 16) | ((pssh[at + 2] & 0xff) << 8) | (pssh[at + 3] & 0xff)));
+        for (int i = dataStart; i + 18 <= dataEnd; i++) {
+            if (pssh[i] == 0x12 && pssh[i + 1] == 0x10) return Arrays.copyOfRange(pssh, i + 2, i + 18);
+        }
+        return null;
+    }
+
+    /**
+     * Wraps FrameworkMediaDrm: once a session has its own license (provideKeyResponse), the licenses of every
+     * other key of the stream are requested and loaded into that same session, so one decoder can decrypt
+     * samples under any of them (Atmos: default + track key; music videos: audio, each tier, rotation).
+     * Requests for keys ExoPlayer asks for itself are not repeated. A key that fails is skipped.
+     */
+    private static final class MultiKeyExoMediaDrm implements ExoMediaDrm {
+        private static final long EXTRA_KEYS_BUDGET_MS = 8000;    // runs on the playback thread: keep it short
+
+        private final ExoMediaDrm delegate;
+        private final AppleWidevineCallback callback;
+        private final ExecutorService drmIo;
+        private final ConcurrentHashMap<String, Set<String>> loadedPerSession = new ConcurrentHashMap<>();
+
+        MultiKeyExoMediaDrm(ExoMediaDrm delegate, AppleWidevineCallback callback, ExecutorService drmIo) {
             this.delegate = delegate;
-            DrmInitData.SchemeData defScheme = new DrmInitData.SchemeData(
-                    C.WIDEVINE_UUID, MimeTypes.VIDEO_MP4, DEFAULT_ATMOS_PSSH_BYTES);
-            this.defaultAtmosFormat = new Format.Builder()
-                    .setSampleMimeType(MimeTypes.AUDIO_E_AC3_JOC)
-                    .setDrmInitData(new DrmInitData("cenc", defScheme))
-                    .build();
-            if (trackPsshBytes != null) {
-                DrmInitData.SchemeData trkScheme = new DrmInitData.SchemeData(
-                        C.WIDEVINE_UUID, MimeTypes.VIDEO_MP4, trackPsshBytes);
-                this.trackAtmosFormat = new Format.Builder()
-                        .setSampleMimeType(MimeTypes.AUDIO_E_AC3_JOC)
-                        .setDrmInitData(new DrmInitData("cenc", trkScheme))
-                        .build();
-            } else {
-                this.trackAtmosFormat = null;
+            this.callback = callback;
+            this.drmIo = drmIo;
+        }
+
+        private static String sidKey(byte[] sessionId) { return Base64.encodeToString(sessionId, Base64.NO_WRAP); }
+
+        private Set<String> loaded(byte[] sessionId) {
+            return loadedPerSession.computeIfAbsent(sidKey(sessionId), k -> Collections.newSetFromMap(new ConcurrentHashMap<>()));
+        }
+
+        @Override
+        public byte[] openSession() throws MediaDrmException {
+            byte[] sid = delegate.openSession();
+            loaded(sid);
+            return sid;
+        }
+
+        @Override
+        public void closeSession(byte[] sessionId) {
+            loadedPerSession.remove(sidKey(sessionId));
+            delegate.closeSession(sessionId);
+        }
+
+        @Override
+        public KeyRequest getKeyRequest(byte[] scope, @Nullable List<DrmInitData.SchemeData> schemeDatas, int keyType,
+                                        @Nullable HashMap<String, String> optionalParameters) throws NotProvisionedException {
+            // The key(s) ExoPlayer asks for itself: not to be requested again as extras
+            if (schemeDatas != null) {
+                Set<String> l = loaded(scope);
+                for (DrmInitData.SchemeData sd : schemeDatas) {
+                    byte[] kid = kidOfPssh(sd.data);
+                    if (kid != null) l.add(bytesToHex(kid));
+                }
             }
-        }
-
-        @Override
-        public void prepare() {
-            delegate.prepare();
-            defaultRef = delegate.preacquireSession(null, defaultAtmosFormat);
-            if (trackAtmosFormat != null) {
-                trackRef = delegate.preacquireSession(null, trackAtmosFormat);
-            }
-        }
-
-        @Override
-        public void release() {
-            if (defaultRef != null) { defaultRef.release(); defaultRef = null; }
-            if (trackRef != null) { trackRef.release(); trackRef = null; }
-            delegate.release();
-        }
-
-        @Override
-        public void setPlayer(Looper playbackLooper, PlayerId playerId) {
-            delegate.setPlayer(playbackLooper, playerId);
-        }
-
-        @Override
-        public DrmSessionReference preacquireSession(
-                @Nullable DrmSessionEventListener.EventDispatcher eventDispatcher, Format format) {
-            return delegate.preacquireSession(eventDispatcher, format);
+            return delegate.getKeyRequest(scope, schemeDatas, keyType, optionalParameters);
         }
 
         @Override
         @Nullable
-        public DrmSession acquireSession(
-                @Nullable DrmSessionEventListener.EventDispatcher eventDispatcher, Format format) {
-            return delegate.acquireSession(eventDispatcher, format);
+        public byte[] provideKeyResponse(byte[] scope, byte[] response) throws NotProvisionedException, DeniedByServerException {
+            byte[] keySetId = delegate.provideKeyResponse(scope, response);
+            Set<String> l = loaded(scope);
+            long deadline = System.currentTimeMillis() + EXTRA_KEYS_BUDGET_MS;
+            for (Map.Entry<String, byte[]> e : callback.psshByKid().entrySet()) {
+                String kidHex = e.getKey();
+                if (!l.add(kidHex)) continue;
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) { Log.w(TAG, "multi-key: time budget used up; kid=" + kidHex + " left out"); continue; }
+                try {
+                    DrmInitData.SchemeData sd = new DrmInitData.SchemeData(C.WIDEVINE_UUID, MimeTypes.VIDEO_MP4, e.getValue());
+                    KeyRequest extra = delegate.getKeyRequest(scope, Collections.singletonList(sd), KEY_TYPE_STREAMING, null);
+                    Future<byte[]> f = drmIo.submit(() -> callback.executeKeyRequest(C.WIDEVINE_UUID, extra));
+                    byte[] lic;
+                    try {
+                        lic = f.get(left, TimeUnit.MILLISECONDS);
+                    } catch (TimeoutException te) {
+                        f.cancel(true);
+                        throw te;
+                    }
+                    if (lic != null && lic.length > 0) {
+                        delegate.provideKeyResponse(scope, lic);
+                        Log.i(TAG, "multi-key: loaded kid=" + kidHex + " into the session");
+                    }
+                } catch (Exception ex) {
+                    Log.w(TAG, "multi-key: kid=" + kidHex + " skipped: " + ex);
+                }
+            }
+            return keySetId;
         }
 
-        @Override
-        public int getCryptoType(Format format) {
-            return delegate.getCryptoType(format);
-        }
+        @Override public void setOnEventListener(@Nullable OnEventListener listener) { delegate.setOnEventListener(listener); }
+        @Override public void setOnKeyStatusChangeListener(@Nullable OnKeyStatusChangeListener listener) { delegate.setOnKeyStatusChangeListener(listener); }
+        @Override public void setOnExpirationUpdateListener(@Nullable OnExpirationUpdateListener listener) { delegate.setOnExpirationUpdateListener(listener); }
+        @Override public ProvisionRequest getProvisionRequest() { return delegate.getProvisionRequest(); }
+        @Override public void provideProvisionResponse(byte[] response) throws DeniedByServerException { delegate.provideProvisionResponse(response); }
+        @Override public Map<String, String> queryKeyStatus(byte[] sessionId) { return delegate.queryKeyStatus(sessionId); }
+        @Override public boolean requiresSecureDecoder(byte[] sessionId, String mimeType) { return delegate.requiresSecureDecoder(sessionId, mimeType); }
+        @Override public void acquire() { delegate.acquire(); }
+        @Override public void release() { delegate.release(); }
+        @Override public void restoreKeys(byte[] sessionId, byte[] keySetId) { delegate.restoreKeys(sessionId, keySetId); }
+        @Override @Nullable public PersistableBundle getMetrics() { return delegate.getMetrics(); }
+        @Override public String getPropertyString(String name) { return delegate.getPropertyString(name); }
+        @Override public byte[] getPropertyByteArray(String name) { return delegate.getPropertyByteArray(name); }
+        @Override public void setPropertyString(String name, String value) { delegate.setPropertyString(name, value); }
+        @Override public void setPropertyByteArray(String name, byte[] value) { delegate.setPropertyByteArray(name, value); }
+        @Override public CryptoConfig createCryptoConfig(byte[] sessionId) throws MediaCryptoException { return delegate.createCryptoConfig(sessionId); }
+        @Override public int getCryptoType() { return delegate.getCryptoType(); }
+        // Default methods in newer Media3 versions: forwarded, without @Override so older ones still compile.
+        public void setPlayerIdForSession(byte[] sessionId, PlayerId playerId) { delegate.setPlayerIdForSession(sessionId, playerId); }
+        public List<byte[]> getOfflineLicenseKeySetIds() { return delegate.getOfflineLicenseKeySetIds(); }
+        public void removeOfflineLicense(byte[] keySetId) { delegate.removeOfflineLicense(keySetId); }
     }
 
     // ---- Apple Widevine license callback (routes default Atmos vs per-track license) ----
@@ -1481,8 +1522,10 @@ public class NativePlayer {
         @Nullable private final AtmosContext atmosCtx;
 
         AppleWidevineCallback(String masterUrl, String adamId, boolean isLibrary, String fallbackUri,
-                              @Nullable AtmosContext atmosCtx, String devToken, String userToken) {
+                              @Nullable AtmosContext atmosCtx, @Nullable List<String> knownKeyUris,
+                              String devToken, String userToken) {
             this.masterUrl = masterUrl;
+            this.allKeyUris = knownKeyUris;                 // collected before playback; else read on first use
             this.atmosCtx = atmosCtx;
             this.adamId = adamId;
             this.isLibrary = isLibrary;
@@ -1547,6 +1590,35 @@ public class NativePlayer {
         // Apple's license server needs the exact key URI of the one being asked for. ExoPlayer does not pass it
         // on (Widevine HLS keys carry no license URL), but the CDM's challenge carries the key's PSSH data
         // verbatim: the URI whose PSSH data (or key ID) appears in the challenge is the one.
+        // KID hex -> Widevine PSSH box of every key of the stream (Atmos: the default and the track key).
+        private Map<String, byte[]> psshByKid;
+
+        synchronized Map<String, byte[]> psshByKid() {
+            if (psshByKid != null) return psshByKid;
+            Map<String, byte[]> out = new HashMap<>();
+            if (atmosCtx != null) {
+                out.put(bytesToHex(DEFAULT_ATMOS_KID), DEFAULT_ATMOS_PSSH_BYTES);
+                out.put(bytesToHex(atmosCtx.trackKeyId), atmosCtx.trackPsshBytes);
+            } else {
+                if (allKeyUris == null) allKeyUris = collectWidevineKeyUris(masterUrl, devToken, userToken);
+                List<String> uris = new ArrayList<>(allKeyUris);
+                if (fallbackUri != null && !uris.contains(fallbackUri)) uris.add(fallbackUri);
+                for (String u : uris) {
+                    int i = u.indexOf("base64,");
+                    if (i < 0) continue;
+                    try {
+                        byte[] raw = Base64.decode(u.substring(i + 7).trim(), Base64.DEFAULT);
+                        byte[] pssh = raw.length == 16 ? widevinePssh(raw) : raw;   // bare KID: box it, as the playlist rewrite does
+                        byte[] kid = kidOfPssh(pssh);
+                        if (kid != null) out.put(bytesToHex(kid), pssh);
+                    } catch (Exception ignored) {}
+                }
+            }
+            psshByKid = out;
+            Log.i(TAG, "multi-key: " + out.size() + " key(s) known for this stream");
+            return out;
+        }
+
         private synchronized String keyUriFor(byte[] challenge) {
             if (fallbackUri != null && matches(challenge, fallbackUri)) return fallbackUri;
             if (allKeyUris == null) allKeyUris = collectWidevineKeyUris(masterUrl, devToken, userToken);
