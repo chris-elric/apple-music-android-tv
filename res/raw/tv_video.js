@@ -26,6 +26,11 @@
       hifiInfo: ['Apple solo entrega AAC al reproductor web (MusicKit JS),', 'que es el que usa esta app.', 'Lossless (ALAC) y Dolby Atmos solo están', 'en las apps oficiales de Apple Music.'],
       sm: 'Pequeño', md: 'Normal', lg: 'Grande', xl: 'Muy grande', white: 'Blanco', yellow: 'Amarillo', cyan: 'Cian', green: 'Verde', magenta: 'Magenta',
       black75: 'Negro 75 %', black: 'Negro sólido', black40: 'Negro 40 %', clear: 'Sin fondo', shadow: 'Sombra', outline: 'Contorno', raised: 'Relieve',
+      stats: 'Estadísticas', statsSub: 'Códec, bitrate, resolución y búfer de lo que suena ahora', nothing: 'No suena nada',
+      sSource: 'Fuente', sAcodec: 'Códec de audio', sVcodec: 'Códec de video', sRes: 'Resolución', sBr: 'Bitrate del stream',
+      sAsked: 'Calidad pedida a MusicKit', sBw: 'Ancho de banda estimado', sBuf: 'Búfer', sDrop: 'Fotogramas perdidos', sLevel: 'Nivel HLS',
+      sEac3: 'El WebView acepta E-AC-3', sAtmos: 'Dolby Atmos', sAtmosNo: 'No: el reproductor web de Apple solo entrega AAC', yes: 'Sí',
+      sEngine: 'Motor', sEngineNo: 'hls.js de MusicKit no localizado: solo datos del elemento', sState: 'Estado',
       noEdge: 'Ninguno', sans: 'Sans serif', serif: 'Serif', mono: 'Monoespaciada', casual: 'Informal', cursive: 'Cursiva', sample: 'Así se verán los subtítulos',
     },
     en: {
@@ -40,6 +45,11 @@
       hifiInfo: ['Apple only streams AAC to its web player (MusicKit JS),', 'which is what this app runs.', 'Lossless (ALAC) and Dolby Atmos are only', 'in the official Apple Music apps.'],
       sm: 'Small', md: 'Normal', lg: 'Large', xl: 'Extra large', white: 'White', yellow: 'Yellow', cyan: 'Cyan', green: 'Green', magenta: 'Magenta',
       black75: 'Black 75%', black: 'Solid black', black40: 'Black 40%', clear: 'None', shadow: 'Shadow', outline: 'Outline', raised: 'Raised',
+      stats: 'Statistics', statsSub: 'Codec, bitrate, resolution and buffer of what plays now', nothing: 'Nothing is playing',
+      sSource: 'Source', sAcodec: 'Audio codec', sVcodec: 'Video codec', sRes: 'Resolution', sBr: 'Stream bitrate',
+      sAsked: 'Quality asked of MusicKit', sBw: 'Estimated bandwidth', sBuf: 'Buffer', sDrop: 'Dropped frames', sLevel: 'HLS level',
+      sEac3: 'WebView accepts E-AC-3', sAtmos: 'Dolby Atmos', sAtmosNo: "No: Apple's web player only streams AAC", yes: 'Yes',
+      sEngine: 'Engine', sEngineNo: "MusicKit's hls.js not found: element data only", sState: 'State',
       noEdge: 'None', sans: 'Sans serif', serif: 'Serif', mono: 'Monospace', casual: 'Casual', cursive: 'Cursive', sample: 'This is how subtitles will look',
     },
   };
@@ -248,6 +258,71 @@
       { label: L('bold') + ':  ' + (cfg.get('bold') ? L('on') : L('no')), run: () => { cfg.set('bold', !cfg.get('bold')); styleMenu(done); } }]));
   }
 
+  // ---------------------------------------------------------------- playback statistics
+  // What is really playing, read from MusicKit's hls.js (levels, codecs, bandwidth) and from the media element itself.
+  const kbps = (b) => (b >= 1e6 ? (b / 1e6).toFixed(2) + ' Mbps' : Math.round(b / 1000) + ' kbps');
+  const STATES = { 0: 'none', 1: 'loading', 2: 'playing', 3: 'paused', 4: 'stopped', 5: 'ended', 6: 'seeking', 8: 'waiting', 9: 'stalled', 10: 'completed' };
+  function currentMedia() {
+    if (V.el && V.el.isConnected) return V.el;
+    const c = [...engines].reverse().map((e) => e.media).filter((m) => m && !m.loop && !m.muted);
+    return c.find((m) => !m.paused) || c[0] || [...document.querySelectorAll('audio')].find((a) => !a.paused) || null;
+  }
+  V.stats = function () {
+    const mk = T.mk(), m = currentMedia(), e = m ? engineOf(m) : null, out = [];
+    const np = mk && mk.nowPlayingItem;
+    if (!np && !m) return [[L('nothing'), '']];
+    const a = (np && np.attributes) || {};
+    out.push([L('sSource'), (a.name || '') + (a.artistName ? ' — ' + a.artistName : '')]);
+    out.push([L('sState'), mk ? (STATES[mk.playbackState] || String(mk.playbackState)) : '?']);
+    out.push([L('sEngine'), e ? 'hls.js ' + ((e.constructor && e.constructor.version) || '') + ' · MusicKit JS · Widevine' : L('sEngineNo')]);
+    if (e && e.levels && e.levels.length) {
+      const i = e.currentLevel >= 0 ? e.currentLevel : e.loadLevel, l = e.levels[i] || {};
+      const at = e.audioTracks && e.audioTracks[e.audioTrack];
+      out.push([L('sAcodec'), (l.audioCodec || (at && at.audioCodec) || '?') + (at && at.channels ? ' · ' + at.channels + ' ch' : '')]);
+      if (l.videoCodec) out.push([L('sVcodec'), l.videoCodec]);
+      out.push([L('sBr'), l.bitrate ? kbps(l.bitrate) : '?']);
+      out.push([L('sLevel'), (i + 1) + ' / ' + e.levels.length + (e.autoLevelEnabled ? ' (auto)' : '')]);
+      if (e.bandwidthEstimate) out.push([L('sBw'), kbps(e.bandwidthEstimate)]);
+    }
+    if (m && m.tagName === 'VIDEO' && m.videoWidth) out.push([L('sRes'), m.videoWidth + '×' + m.videoHeight]);
+    if (m && m.tagName === 'VIDEO' && m.getVideoPlaybackQuality) {
+      const q = m.getVideoPlaybackQuality();
+      out.push([L('sDrop'), q.droppedVideoFrames + ' / ' + q.totalVideoFrames]);
+    }
+    if (m) {
+      try { const b = m.buffered; out.push([L('sBuf'), (b.length ? Math.max(0, b.end(b.length - 1) - m.currentTime) : 0).toFixed(1) + ' s']); } catch (x) { /* ignore */ }
+    }
+    if (mk && 'bitrate' in mk) out.push([L('sAsked'), 'AAC ' + mk.bitrate + ' kbps']);
+    let eac3 = false;
+    try { eac3 = !!(window.MediaSource && MediaSource.isTypeSupported('audio/mp4; codecs="ec-3"')); } catch (x) { /* ignore */ }
+    out.push([L('sEac3'), eac3 ? L('yes') : L('no')]);
+    out.push([L('sAtmos'), L('sAtmosNo')]);
+    return out;
+  };
+  // A small panel over everything that refreshes once a second while open.
+  T.css(`
+.amtv-stats { position: absolute; left: 36px; top: 36px; z-index: 30; min-width: 420px; max-width: 640px; padding: 16px 20px; border-radius: 16px;
+  background: rgba(10,10,12,.82); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); font-size: 14px; line-height: 1.55; pointer-events: none; }
+.amtv-stats .hd { font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,.6); margin-bottom: 6px; }
+.amtv-stats .r { display: flex; gap: 16px; }
+.amtv-stats .k { width: 190px; flex: none; color: rgba(255,255,255,.6); }
+.amtv-stats .v { flex: 1; font-variant-numeric: tabular-nums; word-break: break-word; }
+`);
+  let statsEl = null, statsT = 0;
+  V.toggleStats = function (on) {
+    on = on == null ? !statsEl : on;
+    clearInterval(statsT);
+    if (statsEl) { statsEl.remove(); statsEl = null; }
+    if (!on) return false;
+    statsEl = h('div', 'amtv-stats');
+    T.root.append(statsEl);
+    const paint = () => statsEl && statsEl.replaceChildren(h('div', 'hd', L('stats')),
+      ...V.stats().map(([k, v]) => h('div', 'r', h('span', 'k', k), h('span', 'v', v))));
+    paint();
+    statsT = setInterval(paint, 1000);
+    return true;
+  };
+
   // ---------------------------------------------------------------- engines as they appear
   function onEngine(e) {
     if (!e || !e.media || e.media.loop) return;                       // an animated cover: not ours
@@ -303,7 +378,8 @@
       h('div', 'vsp'),
       h('div', { class: 'vb f', onok: () => qualityMenu(refresh) }, L('quality'), qK),
       h('div', { class: 'vb f', onok: () => subsMenu(refresh) }, L('subs'), sK),
-      h('div', { class: 'vb f', onok: () => styleMenu(refresh) }, L('style')));
+      h('div', { class: 'vb f', onok: () => styleMenu(refresh) }, L('style')),
+      h('div', { class: 'vb f', onok: () => V.toggleStats() }, L('stats')));
     s.page.style.cssText = 'padding:0;margin:0';
     s.page.append(box, msg, h('div', 'vtop', tt, ta), h('div', 'vui', h('div', 'vbar', bar), h('div', 'vtime', tCur, tDur), btns));
 
@@ -479,6 +555,7 @@
       h('h2', { style: 'margin:22px 56px 6px' }, L('sAudio')),
       cycleWith(cfg, L('aq'), 'aq', [['high', L('aqHigh')], ['standard', L('aqStd')]]),
       item(L('hifi'), L('hifiSub'), () => T.menu(L('hifi'), L('hifiInfo').map((l) => ({ label: l, run: () => {} })))),
+      item(L('stats'), L('statsSub'), () => T.toast(L('stats') + (V.toggleStats() ? ' ✓' : ' ✕'))),
       h('h2', { style: 'margin:22px 56px 6px' }, L('sVideo')),
       cycleWith(cfg, L('vq'), 'vq', [['auto', L('auto')], ['2160', '4K · 2160p'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']]),
       cycleWith(cfg, L('vsub'), 'vsub', [['', L('off')], ['es', 'Español'], ['en', 'English'], ['pt', 'Português'], ['fr', 'Français'], ['de', 'Deutsch'], ['ja', '日本語'], ['ko', '한국어'], ['zh', '中文']]),
