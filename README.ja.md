@@ -6,7 +6,7 @@
 
 **Android TV、Google TV、Xiaomi Mi Box、Chromecast with Google TV、NVIDIA Shield をはじめ、Android 搭載の TV ボックスで使える非公式の Apple Music アプリです。リモコン操作を前提に作られています。**
 
-[![APK をダウンロード](https://img.shields.io/github/v/release/megarohas/apple-music-android-tv?label=APK%20%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=fa233b&style=for-the-badge)](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![APK をダウンロード](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=APK%20%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![ライセンス：MIT](https://img.shields.io/badge/%E3%83%A9%E3%82%A4%E3%82%BB%E3%83%B3%E3%82%B9-MIT-333?style=for-the-badge)](LICENSE)
 
@@ -53,6 +53,8 @@
 
 ## 機能
 
+> **バージョン 1.2.0** — 名前は **encore** に：本格的なビデオプレーヤーでミュージックビデオ、Dolby Atmos とロスレス、リスト内検索、サインインは一度で。[変更履歴](CHANGELOG.md)をご覧ください。
+
 - 🎛️ **リモコン操作に最適化** — 矢印キーでカードを移動し、OK で再生したり開いたり、「戻る」で前の画面に戻ります。どの行でも、前にいた位置をフォーカスが覚えています。
 - 🏠 **ホーム** — あなた専用のおすすめ：「あなたにおすすめ」のプレイリスト、最近再生した項目、あなたにおすすめのステーション、ニューリリース。
 - 🧭 **見つける**と**ラジオ** — Apple 編集部のおすすめ、チャート、ライブラジオ（Apple Music 1、Hits、Country…）、ラジオ番組。
@@ -82,13 +84,13 @@
    *（項目の場所はテレビによって少し異なります。設定で「提供元不明のアプリ」を検索してください）*。
 3. **Downloader** を開き、次のアドレスを入力して **Go** を押します：
    ```
-   https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
    ```
 4. ダウンロードが終わったら**インストール**を押し、続けて**開く**を押します。
 
 ### 方法 2 — スマートフォンやパソコンからファイルを送る
 
-1. [`amtv.apk`](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk) をダウンロードします。
+1. [`encore.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk) をダウンロードします。
 2. **Send Files to TV** や **LocalSend** などのアプリ、または USB メモリでテレビに送ります。
 3. テレビのファイルマネージャでファイルを開き、**インストール**を押します（確認が表示されたら、そのファイルマネージャに「提供元不明のアプリ」を許可してください）。
 
@@ -96,7 +98,7 @@
 
 ```bash
 adb connect <テレビのIP>:5555
-adb install amtv.apk
+adb install encore.apk
 ```
 
 ### 初回起動
@@ -237,7 +239,7 @@ Gradle は使いません。Makefile が Android SDK のツールを直接呼び
 必要なもの：**Android SDK**（build-tools 36.0.0、プラットフォーム `android-36`）、**JDK 17 以降**、`make`、`adb`。
 
 ```bash
-git clone https://github.com/megarohas/apple-music-android-tv.git
+git clone https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
 make                                   # → build/amtv.apk（自分のデバッグ鍵で署名）
 make install TV=192.168.1.50:5555      # adb で接続した TV ボックス。または local.mk に `TV = …` と書く

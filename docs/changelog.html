@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AMTV changelog</title>
+<title>encore changelog</title>
 <style>
 :root { --bg:#f5f5f7; --fg:#1d1d1f; --mut:#6e6e73; --card:#fff; --line:#d2d2d7; --acc:#fa233b; }
 @media (prefers-color-scheme: dark) { :root { --bg:#0b0b0d; --fg:#f5f5f7; --mut:#98989f; --card:#1c1c1e; --line:#38383a; } }
@@ -29,9 +29,51 @@ a { color: var(--acc); }
 </head>
 <body>
 <main>
-  <header><img src="icon.png" alt=""><div><h1>AMTV changelog</h1></div></header>
+  <header><img src="icon.png" alt=""><div><h1>encore changelog</h1></div></header>
   <p class="sub">Apple Music for Android TV &amp; Google TV — what changed in each version.</p>
-  <p><a class="btn" href="https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/amtv.apk">Download the latest APK</a><a class="btn alt" href="https://github.com/chris-elric/apple-music-android-tv/releases">All releases</a></p>
+  <p><a class="btn" href="https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk">Download the latest APK</a><a class="btn alt" href="https://github.com/chris-elric/apple-music-android-tv/releases">All releases</a></p>
+
+  <article id="v1.2.0">
+    <h2>1.2.0</h2>
+    <div class="date">8 December 2026</div>
+
+    <h3>Now called encore</h3>
+    <ul>
+      <li>New name, <b>encore</b>, and a new look: a note inside an "again" loop, made of liquid glass, on the <b>Aurora</b> colours (pink → violet → blue). New TV banner, themed (monochrome) icon and wordmark.</li>
+      <li>New start screen: soft colour drifts slowly behind the icon, a band of light sweeps across it, then the name and what the app is doing.</li>
+      <li>New application ID <code>com.chriselric.encore</code>: it installs next to an older AMTV, so you sign in once more.</li>
+    </ul>
+
+    <h3>Music videos, in a real player</h3>
+    <ul>
+      <li><b>Built-in player (Media3 / ExoPlayer)</b> for Apple Music videos: up to <b>1080p H.264</b> with Widevine, subtitles in your own style, Quality menu, Pause, ±10 s.</li>
+      <li><b>Picture</b> menu in both video players: <b>Original</b> (the whole frame in its own proportions — 4:3 videos are no longer stretched), <b>Zoom</b> (fills the screen, edges cropped) or <b>Stretch</b>. Remembered.</li>
+      <li>The player tries several ways before giving up (the TV's own Widevine level, then L3 at a lower resolution, then another stream) and says what it is doing on screen instead of spinning.</li>
+      <li>The MusicKit (web) video player works again: the video plays at full resolution, the controls are on top, and it has its own Quality menu.</li>
+    </ul>
+
+    <h3>Dolby Atmos and Lossless</h3>
+    <ul>
+      <li><b>Dolby Atmos</b> (E-AC-3 JOC, passed through to your receiver or soundbar) and <b>ALAC Lossless / Hi-Res</b> through the built-in player (Settings → Dolby Atmos, Audio quality).</li>
+      <li>Every Atmos variant is checked for a Widevine key, in both of the forms Apple uses. Songs whose Atmos Apple offers only to its own devices (FairPlay) play in AAC with a clear notice instead of an error.</li>
+      <li><b>Playback statistics</b> (codec, bitrate, decoder, output) and <b>detailed playback diagnostics</b> (DRM steps, keys, errors) can be shown over the player, and there is a DRM log in Settings.</li>
+    </ul>
+
+    <h3>Everyday things</h3>
+    <ul>
+      <li><b>Find</b> in albums, playlists (Favourite Songs included) and every Library section: type a few letters and the list filters as you type.</li>
+      <li>Album pages: the <b>artist</b> is a button at the top, next to Play and Shuffle.</li>
+      <li>Artist pages: a full-width, full-resolution photo that the navigation no longer covers, and it comes back when you scroll up again.</li>
+    </ul>
+
+    <h3>Fixes</h3>
+    <ul>
+      <li><b>Sign-in had to be done two or three times.</b> One Apple window at a time; closing it without finishing brings you back to the sign-in screen; a fresh session replaces a stale one left on the site; a session that drops right after signing in is recovered once.</li>
+      <li>The "This is how subtitles will look" sample stayed on screen over the video.</li>
+      <li>Music videos stayed grey (the hidden site's page background covered the picture), kept loading for ever, or failed with "Provided content key is not in license" (Apple's init segments carry an all-zero key ID).</li>
+      <li>Atmos songs of the same album played in AAC (the track key in its bare ISO-23001-7 form was not recognised).</li>
+    </ul>
+  </article>
 
   <article id="v1.1.0">
     <h2>1.1.0</h2>

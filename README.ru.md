@@ -6,7 +6,7 @@
 
 **Неофициальное приложение Apple Music для Android TV, Google TV, Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield и других ТВ-приставок на Android — сделано под пульт.**
 
-[![Скачать APK](https://img.shields.io/github/v/release/megarohas/apple-music-android-tv?label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20APK&color=fa233b&style=for-the-badge)](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![Скачать APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![Лицензия: MIT](https://img.shields.io/badge/license-MIT-333?style=for-the-badge)](LICENSE)
 
@@ -53,6 +53,8 @@
 
 ## Возможности
 
+> **Версия 1.2.0** — теперь **encore**: клипы в настоящем видеоплеере, Dolby Atmos и Lossless, поиск по спискам, вход с первого раза. См. [список изменений](CHANGELOG.md).
+
 - 🎛️ **Под пульт** — стрелки двигают по карточкам, OK включает или открывает, «Назад» возвращает. В каждом ряду запоминается, где ты был.
 - 🏠 **Главная** — твои рекомендации: плейлисты «Made for You», недавно прослушанное, станции для тебя, новинки.
 - 🧭 **Обзор и Радио** — подборки редакции Apple, чарты, прямой эфир (Apple Music 1, Hits, Country…) и радиошоу.
@@ -82,13 +84,13 @@
    *(на разных телевизорах путь немного отличается — поищи в настройках «Неизвестные источники»)*.
 3. Открой **Downloader**, введи адрес и нажми **Go**:
    ```
-   https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
    ```
 4. Когда загрузка закончится, нажми **Установить**, потом **Открыть**.
 
 ### Способ 2 — отправить файл с телефона или компьютера
 
-1. Скачай [`amtv.apk`](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk).
+1. Скачай [`encore.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk).
 2. Отправь его на телевизор приложением вроде **Send Files to TV**, **LocalSend** или на флешке.
 3. Открой файл на телевизоре файловым менеджером и нажми **Установить** (когда спросит, разреши файловому менеджеру «Неизвестные источники»).
 
@@ -96,7 +98,7 @@
 
 ```bash
 adb connect <IP-телевизора>:5555
-adb install amtv.apk
+adb install encore.apk
 ```
 
 ### Первый запуск
@@ -237,7 +239,7 @@ Apple Music показывает каталог страны твоего Apple 
 Нужно: **Android SDK** (build-tools 36.0.0, платформа `android-36`), **JDK 17 или новее**, `make`, `adb`.
 
 ```bash
-git clone https://github.com/megarohas/apple-music-android-tv.git
+git clone https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
 make                                   # → build/amtv.apk (подписан твоим debug-ключом)
 make install TV=192.168.1.50:5555      # приставка, подключённая по adb; или впиши `TV = …` в local.mk

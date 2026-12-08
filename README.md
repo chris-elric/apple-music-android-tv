@@ -6,7 +6,7 @@
 
 **An unofficial Apple Music app for Android TV, Google TV, Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield and other Android-based TV boxes — made for the remote.**
 
-[![Download APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=Download%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![Download APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=Download%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![License: MIT](https://img.shields.io/badge/license-MIT-333?style=for-the-badge)](LICENSE)
 
@@ -14,6 +14,7 @@
 
 [Install in 5 minutes](#install) · [Changelog](https://chris-elric.github.io/apple-music-android-tv/changelog.html) · [Remote controls](#using-it-with-the-remote) · [FAQ](#faq) · [How it works](#how-it-works)
 
+<!-- SCREENSHOT: hero image (Now Playing with controls) — docs/screenshots/now_controls.jpg -->
 <img src="docs/screenshots/now_controls.jpg" width="820" alt="encore Now Playing screen on a TV">
 
 </div>
@@ -28,7 +29,8 @@ There is **no official Apple Music app for Android TV / Google TV**. Apple's And
 
 - you sign in **once** with your Apple ID, on Apple's own sign-in page;
 - you browse **Home, Browse, Radio, Library and Search** with the arrows of your remote;
-- you press OK and the music plays, with a calm full-screen **Now Playing** view.
+- you press OK and the music plays, with a calm full-screen **Now Playing** view;
+- music videos play in a real video player, and Dolby Atmos and Lossless play through the TV's own decoders.
 
 It is free, open source and contains **no hacks**: under the hood it runs **Apple's official web player** ([music.apple.com](https://music.apple.com)) and only puts a TV-friendly interface on top of it. Playback, DRM and your account stay with Apple.
 
@@ -42,16 +44,24 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 | **Browse** — Apple's editorial picks, new music, charts | **Radio** — Apple Music 1, Hits, Country and shows |
 | <img src="docs/screenshots/now_calm.jpg" alt="Now Playing: cover, title and artist only"> | <img src="docs/screenshots/now_lyrics.jpg" alt="Now Playing with word-synced lyrics"> |
 | **Now Playing** — calm view, controls appear on any key | **Lyrics** — word-by-word, off by default |
-| <img src="docs/screenshots/album.jpg" alt="Album page with track list and Play/Shuffle buttons"> | <img src="docs/screenshots/artist.jpg" alt="Artist page with bio and top songs"> |
-| **Album** — popular tracks marked, Play / Shuffle | **Artist** — bio, top songs, albums, similar artists |
+| <img src="docs/screenshots/album.jpg" alt="Album page with Play, Shuffle, the artist and Find in this list"> | <img src="docs/screenshots/artist.jpg" alt="Artist page with a full-width photo, bio and top songs"> |
+| **Album** — Play / Shuffle, the artist, **Find** in the list | **Artist** — full-width photo, bio, top songs, albums |
+| <img src="docs/screenshots/video.jpg" alt="Music video in the built-in player with Quality, Picture and Subtitles"> | <img src="docs/screenshots/video_picture.jpg" alt="Picture menu: Original, Zoom, Stretch"> |
+| **Music videos** — up to 1080p, your subtitle style | **Picture** — original proportions, zoom or stretch |
+| <img src="docs/screenshots/atmos.jpg" alt="Now Playing a Dolby Atmos song with playback statistics"> | <img src="docs/screenshots/diagnostics.jpg" alt="Detailed playback diagnostics over a video"> |
+| **Dolby Atmos & Lossless** — with playback statistics | **Diagnostics** — DRM steps and errors, on demand |
 | <img src="docs/screenshots/search.jpg" alt="Search results for artists and songs"> | <img src="docs/screenshots/menu.jpg" alt="Hold OK menu: Play Next, Play Last, Add to Library"> |
 | **Search** — with the TV's on-screen keyboard | **Hold OK** — Play Next, Play Last, Add to Library, Station |
 | <img src="docs/screenshots/settings.jpg" alt="Settings: website mode, language, sign out"> | <img src="docs/screenshots/splash.jpg" alt="Start screen showing what is loading"> |
-| **Settings** — language, website mode, sign out | **Start screen** — says what it is doing |
+| **Settings** — language, website mode, sign out | **Start screen** — the new encore look |
+
+<!-- SCREENSHOTS: album.jpg, artist.jpg, video.jpg, video_picture.jpg, atmos.jpg, diagnostics.jpg and splash.jpg are mock-ups
+     built from the interface (tools/mock_screens.py) with invented titles; replace them with real captures from the TV
+     (1920×1080 JPEG, same file names). -->
 
 ## Features
 
-> **Version 1.1.0** — new Now Playing, lyrics engine and animated covers. See the [changelog](CHANGELOG.md).
+> **Version 1.2.0** — now called **encore**: music videos in a real player, Dolby Atmos and Lossless, Find in lists, a single sign-in. See the [changelog](CHANGELOG.md).
 
 - 🎛️ **Made for the remote** — arrows move between cards, OK plays or opens, Back goes back. Focus remembers where you were in every row.
 - 🎨 **Apple-style interface** — tinted dynamic background, translucent navigation pill, glass tiles, SF Pro everywhere.
@@ -63,6 +73,9 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 - 🎼 **Lyrics** — Apple Music word-by-word lyrics through your own session, then QQ Music, NetEase, LRCLIB, BetterLyrics, Kugou and lyrics.ovh as fallbacks (unsynced text scrolls so it ends with the song). Backing vocals in their own smaller style, highlighted word by word; translation / romanization line (Apple's own first); lyrics delay (±3 s). Third-party lyric services are reached through an allowlisted proxy inside the app.
 - 🖼️ **Covers** — the sharpest cover of the exact edition (up to 3000 px), explicit-version preference, and **animated covers**: downloaded once and looped from memory, at the quality your screen needs, so there is no network traffic or stutter while it plays.
 - 🎵 **Now Playing (v1.1)** — a full-screen view in the style of AirPlay Speaker: a slowly drifting, softly blurred colour field from the cover, SF Pro type and controls on a glass panel that hide by themselves; **←/→ skip tracks** and **5-second seek** while they are hidden. While an animated cover is looked for you see dark grey and a small spinner; the blur is then built once from the video. Settings → layout switches to the **classic layout** (cover on the left, lyrics beside it). Long titles scroll and the text slowly floats, so nothing is burned into the screen. The TV's screensaver stays away while music plays.
+- 🎬 **Music videos (v1.2)** — a built-in player (Media3 / ExoPlayer, Widevine) up to 1080p H.264, or Apple's own web player (Settings → Video player). Quality, **Picture** (original proportions, zoom or stretch), subtitles in your own style (font, size, colour, background, edge, position).
+- 🔊 **Dolby Atmos & Lossless (v1.2)** — Atmos (E-AC-3 JOC, passed through to your AV receiver or soundbar) and ALAC Lossless / Hi-Res through the built-in player; songs whose Atmos Apple offers only to its own devices play in AAC with a notice. **Playback statistics** and **detailed diagnostics** on demand.
+- 🔎 **Find in lists (v1.2)** — in albums, playlists and every Library section, the list filters as you type.
 - ⭐ **Favorites** — the star in the player (same as ⭐ in Apple Music).
 - 🗣️ **Voice & automation hooks** — start a station or skip tracks from outside the app (see [Automation](#voice-assistants--automation)); works with the open-source voice remote [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice).
 - 🌐 **Nine interface languages** — English, Deutsch, Español, Français, Português, Русский, हिन्दी, 日本語 and 简体中文. It follows the TV's language; Settings → Language lists them all, each under its own name.
@@ -84,13 +97,13 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
    *(the path differs a little between TVs; search Settings for “Unknown sources”)*.
 3. Open **Downloader**, type this address and press **Go**:
    ```
-   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
    ```
 4. When it finishes, press **Install**, then **Open**.
 
 ### Option 2 — send the file from your phone or computer
 
-1. Download [`amtv.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/amtv.apk).
+1. Download [`encore.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk).
 2. Send it to the TV with an app like **Send Files to TV**, **LocalSend**, or a USB stick.
 3. Open it on the TV with a file manager and press **Install** (allow “Unknown sources” for that file manager when asked).
 
@@ -98,7 +111,7 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 
 ```bash
 adb connect <TV-IP>:5555
-adb install amtv.apk
+adb install encore.apk
 ```
 
 ### First start
@@ -167,7 +180,7 @@ It is tested on a **Xiaomi TV Box S (2nd gen), Google TV, Android 14**. It shoul
 
 <details><summary><b>Lossless, Dolby Atmos, music videos?</b></summary>
 
-encore plays what Apple's web player plays: high-quality AAC. Lossless and Dolby Atmos are not available on the web. Music videos are not supported yet.
+Yes, since 1.2. Turn on **Dolby Atmos** and pick an **Audio quality** (up to Hi-Res Lossless) in Settings: those songs then play in the built-in player (Media3) with the TV's Widevine, and Atmos is passed through to your receiver or soundbar. Apple offers the Atmos of some songs only to its own devices (FairPlay); those play in AAC and the app says so. Music videos play up to 1080p; choose the player in Settings → Video player.
 </details>
 
 <details><summary><b>Why does the very first start take ~10 seconds?</b></summary>
@@ -194,6 +207,8 @@ Apple Music shows the catalog of your Apple ID's country. Before you sign in, th
 | No sound, or “Couldn't start playback” | Your device needs Widevine (all Google-certified TVs have it). Check that your subscription is active on music.apple.com. |
 | The pointer appears instead of the TV interface | Press **Back** — it returns from website mode to the TV interface. |
 | Something looks wrong after an update | Settings → **Refresh data**, or clear the app's storage in Android settings (you will need to sign in again). |
+| A video or an Atmos song doesn't play | Settings → **Detailed playback diagnostics**, try again and look at (or photograph) the red and amber lines; Settings → **DRM diagnostics log** keeps the last ones. |
+| A video looks stretched or has bars | In the player, **Picture**: Original (default), Zoom or Stretch. |
 
 ## How it works
 

@@ -6,7 +6,7 @@
 
 **Una app no oficial de Apple Music para Android TV, Google TV, Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield y otros TV box con Android, hecha para el control remoto.**
 
-[![Descargar APK](https://img.shields.io/github/v/release/megarohas/apple-music-android-tv?label=Descargar%20APK&color=fa233b&style=for-the-badge)](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![Descargar APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=Descargar%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-333?style=for-the-badge)](LICENSE)
 
@@ -28,7 +28,8 @@ No existe **ninguna app oficial de Apple Music para Android TV / Google TV**. La
 
 - inicias sesión **una sola vez** con tu Apple ID, en la propia página de inicio de sesión de Apple;
 - recorres **Inicio, Explorar, Radio, Biblioteca y Buscar** con las flechas del control remoto;
-- presionas OK y suena la música, con una vista **En reproducción** tranquila y a pantalla completa.
+- presionas OK y suena la música, con una vista **En reproducción** tranquila y a pantalla completa;
+- los videos musicales se ven en un reproductor de video de verdad, y Dolby Atmos y Lossless suenan con los decodificadores del propio televisor.
 
 Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el **reproductor web oficial de Apple** ([music.apple.com](https://music.apple.com)) y solo le pone encima una interfaz pensada para la TV. La reproducción, el DRM y tu cuenta siguen en manos de Apple.
 
@@ -42,16 +43,26 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 | **Explorar** — selecciones de los editores de Apple, música nueva, listas de éxitos | **Radio** — Apple Music 1, Hits, Country y programas |
 | <img src="docs/screenshots/now_calm.jpg" alt="En reproducción: solo portada, título y artista"> | <img src="docs/screenshots/now_lyrics.jpg" alt="En reproducción con la letra sincronizada palabra por palabra"> |
 | **En reproducción** — vista tranquila; los controles aparecen al presionar cualquier botón | **Letra** — palabra por palabra, desactivada de forma predeterminada |
-| <img src="docs/screenshots/album.jpg" alt="Página de álbum con la lista de canciones y los botones Reproducir/Aleatorio"> | <img src="docs/screenshots/artist.jpg" alt="Página de artista con biografía y top canciones"> |
+| <img src="docs/screenshots/album.jpg" alt="Página de álbum con Reproducir, Aleatorio, el artista y Buscar en la lista"> | <img src="docs/screenshots/artist.jpg" alt="Página de artista con foto a todo lo ancho, biografía y top canciones"> |
 | **Álbum** — canciones populares marcadas, Reproducir / Aleatorio | **Artista** — biografía, top canciones, álbumes, artistas similares |
+| <img src="docs/screenshots/video.jpg" alt="Video musical en el reproductor integrado con Calidad, Formato de imagen y Subtítulos"> | <img src="docs/screenshots/video_picture.jpg" alt="Menú Formato de imagen: Original, Zoom, Estirar"> |
+| **Videos musicales** — hasta 1080p, subtítulos con tu estilo | **Formato de imagen** — proporción original, zoom o estirar |
+| <img src="docs/screenshots/atmos.jpg" alt="En reproducción de una canción en Dolby Atmos con estadísticas"> | <img src="docs/screenshots/diagnostics.jpg" alt="Diagnóstico detallado de reproducción sobre un video"> |
+| **Dolby Atmos y Lossless** — con estadísticas de reproducción | **Diagnóstico** — pasos DRM y errores, cuando lo necesites |
 | <img src="docs/screenshots/search.jpg" alt="Resultados de búsqueda de artistas y canciones"> | <img src="docs/screenshots/menu.jpg" alt="Menú al mantener presionado OK: Reproducir a continuación, Reproducir al final, Agregar a la biblioteca"> |
 | **Buscar** — con el teclado en pantalla del televisor | **Mantener presionado OK** — Reproducir a continuación, Reproducir al final, Agregar a la biblioteca, Crear estación |
-| <img src="docs/screenshots/settings.jpg" alt="Configuración: modo sitio web, idioma, cerrar sesión"> | <img src="docs/screenshots/splash.jpg" alt="Pantalla de arranque que muestra lo que se está cargando"> |
+| <img src="docs/screenshots/settings.jpg" alt="Configuración: modo sitio web, idioma, cerrar sesión"> | <img src="docs/screenshots/splash.jpg" alt="Pantalla de arranque con el nuevo aspecto de encore"> |
 | **Configuración** — idioma, modo sitio web, cerrar sesión | **Pantalla de arranque** — indica lo que está haciendo |
+
+<!-- CAPTURAS: album.jpg, artist.jpg, video.jpg, video_picture.jpg, atmos.jpg, diagnostics.jpg y splash.jpg son maquetas
+     hechas con la interfaz (tools/mock_screens.py) y títulos inventados; reemplázalas por capturas reales del televisor
+     (JPEG 1920×1080, mismos nombres de archivo). -->
 
 *Las capturas muestran la interfaz en inglés; en un televisor configurado en español, la interfaz aparece en español.*
 
 ## Funciones
+
+> **Versión 1.2.0** — ahora se llama **encore**: videos musicales en un reproductor de verdad, Dolby Atmos y Lossless, buscar en listas y un solo inicio de sesión. Consulta el [registro de cambios](CHANGELOG.md).
 
 - 🎛️ **Hecha para el control remoto** — las flechas recorren las tarjetas, OK reproduce o abre, Atrás regresa. Cada fila recuerda dónde te quedaste.
 - 🏠 **Inicio** — tus recomendaciones personales: playlists *Hechos para ti*, reproducciones recientes, estaciones para ti, nuevos lanzamientos.
@@ -60,6 +71,9 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 - 🔍 **Buscar** — artistas, canciones, álbumes, playlists y estaciones, con historial de búsqueda.
 - 💿 **Páginas de álbum, playlist y artista** — Reproducir, Aleatorio, Agregar a la biblioteca; las canciones populares aparecen marcadas como en Apple Music.
 - 🎵 **En reproducción** — portada grande, cambios de canción suaves, fondo teñido con el color de la portada; los controles se ocultan solos, **←/→ cambian de canción** mientras están ocultos, y el avance por la canción se hace con un control deslizante fluido. Los títulos largos se desplazan; la portada, el título, el artista y el reloj flotan lentamente juntos, para que nada quede marcado en la pantalla. El protector de pantalla del televisor no aparece mientras suena música, y mientras tanto las barras de la pestaña En reproducción se mueven.
+- 🎬 **Videos musicales (v1.2)** — un reproductor integrado (Media3 / ExoPlayer, Widevine) hasta 1080p H.264, o el reproductor web de Apple (Configuración → Reproductor de video). Calidad, **Formato de imagen** (proporción original, zoom o estirar) y subtítulos con tu propio estilo (fuente, tamaño, color, fondo, borde, posición).
+- 🔊 **Dolby Atmos y Lossless (v1.2)** — Atmos (E-AC-3 JOC, enviado tal cual a tu receptor o barra de sonido) y ALAC Lossless / Hi-Res con el reproductor integrado; las canciones cuyo Atmos Apple solo ofrece para sus dispositivos suenan en AAC con un aviso. **Estadísticas de reproducción** y **diagnóstico detallado** cuando los necesites.
+- 🔎 **Buscar en listas (v1.2)** — en álbumes, playlists y cada sección de la Biblioteca, la lista se filtra mientras escribes.
 - ⭐ **Favoritos** — la estrella del reproductor (la misma que ⭐ en Apple Music).
 - 📝 **Letra** — la letra de Apple Music sincronizada palabra por palabra (actívala con el botón de letra del reproductor).
 - 🗣️ **Integración con voz y automatización** — inicia una estación o cambia de canción desde fuera de la app (consulta [Automatización](#asistentes-de-voz-y-automatización)); funciona con el control remoto por voz de código abierto [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice).
@@ -82,13 +96,13 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
    *(la ruta cambia un poco de un televisor a otro; busca “Fuentes desconocidas” en Configuración)*.
 3. Abre **Downloader**, escribe esta dirección y presiona **Go**:
    ```
-   https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
    ```
 4. Cuando termine, presiona **Instalar** y luego **Abrir**.
 
 ### Opción 2 — envía el archivo desde tu teléfono o computadora
 
-1. Descarga [`amtv.apk`](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk).
+1. Descarga [`encore.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk).
 2. Envíalo al televisor con una app como **Send Files to TV** o **LocalSend**, o con una memoria USB.
 3. Ábrelo en el televisor con un administrador de archivos y presiona **Instalar** (cuando te lo pida, permite las “Fuentes desconocidas” para ese administrador de archivos).
 
@@ -96,7 +110,7 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 
 ```bash
 adb connect <IP-del-televisor>:5555
-adb install amtv.apk
+adb install encore.apk
 ```
 
 ### Primer inicio
@@ -165,7 +179,7 @@ Está probada en un **Xiaomi TV Box S (2.ª generación), Google TV, Android 14*
 
 <details><summary><b>¿Lossless, Dolby Atmos, videos musicales?</b></summary>
 
-encore reproduce lo mismo que el reproductor web de Apple: AAC de alta calidad. Lossless y Dolby Atmos no están disponibles en la web. Los videos musicales aún no son compatibles.
+Sí, desde la 1.2. Activa **Dolby Atmos** y elige una **Calidad de audio** (hasta Hi-Res Lossless) en Configuración: esas canciones suenan entonces con el reproductor integrado (Media3) y el Widevine del televisor, y el Atmos se envía tal cual a tu receptor o barra de sonido. Apple ofrece el Atmos de algunas canciones solo para sus propios dispositivos (FairPlay); esas suenan en AAC y la app lo avisa. Los videos musicales se reproducen hasta 1080p; elige el reproductor en Configuración → Reproductor de video.
 </details>
 
 <details><summary><b>¿Por qué el primer inicio tarda ~10 segundos?</b></summary>
@@ -192,6 +206,8 @@ Apple Music muestra el catálogo del país de tu Apple ID. Antes de que inicies 
 | No hay sonido o aparece “No se pudo reproducir” | Tu dispositivo necesita Widevine (todos los televisores certificados por Google lo tienen). Comprueba que tu suscripción esté activa en music.apple.com. |
 | Aparece el puntero en lugar de la interfaz de TV | Presiona **Atrás**: vuelve del modo sitio web a la interfaz de TV. |
 | Algo se ve mal después de una actualización | Configuración → **Actualizar datos**, o borra el almacenamiento de la app en la configuración de Android (tendrás que volver a iniciar sesión). |
+| Un video o una canción Atmos no se reproduce | Configuración → **Diagnóstico detallado de reproducción**, vuelve a intentarlo y mira (o toma foto de) las líneas rojas y ámbar; Configuración → **Registro de diagnóstico DRM** guarda las últimas. |
+| Un video se ve estirado o con barras | En el reproductor, **Formato de imagen**: Original (predeterminado), Zoom o Estirar. |
 
 ## Cómo funciona
 
@@ -237,7 +253,7 @@ Sin Gradle: el Makefile llama directamente a las herramientas del Android SDK; u
 Requisitos: **Android SDK** (build-tools 36.0.0, plataforma `android-36`), **JDK 17 o posterior**, `make`, `adb`.
 
 ```bash
-git clone https://github.com/megarohas/apple-music-android-tv.git
+git clone https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
 make                                   # → build/amtv.apk (firmado con tu clave de depuración)
 make install TV=192.168.1.50:5555      # TV box conectado por adb; o pon `TV = …` en local.mk

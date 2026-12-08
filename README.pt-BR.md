@@ -6,7 +6,7 @@
 
 **Um app não oficial do Apple Music para Android TV, Google TV, Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield e outros TV boxes com Android — feito para o controle remoto.**
 
-[![Baixar APK](https://img.shields.io/github/v/release/megarohas/apple-music-android-tv?label=Baixar%20APK&color=fa233b&style=for-the-badge)](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![Baixar APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=Baixar%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-333?style=for-the-badge)](LICENSE)
 
@@ -53,6 +53,8 @@ O **encore** dá à sua TV um app do Apple Music de verdade:
 
 ## Recursos
 
+> **Versão 1.2.0** — agora se chama **encore**: videoclipes em um player de verdade, Dolby Atmos e Lossless, busca nas listas e um único login. Veja o [changelog](CHANGELOG.md).
+
 - 🎛️ **Feito para o controle remoto** — as setas passam de um item a outro, OK reproduz ou abre, Voltar retorna. O foco lembra onde você estava em cada fileira.
 - 🏠 **Início** — suas recomendações pessoais: playlists *Feito para Você*, o que você ouviu recentemente, estações para você, lançamentos.
 - 🧭 **Explorar e Rádio** — seleções editoriais da Apple, paradas, rádio ao vivo (Apple Music 1, Hits, Country…) e programas de rádio.
@@ -82,13 +84,13 @@ O **encore** dá à sua TV um app do Apple Music de verdade:
    *(o caminho varia um pouco de uma TV para outra; procure “Fontes desconhecidas” nas Configurações)*.
 3. Abra o **Downloader**, digite este endereço e pressione **Go**:
    ```
-   https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
    ```
 4. Quando terminar, pressione **Instalar** e depois **Abrir**.
 
 ### Opção 2 — envie o arquivo do celular ou do computador
 
-1. Baixe o [`amtv.apk`](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk).
+1. Baixe o [`encore.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk).
 2. Envie-o para a TV com um app como **Send Files to TV**, **LocalSend** ou um pendrive.
 3. Abra-o na TV com um gerenciador de arquivos e pressione **Instalar** (permita “Fontes desconhecidas” para esse gerenciador de arquivos quando for solicitado).
 
@@ -96,7 +98,7 @@ O **encore** dá à sua TV um app do Apple Music de verdade:
 
 ```bash
 adb connect <IP-da-TV>:5555
-adb install amtv.apk
+adb install encore.apk
 ```
 
 ### Primeiro uso
@@ -237,7 +239,7 @@ Sem Gradle — o Makefile chama diretamente as ferramentas do Android SDK; um bu
 Requisitos: **Android SDK** (build-tools 36.0.0, plataforma `android-36`), **JDK 17 ou mais recente**, `make`, `adb`.
 
 ```bash
-git clone https://github.com/megarohas/apple-music-android-tv.git
+git clone https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
 make                                   # → build/amtv.apk (assinado com a sua chave de debug)
 make install TV=192.168.1.50:5555      # TV box conectado via adb; ou coloque `TV = …` no local.mk

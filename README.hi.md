@@ -6,7 +6,7 @@
 
 **Android TV, Google TV, Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield और Android पर चलने वाले दूसरे TV बॉक्स के लिए Apple Music का एक अनौपचारिक ऐप — रिमोट के लिए बना।**
 
-[![APK डाउनलोड करें](https://img.shields.io/github/v/release/megarohas/apple-music-android-tv?label=APK%20%E0%A4%A1%E0%A4%BE%E0%A4%89%E0%A4%A8%E0%A4%B2%E0%A5%8B%E0%A4%A1%20%E0%A4%95%E0%A4%B0%E0%A5%87%E0%A4%82&color=fa233b&style=for-the-badge)](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![APK डाउनलोड करें](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=APK%20%E0%A4%A1%E0%A4%BE%E0%A4%89%E0%A4%A8%E0%A4%B2%E0%A5%8B%E0%A4%A1%20%E0%A4%95%E0%A4%B0%E0%A5%87%E0%A4%82&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![लाइसेंस: MIT](https://img.shields.io/badge/license-MIT-333?style=for-the-badge)](LICENSE)
 
@@ -53,6 +53,8 @@
 
 ## फ़ीचर
 
+> **संस्करण 1.2.0** — अब नाम **encore**: असली वीडियो प्लेयर में म्यूज़िक वीडियो, Dolby Atmos और Lossless, सूचियों में खोज, एक बार में साइन इन। [चेंजलॉग](CHANGELOG.md) देखें।
+
 - 🎛️ **रिमोट के लिए बना** — ऐरो बटन कार्ड के बीच ले जाते हैं, OK चलाता या खोलता है, वापस जाएँ बटन पिछली स्क्रीन पर ले जाता है। हर पंक्ति में फ़ोकस याद रखता है कि आप कहाँ थे।
 - 🏠 **होम** — आपके लिए निजी सुझाव: *Made for You* प्लेलिस्ट, हाल ही में चलाए गए, आपके लिए स्टेशन, नई रिलीज़।
 - 🧭 **ब्राउज़ करें और रेडियो** — Apple के संपादकीय संग्रह, चार्ट, लाइव रेडियो (Apple Music 1, Hits, Country…) और रेडियो शो।
@@ -82,13 +84,13 @@
    *(अलग-अलग TV पर यह रास्ता थोड़ा अलग होता है; सेटिंग में “अज्ञात स्रोत” खोजें)*।
 3. **Downloader** खोलें, यह पता टाइप करें और **Go** दबाएँ:
    ```
-   https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
    ```
 4. डाउनलोड पूरा होने पर **इंस्टॉल करें** दबाएँ, फिर **खोलें**।
 
 ### तरीक़ा 2 — फ़ोन या कंप्यूटर से फ़ाइल भेजें
 
-1. [`amtv.apk`](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk) डाउनलोड करें।
+1. [`encore.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk) डाउनलोड करें।
 2. उसे **Send Files to TV**, **LocalSend** जैसे किसी ऐप से या USB स्टिक से TV पर भेजें।
 3. TV पर किसी फ़ाइल मैनेजर से उसे खोलें और **इंस्टॉल करें** दबाएँ (पूछे जाने पर उस फ़ाइल मैनेजर को “अज्ञात स्रोत” की अनुमति दें)।
 
@@ -96,7 +98,7 @@
 
 ```bash
 adb connect <TV-का-IP>:5555
-adb install amtv.apk
+adb install encore.apk
 ```
 
 ### पहली बार खोलने पर
@@ -237,7 +239,7 @@ Gradle नहीं — Makefile सीधे Android SDK के टूल च�
 ज़रूरतें: **Android SDK** (build-tools 36.0.0, प्लेटफ़ॉर्म `android-36`), **JDK 17 या नया**, `make`, `adb`।
 
 ```bash
-git clone https://github.com/megarohas/apple-music-android-tv.git
+git clone https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
 make                                   # → build/amtv.apk (आपकी debug key से साइन किया हुआ)
 make install TV=192.168.1.50:5555      # adb से जुड़ा TV बॉक्स; या `TV = …` को local.mk में लिखें

@@ -81,6 +81,6 @@ jobs:
           NOTES="docs/RELEASE_NOTES_${VER}.md"
           [ -f "$NOTES" ] || { awk -v v="$VER" '$0 ~ "^## "v" "{f=1;next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"; NOTES="$RUNNER_TEMP/notes.md"; }
           echo "" >> "$NOTES"; echo "Full history: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/changelog.html" >> "$NOTES"
-          cp build/amtv.apk "$RUNNER_TEMP/Encore-$VER.apk"
+          cp build/amtv.apk "$RUNNER_TEMP/encore.apk"
           gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
-          gh release create "$TAG" "$RUNNER_TEMP/Encore-$VER.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "encore $VER" --notes-file "$NOTES" --latest
+          gh release create "$TAG" "$RUNNER_TEMP/encore.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "encore $VER" --notes-file "$NOTES" --latest

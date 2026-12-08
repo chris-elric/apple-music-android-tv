@@ -6,7 +6,7 @@
 
 **Eine inoffizielle Apple Music-App für Android TV, Google TV, Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield und andere TV-Boxen mit Android – gemacht für die Fernbedienung.**
 
-[![APK herunterladen](https://img.shields.io/github/v/release/megarohas/apple-music-android-tv?label=APK%20herunterladen&color=fa233b&style=for-the-badge)](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![APK herunterladen](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=APK%20herunterladen&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-333?style=for-the-badge)](LICENSE)
 
@@ -53,6 +53,8 @@ encore ist kostenlos, Open Source und enthält **keine Hacks**: Unter der Haube 
 
 ## Funktionen
 
+> **Version 1.2.0** — jetzt **encore**: Musikvideos in einem echten Player, Dolby Atmos und Lossless, Suche in Listen, nur noch eine Anmeldung. Siehe [Changelog](CHANGELOG.md).
+
 - 🎛️ **Gemacht für die Fernbedienung** – mit den Pfeiltasten geht es von Karte zu Karte, OK spielt ab oder öffnet, „Zurück“ geht zurück. Der Fokus merkt sich in jeder Reihe, wo du warst.
 - 🏠 **Startseite** – deine persönlichen Empfehlungen: Playlists *Für dich zusammengestellt*, zuletzt gespielt, Sender für dich, Neuerscheinungen.
 - 🧭 **Entdecken und Radio** – Apples redaktionelle Rubriken, Charts, Live-Radio (Apple Music 1, Hits, Country …) und Radiosendungen.
@@ -82,13 +84,13 @@ encore ist kostenlos, Open Source und enthält **keine Hacks**: Unter der Haube 
    *(der Pfad unterscheidet sich je nach Fernseher etwas; suche in den Einstellungen nach „Unbekannte Herkunft“ oder „Unbekannte Quellen“)*.
 3. Öffne **Downloader**, gib diese Adresse ein und drücke **Go**:
    ```
-   https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
    ```
 4. Wenn der Download fertig ist, drücke **Installieren** und dann **Öffnen**.
 
 ### Variante 2 – die Datei vom Smartphone oder Computer schicken
 
-1. Lade [`amtv.apk`](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk) herunter.
+1. Lade [`encore.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk) herunter.
 2. Schick sie mit einer App wie **Send Files to TV**, **LocalSend** oder per USB-Stick an den Fernseher.
 3. Öffne sie auf dem Fernseher mit einem Dateimanager und drücke **Installieren** (erlaube diesem Dateimanager „Unbekannte Herkunft“, wenn du gefragt wirst).
 
@@ -96,7 +98,7 @@ encore ist kostenlos, Open Source und enthält **keine Hacks**: Unter der Haube 
 
 ```bash
 adb connect <TV-IP>:5555
-adb install amtv.apk
+adb install encore.apk
 ```
 
 ### Erster Start
@@ -237,7 +239,7 @@ Kein Gradle – das Makefile ruft die Tools des Android SDK direkt auf; ein Buil
 Voraussetzungen: **Android SDK** (build-tools 36.0.0, Plattform `android-36`), **JDK 17 oder neuer**, `make`, `adb`.
 
 ```bash
-git clone https://github.com/megarohas/apple-music-android-tv.git
+git clone https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
 make                                   # → build/amtv.apk (signiert mit deinem Debug-Schlüssel)
 make install TV=192.168.1.50:5555      # per adb verbundene TV-Box; oder `TV = …` in local.mk eintragen

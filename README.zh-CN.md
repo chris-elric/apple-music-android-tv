@@ -6,7 +6,7 @@
 
 **一款为遥控器打造的非官方 Apple Music 应用，适用于 Android TV、Google TV、Xiaomi Mi Box、Chromecast with Google TV、NVIDIA Shield 及其他基于 Android 的电视盒子。**
 
-[![下载 APK](https://img.shields.io/github/v/release/megarohas/apple-music-android-tv?label=%E4%B8%8B%E8%BD%BD%20APK&color=fa233b&style=for-the-badge)](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![下载 APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=%E4%B8%8B%E8%BD%BD%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![许可证：MIT](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-333?style=for-the-badge)](LICENSE)
 
@@ -53,6 +53,8 @@
 
 ## 功能
 
+> **1.2.0 版** — 现名 **encore**：在真正的视频播放器中观看音乐视频，支持杜比全景声和无损，列表内查找，一次登录即可。详见[更新日志](CHANGELOG.md)。
+
 - 🎛️ **为遥控器而生**：方向键在卡片之间移动，OK 键播放或打开，返回键返回上一层。每一行都会记住你上次停留的位置。
 - 🏠 **主页**：你的个性化推荐，包括“专属推荐”播放列表、最近播放、为你推荐的电台和最新发行。
 - 🧭 **新发现与广播**：Apple 的编辑精选、排行榜、直播电台（Apple Music 1、Hits、Country 等）以及电台节目。
@@ -82,13 +84,13 @@
    *（不同电视上的路径略有差异，可在“设置”中搜索“未知来源”）*。
 3. 打开 **Downloader**，输入以下地址，然后按 **Go**：
    ```
-   https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
    ```
 4. 下载完成后，按 **安装**，然后按 **打开**。
 
 ### 方式 2：从手机或电脑发送文件
 
-1. 下载 [`amtv.apk`](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)。
+1. 下载 [`encore.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)。
 2. 用 **Send Files to TV**、**LocalSend** 等应用或 U 盘把它传到电视上。
 3. 在电视上用文件管理器打开它，然后按 **安装**（出现提示时，允许该文件管理器安装“未知来源”应用）。
 
@@ -96,7 +98,7 @@
 
 ```bash
 adb connect <电视IP>:5555
-adb install amtv.apk
+adb install encore.apk
 ```
 
 ### 首次启动
@@ -237,7 +239,7 @@ Apple Music 显示的是你的 Apple ID 所属国家或地区的曲库。登录�
 环境要求：**Android SDK**（build-tools 36.0.0，平台 `android-36`）、**JDK 17 或更高版本**、`make`、`adb`。
 
 ```bash
-git clone https://github.com/megarohas/apple-music-android-tv.git
+git clone https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
 make                                   # → build/amtv.apk（使用你的 debug 密钥签名）
 make install TV=192.168.1.50:5555      # 已通过 adb 连接的电视盒子；也可以把 `TV = …` 写进 local.mk

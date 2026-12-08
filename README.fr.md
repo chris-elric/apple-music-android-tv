@@ -6,7 +6,7 @@
 
 **Une appli Apple Music non officielle pour Android TV, Google TV, Xiaomi Mi Box, Chromecast avec Google TV, NVIDIA Shield et les autres boîtiers TV sous Android, faite pour la télécommande.**
 
-[![Télécharger l’APK](https://img.shields.io/github/v/release/megarohas/apple-music-android-tv?label=T%C3%A9l%C3%A9charger%20l%E2%80%99APK&color=fa233b&style=for-the-badge)](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk)
+[![Télécharger l’APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=T%C3%A9l%C3%A9charger%20l%E2%80%99APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![Licence : MIT](https://img.shields.io/badge/licence-MIT-333?style=for-the-badge)](LICENSE)
 
@@ -53,6 +53,8 @@ Elle est gratuite, open source et ne contient **aucun bidouillage** : elle fait 
 
 ## Fonctions
 
+> **Version 1.2.0** — désormais **encore** : clips dans un vrai lecteur vidéo, Dolby Atmos et Lossless, recherche dans les listes, une seule connexion. Voir le [journal des modifications](CHANGELOG.md).
+
 - 🎛️ **Faite pour la télécommande** — les flèches passent d’une carte à l’autre, OK lance ou ouvre, Retour revient en arrière. Chaque rangée retient où vous étiez.
 - 🏠 **Accueil** — vos recommandations : playlists *Pour vous*, écoutes récentes, stations pour vous, nouveautés.
 - 🧭 **Explorer et Radio** — les sélections éditoriales d’Apple, les classements, la radio en direct (Apple Music 1, Hits, Country…) et les émissions.
@@ -82,13 +84,13 @@ Elle est gratuite, open source et ne contient **aucun bidouillage** : elle fait 
    *(le chemin change un peu d’une TV à l’autre ; cherchez « Sources inconnues » dans les Paramètres)*.
 3. Ouvrez **Downloader**, tapez cette adresse et appuyez sur **Go** :
    ```
-   https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+   https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
    ```
 4. À la fin du téléchargement, appuyez sur **Installer**, puis sur **Ouvrir**.
 
 ### Méthode 2 — envoyer le fichier depuis un téléphone ou un ordinateur
 
-1. Téléchargez [`amtv.apk`](https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk).
+1. Téléchargez [`encore.apk`](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk).
 2. Envoyez-le sur la TV avec une appli comme **Send Files to TV**, **LocalSend**, ou une clé USB.
 3. Ouvrez-le sur la TV avec un gestionnaire de fichiers et appuyez sur **Installer** (autorisez les « Sources inconnues » pour ce gestionnaire de fichiers quand la TV le demande).
 
@@ -96,7 +98,7 @@ Elle est gratuite, open source et ne contient **aucun bidouillage** : elle fait 
 
 ```bash
 adb connect <IP-de-la-TV>:5555
-adb install amtv.apk
+adb install encore.apk
 ```
 
 ### Premier lancement
@@ -237,7 +239,7 @@ Pas de Gradle : le Makefile appelle directement les outils du SDK Android ; une 
 Prérequis : **SDK Android** (build-tools 36.0.0, plateforme `android-36`), **JDK 17 ou plus récent**, `make`, `adb`.
 
 ```bash
-git clone https://github.com/megarohas/apple-music-android-tv.git
+git clone https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
 make                                   # → build/amtv.apk (signé avec votre clé de debug)
 make install TV=192.168.1.50:5555      # boîtier TV connecté en adb ; ou mettez `TV = …` dans local.mk
