@@ -548,6 +548,7 @@
         ['highest', T.t('Максимальное (Авто Hi-Res)')],
       ]),
       toggle(T.t('Статистика воспроизведения'), 'stats', T.t('Формат, кодек и битрейт поверх экрана')),
+      toggle(T.t('Подробная диагностика воспроизведения'), 'verboseDiag', T.t('Показывать шаги DRM, ключи и ошибки поверх плеера')),
       h('div', 'sethd', T.t('Клипы')),
       cycle(T.t('Видеоплеер'), 'videoEngine', [
         ['musickit', T.t('MusicKit — веб-плеер Apple')],
@@ -565,6 +566,11 @@
       ...now,
       item(T.t('Диагностика обложек'), T.t('Что нашлось для анимированной обложки'), () => T.menu(T.t('Диагностика обложек'),
         (T.art2.diag.length ? T.art2.diag.slice(-12) : [T.t('Пока пусто — включите песню')]).map((l) => ({ label: l, run: () => {} })))),
+      item(T.t('Журнал диагностики DRM'), T.t('Последние события Media3 / Widevine / Atmos'), () => {
+        const raw = (T.native.getPlaybackDiag && T.native.getPlaybackDiag()) || '';
+        const lines = raw ? raw.split('\n').slice(-18) : [T.t('Пока пусто — включите песню')];
+        T.menu(T.t('Журнал диагностики DRM'), lines.map((l) => ({ label: l, run: () => {} })));
+      }),
       item(T.t('Обновить данные'), T.t('Сбросить кэш подборок и медиатеки'), () => { T.forget(''); T.toast(T.t('Кэш сброшен')); }),
       item(T.t('Выйти из Apple ID'), null, () => T.menu(T.t('Выйти из Apple ID?'), [
         { label: T.t('Отмена'), run: () => {} },

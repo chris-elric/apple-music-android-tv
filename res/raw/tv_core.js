@@ -271,7 +271,35 @@
   const busyEl = spinner('busy');
   // The backdrop: two layers that cross-fade to the colour of whatever is focused (artwork colour).
   const tintEl = h('div', 'tint', h('div', 'tl'), h('div', 'tl'));
-  root.append(tintEl, nav, stage, toastEl, layer, busyEl);
+  const diagPanel = h('div', { class: 'diagp', hidden: true });
+  root.append(tintEl, nav, stage, toastEl, layer, busyEl, diagPanel);
+  T.setDiagOverlay = (on) => {
+    diagPanel.hidden = !on;
+    if (on && native.getPlaybackDiag) {
+      const dump = String(native.getPlaybackDiag() || '');
+      if (dump) renderDiagLines(dump.split('\n'));
+    }
+  };
+  function renderDiagLines(lines) {
+    if (diagPanel.hidden) return;
+    const recent = (lines || []).slice(-14);
+    diagPanel.replaceChildren(
+      h('div', 'dhd', T.t('Подробная диагностика воспроизведения')),
+      ...recent.map((ln) => {
+        const cls = /\[ERROR\]|\[DRM_REFUSED\]|\[DRM_INJECT_ERR\]|\[ATMOS_MISS\]/.test(ln) ? 'dl err'
+          : /\[FALLBACK\]/.test(ln) ? 'dl warn'
+          : /\[DRM_OK\]|\[DRM_INJECT\]|\[ATMOS_OK\]/.test(ln) ? 'dl ok' : 'dl';
+        return h('div', cls, ln);
+      })
+    );
+  }
+  window.__amtvDiagEvent = (ev) => {
+    if (!ev || !Array.isArray(ev.lines)) return;
+    if (T.cfg && T.cfg.get('verboseDiag')) {
+      diagPanel.hidden = false;
+      renderDiagLines(ev.lines);
+    }
+  };
   let tintKey = '', tintI = 0;
   const hex3 = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '')); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   const mixc = (c, k) => 'rgb(' + c.map((v) => Math.round(v * k)).join(',') + ')';
@@ -423,6 +451,14 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
 .toast { position: absolute; left: 50%; bottom: 36px; transform: translate(-50%, 20px); opacity: 0; z-index: 20;
   background: rgba(60,60,66,.72); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); padding: 12px 22px; border-radius: 16px; font-size: 15px; transition: opacity .2s, transform .2s; max-width: 70%; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
+.diagp { position: absolute; left: 24px; bottom: 24px; max-width: 78%; z-index: 25; pointer-events: none;
+  background: rgba(10,10,14,.84); border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 10px 14px;
+  font-family: ui-monospace, "Roboto Mono", monospace; font-size: 11px; line-height: 1.38; color: #e5e5ea; }
+.diagp .dhd { font-weight: 700; color: #ff9f0a; margin-bottom: 4px; font-size: 11.5px; }
+.diagp .dl { white-space: pre-wrap; word-break: break-all; }
+.diagp .dl.err { color: #ff6961; font-weight: 600; }
+.diagp .dl.warn { color: #ffd60a; }
+.diagp .dl.ok { color: #30d158; }
 
 .layer { position: absolute; inset: 0; z-index: 10; display: none; background: rgba(0,0,0,.6); align-items: center; justify-content: center; }
 .layer.on { display: flex; }

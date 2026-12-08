@@ -121,6 +121,10 @@ public class MainActivity extends Activity {
         nativePlayer = new NativePlayer(this, videoSurface, new NativePlayer.EventSink() {
             @Override
             public void onEvent(String jsObj) {
+                if (jsObj != null && jsObj.contains("\"type\":\"diag\"")) {
+                    runOnUiThread(() -> web.evaluateJavascript("window.__amtvDiagEvent&&window.__amtvDiagEvent(" + jsObj + ")", null));
+                    return;
+                }
                 // Video events go to the video screen, audio events to the JS-side native queue (now playing).
                 final boolean isVid = nativePlayer != null && nativePlayer.isVideoActive();
                 final String fn = isVid ? "__amtvVideoEvent" : "__amtvAudioEvent";
@@ -854,6 +858,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void updateAudioSettings(boolean atmos, String quality) { if (nativePlayer != null) nativePlayer.updateAudioSettings(atmos, quality); }
+
+        @JavascriptInterface
+        public void setVerboseDiag(boolean on) { if (nativePlayer != null) nativePlayer.setVerboseDiag(on); }
+
+        @JavascriptInterface
+        public String getPlaybackDiag() { return nativePlayer != null ? nativePlayer.getDiagDump() : ""; }
     }
 
     private void setTv(boolean on) {

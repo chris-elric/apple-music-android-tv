@@ -13,7 +13,7 @@
 
   // ---------------------------------------------------------------- settings
   const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256', stats: false,
-    videoEngine: 'musickit', subfont: '' };
+    videoEngine: 'musickit', subfont: '', verboseDiag: false };
   const cfgVals = {};
   T.cfg = {
     stamp: 0,
@@ -39,11 +39,17 @@
       if (k === 'atmos' || k === 'audioQuality') {
         try { T.native.updateAudioSettings && T.native.updateAudioSettings(!!this.get('atmos'), this.get('audioQuality')); } catch (e) {}
       }
+      if (k === 'verboseDiag') {
+        try { T.native.setVerboseDiag && T.native.setVerboseDiag(!!v); } catch (e) {}
+        try { T.setDiagOverlay && T.setDiagOverlay(!!v); } catch (e) {}
+      }
       return v;
     },
   };
   try {
     if (T.native.updateAudioSettings) T.native.updateAudioSettings(!!T.cfg.get('atmos'), T.cfg.get('audioQuality'));
+    if (T.native.setVerboseDiag) T.native.setVerboseDiag(!!T.cfg.get('verboseDiag'));
+    if (T.setDiagOverlay) T.setDiagOverlay(!!T.cfg.get('verboseDiag'));
   } catch (e) {}
   const lowMem = () => (navigator.deviceMemory || 4) <= 2;
 

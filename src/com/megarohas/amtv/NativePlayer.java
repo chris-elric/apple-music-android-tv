@@ -57,7 +57,11 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.Locale;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -134,6 +138,48 @@ public class NativePlayer {
     private boolean audioActive = false;
     private boolean atmosEnabled = false;
     private String audioQuality = "aac_256";
+    private volatile boolean verboseDiag = false;
+    private final ArrayDeque<String> diagRing = new ArrayDeque<>();
+    private final SimpleDateFormat diagTimeFmt = new SimpleDateFormat("HH:mm:ss.SSS", Locale.US);
+
+    public void setVerboseDiag(boolean on) {
+        this.verboseDiag = on;
+        if (on) emitDiagSnapshot();
+    }
+
+    public String getDiagDump() {
+        synchronized (diagRing) {
+            StringBuilder sb = new StringBuilder();
+            for (String s : diagRing) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(s);
+            }
+            return sb.toString();
+        }
+    }
+
+    private void diag(String tag, String msg) {
+        String line = diagTimeFmt.format(new Date()) + " [" + tag + "] " + msg;
+        Log.i(TAG, line);
+        synchronized (diagRing) {
+            diagRing.addLast(line);
+            while (diagRing.size() > 40) diagRing.removeFirst();
+        }
+        if (verboseDiag) emitDiagSnapshot();
+    }
+
+    private void emitDiagSnapshot() {
+        try {
+            JSONArray arr = new JSONArray();
+            synchronized (diagRing) {
+                for (String s : diagRing) arr.put(s);
+            }
+            JSONObject ev = new JSONObject();
+            ev.put("type", "diag");
+            ev.put("lines", arr);
+            sink.onEvent(ev.toString());
+        } catch (Exception ignored) {}
+    }
 
     // Fallback context if an Atmos stream fails decryption/decoding on this device
     private String fallbackHlsUrl = null;
@@ -201,6 +247,11 @@ public class NativePlayer {
 
             @Override
             public void onPlayerError(PlaybackException error) {
+                Throwable root = error;
+                while (root.getCause() != null) root = root.getCause();
+                long posMs = Math.max(0, player.getCurrentPosition());
+                diag("ERROR", error.getErrorCodeName() + " @" + (posMs / 1000) + "s -> "
+                        + root.getClass().getSimpleName() + ": " + root.getMessage());
                 Log.w(TAG, "Playback error: " + error.getErrorCodeName() + " / " + error.getMessage(), error);
                 lastError = describe(error);
                 emitError(lastError);
@@ -208,7 +259,7 @@ public class NativePlayer {
                     triedFallback = true;
                     // Carry on from where the Atmos stream stopped, and let the page say why the sound changed.
                     long resumeAt = Math.max(0, player.getCurrentPosition());
-                    Log.i(TAG, "Atmos failed at " + resumeAt + " ms; falling back to standard Widevine webPlayback HLS stream");
+                    diag("FALLBACK", "Cambiando a webPlayback AAC (pos=" + (resumeAt / 1000) + "s)");
                     applyAudioTrackPrefs(false, "aac_256");
                     resetStats("webPlayback (" + error.getErrorCodeName() + " → fallback)");
                     startHls(fallbackHlsUrl, fallbackKeyUri, null, null, lastAdamId, lastIsLibrary, lastDevToken, lastUserToken);
@@ -337,6 +388,7 @@ public class NativePlayer {
                 // Every key of the video (audio, each resolution tier, key rotation) before Widevine starts
                 List<String> videoKeys = collectWidevineKeyUris(hlsUrl, devToken, userToken);
                 String keyUri = videoKeys.isEmpty() ? null : videoKeys.get(0);
+                diag("VIDEO", "id=" + id + " keys=" + videoKeys.size());
                 main.post(() -> {
                     resetStats("webPlayback (hls-playlist-url)");
                     videoActive = true;
@@ -385,15 +437,15 @@ public class NativePlayer {
                 String primaryKeyUri = standardKeyUri;
                 String licenseAdamId = !catalogId.isEmpty() ? catalogId : id;
 
+                diag("AUDIO", "id=" + id + " cat=" + catalogId + " atmos=" + atmos + " q=" + quality + " hwAtmos=" + isAtmosSupported());
                 if (atmos && !catalogId.isEmpty()) {
-                    Log.i(TAG, "Resolving Dolby Atmos for catalogId=" + catalogId + " (hwSupported=" + isAtmosSupported() + ")");
                     atmosCtx = resolveAtmosContext(sf, catalogId, devToken, userToken);
                     if (atmosCtx != null) {
-                        Log.i(TAG, "Dolby Atmos resolved: variant=" + atmosCtx.playlistUrl);
+                        diag("ATMOS_OK", "maps=" + atmosCtx.mapUrlToKid.size() + " trackKid=" + bytesToHex(atmosCtx.trackKeyId));
                         primaryUrl = atmosCtx.playlistUrl;
                         primaryKeyUri = atmosCtx.trackKeyUri;
                     } else {
-                        Log.i(TAG, "Dolby Atmos not available for " + catalogId + "; using standard webPlayback");
+                        diag("ATMOS_MISS", "Sin Atmos disponible para cat=" + catalogId + " -> webPlayback");
                     }
                 }
 
@@ -455,19 +507,20 @@ public class NativePlayer {
 
         // Apple's playlists say METHOD=ISO-23001-7 and give Widevine keys as bare key IDs: rewritten for Media3.
         DataSource.Factory playlistFactory = new PlaylistRewritingDataSource.Factory(httpFactory);
+        DiagLogger diagLog = this::diag;
         DataSource.Factory dsFactory = atmosCtx != null
-                ? new AtmosPatchingDataSource.Factory(playlistFactory, atmosCtx.keyMap, atmosCtx.mapUrlToKid)
+                ? new AtmosPatchingDataSource.Factory(playlistFactory, atmosCtx.keyMap, atmosCtx.mapUrlToKid, diagLog)
                 : playlistFactory;
 
         AppleWidevineCallback drmCallback = new AppleWidevineCallback(
-                hlsUrl, adamId, isLibrary, fallbackUri, atmosCtx, knownKeyUris, devToken, userToken);
+                hlsUrl, adamId, isLibrary, fallbackUri, atmosCtx, knownKeyUris, devToken, userToken, diagLog);
 
         // Widevine L3 (SW_SECURE_CRYPTO) everywhere, as on the web, so the license exchange matches Apple's.
         // MultiKeyExoMediaDrm loads every key of the stream (Atmos: default + track) into each session.
         ExoMediaDrm.Provider drmProvider = uuid -> {
             ExoMediaDrm base = FrameworkMediaDrm.DEFAULT_PROVIDER.acquireExoMediaDrm(uuid);
             try { base.setPropertyString("securityLevel", "L3"); } catch (Exception ignored) {}
-            return new MultiKeyExoMediaDrm(base, drmCallback, drmIo);
+            return new MultiKeyExoMediaDrm(base, drmCallback, drmIo, diagLog);
         };
 
         // MultiSession + no keepalive timeout: sessions are not evicted while the stream plays.
@@ -787,40 +840,55 @@ public class NativePlayer {
             String masterText = getText(enhancedMasterUrl, devToken, userToken);
             if (masterText == null || masterText.isEmpty()) return null;
 
-            // Mode 1: #EXT-X-SESSION-DATA DATA-ID="com.apple.hls.AudioSessionKeyInfo"
-            String trackKeyUri = extractMode1KeyUri(masterText);
-
             // Pick Atmos ec-3 variant playlist (prefer audio-atmos-2768 like FocalSonic)
             String atmosVariantUrl = findAtmosVariantUrl(enhancedMasterUrl, masterText);
-            if (atmosVariantUrl == null) return null;
-
-            // Mode 2: inspect Atmos media playlist #EXT-X-KEY lines (excluding hardcoded default Atmos PSSH)
-            String variantText = getText(atmosVariantUrl, devToken, userToken);
-            if (trackKeyUri == null) {
-                trackKeyUri = extractMode2KeyUri(variantText);
+            if (atmosVariantUrl == null) {
+                diag("ATMOS_MISS", "No se encontro variante ec-3 en enhancedHls");
+                return null;
             }
-            if (trackKeyUri == null || !trackKeyUri.contains("base64,")) return null;
+
+            String variantText = getText(atmosVariantUrl, devToken, userToken);
+
+            // Always prefer Mode 2 (the ec-3 playlist's own #EXT-X-KEY, excluding the default Atmos PSSH)
+            // over Mode 1 (#EXT-X-SESSION-DATA DATA-ID="com.apple.hls.AudioSessionKeyInfo")
+            String keySource = "mode2-variant";
+            String trackKeyUri = extractMode2KeyUri(variantText);
+            if (trackKeyUri == null) {
+                keySource = "mode1-session";
+                trackKeyUri = extractMode1KeyUri(masterText);
+            }
+            if (trackKeyUri == null || !trackKeyUri.contains("base64,")) {
+                diag("ATMOS_MISS", "Sin llave Widevine trackKeyUri (mode2+mode1 null)");
+                return null;
+            }
 
             String b64 = trackKeyUri.substring(trackKeyUri.indexOf("base64,") + 7).trim();
             byte[] psshBytes = Base64.decode(b64, Base64.DEFAULT);
             // The KID from the PSSH itself (v0 with or without algorithm, v1, or a bare 16-byte KID), not byte 34
             List<byte[]> parsedKids = extractKidsFromPssh(psshBytes);
-            if (parsedKids.isEmpty()) return null;
+            if (parsedKids.isEmpty()) {
+                diag("ATMOS_MISS", "No se pudo parsear KID del PSSH (" + psshBytes.length + "B)");
+                return null;
+            }
             byte[] trackKeyId = parsedKids.get(0);
             if (psshBytes.length == 16) psshBytes = widevinePssh(trackKeyId);    // bare KID: a real box for license requests
-            Log.i(TAG, "Atmos trackKeyId=" + bytesToHex(trackKeyId) + " (psshLen=" + psshBytes.length + ")");
+            diag("ATMOS_KEY", "src=" + keySource + " kid=" + bytesToHex(trackKeyId) + " pssh=" + psshBytes.length + "B");
 
             // Map each #EXT-X-MAP init segment URL to the #EXT-X-KEY that precedes it
             Map<String, byte[]> mapUrlToKid = new HashMap<>();
             if (variantText != null) {
                 String variantBase = atmosVariantUrl.substring(0, atmosVariantUrl.lastIndexOf('/') + 1);
                 boolean usingTrackKey = false;
+                int keyCount = 0;
                 for (String rawLine : variantText.split("\r?\n")) {
                     String line = rawLine.trim();
                     if (line.startsWith("#EXT-X-KEY:")) {
                         // Widevine PSSH (KID at byte 34) or Apple's ISO-23001-7 bare 16-byte KID, KEYFORMAT or not
                         byte[] kid = keyIdOfKeyLine(line);
-                        if (kid != null) usingTrackKey = !Arrays.equals(kid, DEFAULT_ATMOS_KID);
+                        if (kid != null) {
+                            keyCount++;
+                            usingTrackKey = !Arrays.equals(kid, DEFAULT_ATMOS_KID);
+                        }
                     } else if (line.startsWith("#EXT-X-MAP:") && line.contains("URI=\"")) {
                         int s = line.indexOf("URI=\"") + 5;
                         int e = line.indexOf('"', s);
@@ -831,13 +899,17 @@ public class NativePlayer {
                             // BYTERANGE: several init ranges in one .mp4 would collide, so key by URL@offset
                             Matcher br = MAP_BYTERANGE.matcher(line);
                             if (br.find()) {
-                                mapUrlToKid.put(fullMapUrl + "@" + (br.group(2) != null ? br.group(2) : "0"), kidForMap);
+                                String off = br.group(2) != null ? br.group(2) : "0";
+                                mapUrlToKid.put(fullMapUrl + "@" + off, kidForMap);
+                                diag("MAP", "range@" + off + " -> " + (usingTrackKey ? "TRACK" : "DEF"));
                             } else {
                                 mapUrlToKid.put(fullMapUrl, kidForMap);
+                                diag("MAP", mapUri + " -> " + (usingTrackKey ? "TRACK" : "DEF"));
                             }
                         }
                     }
                 }
+                diag("VARIANT", "wvKeys=" + keyCount + " maps=" + mapUrlToKid.size());
             }
 
             return new AtmosContext(atmosVariantUrl, trackKeyUri, psshBytes, trackKeyId, mapUrlToKid);
@@ -854,6 +926,7 @@ public class NativePlayer {
             if (!m.find()) return null;
             String jsonStr = new String(Base64.decode(m.group(1), Base64.DEFAULT), StandardCharsets.UTF_8);
             JSONObject obj = new JSONObject(jsonStr);
+            String selected = null;
             Iterator<String> keys = obj.keys();
             while (keys.hasNext()) {
                 String k = keys.next();
@@ -864,10 +937,11 @@ public class NativePlayer {
                 if (wv != null) {
                     String uri = wv.optString("URI", "");
                     if (uri.startsWith("data:") && !uri.contains(DEFAULT_ATMOS_PSSH_B64)) {
-                        return uri;
+                        selected = uri;
                     }
                 }
             }
+            return selected;
         } catch (Exception e) {
             Log.w(TAG, "Mode 1 AudioSessionKeyInfo parse failed: " + e.getMessage());
         }
@@ -1253,7 +1327,12 @@ public class NativePlayer {
 
     // An init segment with a single tenc box gets the KID of the #EXT-X-KEY that precedes its #EXT-X-MAP
     // (singleMappedKid); otherwise tenc boxes take keyMap's KIDs in order, as before.
-    static byte[] fixAtmosKeyId(byte[] data, List<byte[]> keyMap, @Nullable byte[] singleMappedKid) {
+    interface DiagLogger {
+        void log(String tag, String msg);
+    }
+
+    static byte[] fixAtmosKeyId(byte[] data, List<byte[]> keyMap, @Nullable byte[] singleMappedKid,
+                                @Nullable DiagLogger diagLog) {
         if (data == null || data.length < 28) return data;
         int tencCount = 0;
         for (int i = 0; i <= data.length - 28; i++) {
@@ -1274,6 +1353,12 @@ public class NativePlayer {
                 } else {
                     replacement = keyIndex < keyMap.size() ? keyMap.get(keyIndex) : DEFAULT_ATMOS_KID;
                 }
+                if (diagLog != null) {
+                    byte[] origKid = Arrays.copyOfRange(out, i + 12, i + 28);
+                    diagLog.log("TENC", "#" + keyIndex + "/" + tencCount + " "
+                            + bytesToHex(origKid).substring(0, 12) + "->" + bytesToHex(replacement).substring(0, 12)
+                            + (singleMappedKid != null ? " (mapped)" : " (seq)"));
+                }
                 keyIndex++;
                 System.arraycopy(replacement, 0, out, i + 12, 16);
                 i += 27;
@@ -1287,31 +1372,37 @@ public class NativePlayer {
             private final DataSource.Factory upstreamFactory;
             private final List<byte[]> keyMap;
             private final Map<String, byte[]> mapUrlToKid;
+            @Nullable private final DiagLogger diagLog;
 
-            Factory(DataSource.Factory upstreamFactory, List<byte[]> keyMap, Map<String, byte[]> mapUrlToKid) {
+            Factory(DataSource.Factory upstreamFactory, List<byte[]> keyMap, Map<String, byte[]> mapUrlToKid,
+                    @Nullable DiagLogger diagLog) {
                 this.upstreamFactory = upstreamFactory;
                 this.keyMap = keyMap;
                 this.mapUrlToKid = mapUrlToKid;
+                this.diagLog = diagLog;
             }
 
             @Override
             public DataSource createDataSource() {
-                return new AtmosPatchingDataSource(upstreamFactory.createDataSource(), keyMap, mapUrlToKid);
+                return new AtmosPatchingDataSource(upstreamFactory.createDataSource(), keyMap, mapUrlToKid, diagLog);
             }
         }
 
         private final DataSource upstream;
         private final List<byte[]> keyMap;
         private final Map<String, byte[]> mapUrlToKid;
+        @Nullable private final DiagLogger diagLog;
         private byte[] patchedBuffer;
         private int readPos;
         private Uri lastUri;
         private Map<String, List<String>> lastHeaders = Collections.emptyMap();
 
-        AtmosPatchingDataSource(DataSource upstream, List<byte[]> keyMap, Map<String, byte[]> mapUrlToKid) {
+        AtmosPatchingDataSource(DataSource upstream, List<byte[]> keyMap, Map<String, byte[]> mapUrlToKid,
+                                @Nullable DiagLogger diagLog) {
             this.upstream = upstream;
             this.keyMap = keyMap;
             this.mapUrlToKid = mapUrlToKid;
+            this.diagLog = diagLog;
         }
 
         @Override
@@ -1342,7 +1433,7 @@ public class NativePlayer {
                     mappedKid = mapUrlToKid.get(url + "@" + dataSpec.position);   // BYTERANGE init segment
                     if (mappedKid == null) mappedKid = mapUrlToKid.get(url);
                 }
-                patchedBuffer = fixAtmosKeyId(baos.toByteArray(), keyMap, mappedKid);
+                patchedBuffer = fixAtmosKeyId(baos.toByteArray(), keyMap, mappedKid, diagLog);
                 return patchedBuffer.length;
             } finally {
                 upstream.close();
@@ -1477,12 +1568,15 @@ public class NativePlayer {
         private final ExoMediaDrm delegate;
         private final AppleWidevineCallback callback;
         private final ExecutorService drmIo;
+        @Nullable private final DiagLogger diagLog;
         private final ConcurrentHashMap<String, Set<String>> loadedPerSession = new ConcurrentHashMap<>();
 
-        MultiKeyExoMediaDrm(ExoMediaDrm delegate, AppleWidevineCallback callback, ExecutorService drmIo) {
+        MultiKeyExoMediaDrm(ExoMediaDrm delegate, AppleWidevineCallback callback, ExecutorService drmIo,
+                            @Nullable DiagLogger diagLog) {
             this.delegate = delegate;
             this.callback = callback;
             this.drmIo = drmIo;
+            this.diagLog = diagLog;
         }
 
         private static String sidKey(byte[] sessionId) { return Base64.encodeToString(sessionId, Base64.NO_WRAP); }
@@ -1542,9 +1636,11 @@ public class NativePlayer {
                     if (lic != null && lic.length > 0) {
                         delegate.provideKeyResponse(scope, lic);
                         Log.i(TAG, "multi-key: loaded kid=" + kidHex + " into the session");
+                        if (diagLog != null) diagLog.log("DRM_INJECT", "OK kid=" + kidHex.substring(0, 12) + " (" + lic.length + "B)");
                     }
                 } catch (Exception ex) {
                     Log.w(TAG, "multi-key: kid=" + kidHex + " skipped: " + ex);
+                    if (diagLog != null) diagLog.log("DRM_INJECT_ERR", "kid=" + kidHex.substring(0, 12) + " -> " + ex.getMessage());
                 }
             }
             return keySetId;
@@ -1592,10 +1688,12 @@ public class NativePlayer {
         private final boolean isLibrary;
         private List<String> allKeyUris;                    // every Widevine key URI in the stream, read once
         @Nullable private final AtmosContext atmosCtx;
+        @Nullable private final DiagLogger diagLog;
 
         AppleWidevineCallback(String masterUrl, String adamId, boolean isLibrary, String fallbackUri,
                               @Nullable AtmosContext atmosCtx, @Nullable List<String> knownKeyUris,
-                              String devToken, String userToken) {
+                              String devToken, String userToken, @Nullable DiagLogger diagLog) {
+            this.diagLog = diagLog;
             this.masterUrl = masterUrl;
             this.allKeyUris = knownKeyUris;                 // collected before playback; else read on first use
             this.atmosCtx = atmosCtx;
@@ -1629,16 +1727,21 @@ public class NativePlayer {
         @Override
         public byte[] executeKeyRequest(UUID uuid, ExoMediaDrm.KeyRequest req) throws MediaDrmCallbackException {
             String keyUri;
+            String matchedKid;
             if (atmosCtx != null) {
                 // Atmos: the default Atmos KID's license, or the track's own (FocalSonic's licenseForAtmos)
-                keyUri = containsBytes(req.getData(), DEFAULT_ATMOS_KID) ? DEFAULT_ATMOS_KEY_URI : atmosCtx.trackKeyUri;
+                boolean isDefault = containsBytes(req.getData(), DEFAULT_ATMOS_KID);
+                keyUri = isDefault ? DEFAULT_ATMOS_KEY_URI : atmosCtx.trackKeyUri;
+                matchedKid = isDefault ? "DEF_ATMOS" : "TRACK_ATMOS";
             } else {
+                matchedKid = "webPlayback";
                 keyUri = req.getLicenseServerUrl();
                 if (keyUri == null || !keyUri.startsWith("data:")) keyUri = keyUriFor(req.getData());
             }
             Log.i(TAG, "Widevine license request adamId=" + adamId + " isLib=" + isLibrary
                     + " knownKeys=" + (atmosCtx != null ? 2 : allKeyUris != null ? allKeyUris.size() : -1)
                     + " uriPrefix=" + (keyUri != null && keyUri.length() > 38 ? keyUri.substring(0, 38) : keyUri));
+            if (diagLog != null) diagLog.log("DRM_REQ", "adam=" + adamId + " lib=" + isLibrary + " match=" + matchedKid);
             try {
                 JSONObject body = new JSONObject();
                 body.put("adamId", adamId);
@@ -1653,9 +1756,12 @@ public class NativePlayer {
                 if (lic.isEmpty()) {
                     int status = resp.optInt("status", -1);
                     int errCode = resp.optInt("errorCode", 0);
+                    if (diagLog != null) diagLog.log("DRM_REFUSED", "status=" + status + " err=" + errCode + " match=" + matchedKid);
                     throw new IOException("Apple Widevine license refused: status=" + status + " errorCode=" + errCode);
                 }
-                return Base64.decode(lic, Base64.DEFAULT);
+                byte[] decoded = Base64.decode(lic, Base64.DEFAULT);
+                if (diagLog != null) diagLog.log("DRM_OK", "match=" + matchedKid + " lic=" + decoded.length + "B");
+                return decoded;
             } catch (Exception e) {
                 throw drmError(WIDEVINE_LICENSE_URL, e);
             }
