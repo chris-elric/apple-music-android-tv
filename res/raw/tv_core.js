@@ -525,6 +525,10 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     } else if (target.classList.contains('shelf') || target.hasAttribute('data-snap')) y = top - 12;
     else if (top - y < 70) y = top - 70;
     else if (top + hgt - y > H - 70) y = top + hgt - H + 70;
+    // The page's first row: back to the very top, so a header above it (the artist's photo) shows
+    // again instead of staying scrolled away under the row.
+    const f0 = page.querySelector('.f');
+    if (f0 && (target === f0 || target.contains(f0)) && top + hgt <= H - 20) y = 0;
     y = Math.max(0, Math.min(y, page.offsetHeight - H));
     if (y !== page._y) { page._y = y; page.style.transform = 'translateY(' + (-y) + 'px)'; }
   }

@@ -64,6 +64,18 @@
 .hero .tx { position: absolute; left: 48px; right: 48px; bottom: 16px; }
 .hero .nm { font-size: 38px; font-weight: 800; letter-spacing: -.5px; }
 .hero .fx { font-size: 12.5px; color: rgba(255,255,255,.75); margin-top: 4px; }
+/* Artist: the photo runs full width from the very top, under a navigation pill that fades away */
+.artist .page { padding-top: 0; }
+.hero.big { height: 340px; margin: 0 0 20px; background: var(--hero-bg, #1c1c1e); }
+.hero.big img { opacity: 0; transform: scale(1.06); transition: opacity .7s ease, transform 2.4s cubic-bezier(.2,.7,.2,1); }
+.hero.big img.on { opacity: 1; transform: none; }
+.hero.big img.sq { object-position: center 22%; }
+.hero.big .sh { background:
+  linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 26%),
+  linear-gradient(180deg, rgba(12,12,14,0) 40%, rgba(12,12,14,.55) 70%, rgba(12,12,14,.96) 100%); }
+.hero.big .tx { left: 56px; right: 56px; bottom: 22px; }
+.hero.big .nm { font-size: 54px; font-weight: 800; letter-spacing: -1px; line-height: 1.04; text-shadow: 0 2px 18px rgba(0,0,0,.35); }
+.hero.big .fx { font-size: 14px; margin-top: 8px; color: rgba(255,255,255,.82); }
 .bio { margin: 0 48px 16px; font-size: 12.5px; line-height: 1.5; color: rgba(255,255,255,.7); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 760px; }
 
 .sbox { margin: 0 48px 12px; width: 480px; height: 42px; border-radius: 14px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); display: flex; align-items: center;
@@ -676,8 +688,25 @@
     });
   };
 
+  // The artist's picture at the size the screen shows it: editorial banners keep their own shape (no
+  // stretching a 460 px strip), the square photo is fetched square and cropped by CSS around the face.
+  function heroImage(art) {
+    if (!art || !art.url) return null;
+    const W = Math.min(2400, Math.round((window.innerWidth || 960) * (window.devicePixelRatio || 2)));
+    const ratio = art.width && art.height ? art.width / art.height : 1;
+    const wide = ratio > 1.3;
+    const w = Math.min(W, art.width || W), hgt = wide ? Math.round(w / ratio) : w;
+    const url = art.url.replace('{w}', w).replace('{h}', hgt).replace('{c}', wide ? 'sr' : 'bb').replace('{f}', 'jpg');
+    const img = h('img', { class: wide ? '' : 'sq', src: url, decoding: 'async', alt: '' });
+    img.onload = () => img.classList.add('on');
+    if (img.complete && img.naturalWidth) img.classList.add('on');
+    return img;
+  }
+
   S.artist = function (s, p) {
     let x = p.item;
+    s.el.classList.add('full', 'artist');
+    s.ghostNav = true;
     load(s, async () => {
       if (/^r\./.test(x.id)) {
         const lib = (await T.api('/v1/me/library/artists/' + x.id, { include: 'catalog' })).data[0];
@@ -690,7 +719,8 @@
       const a = attrs(r), v = r.views || {};
       const view = (k) => (v[k] && v[k].data) || [];
       const ea = a.editorialArtwork || {};
-      const heroArt = ea.superHeroWide || ea.storeFlowcase || a.artwork;
+      const heroArt = ea.superHeroWide || ea.storeFlowcase || ea.bannerUber || a.artwork;
+      if (a.artwork && a.artwork.bgColor) { s.tint = '#' + a.artwork.bgColor; T.tint(s.tint); }
       const facts = [a.origin, a.bornOrFormed, (a.genreNames || [])[0]].filter(Boolean).join(' · ');
       const top = view('top-songs');
       // The view holds only the first handful: the full discography is paged from the artist's own albums.
@@ -713,7 +743,8 @@
       const byDate = (m, n) => String(attrs(n).releaseDate || '').localeCompare(String(attrs(m).releaseDate || ''));
       full.sort(byDate); singles.sort(byDate); comps.sort(byDate);
       return [
-        h('div', 'hero', T.img(T.art(heroArt, 1920, 460)), h('div', 'sh'),
+        h('div', { class: 'hero big', style: heroArt && heroArt.bgColor ? '--hero-bg:#' + heroArt.bgColor : '' },
+          heroImage(heroArt), h('div', 'sh'),
           h('div', 'tx', h('div', 'nm', a.name), facts ? h('div', 'fx', facts) : null)),
         a.artistBio || T.notes(a) ? h('div', 'bio', T.plain(a.artistBio || T.notes(a))) : null,
         top.length ? h('div', { class: 'btns row', style: 'margin: 0 48px 8px' },
