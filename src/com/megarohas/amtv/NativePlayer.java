@@ -398,6 +398,11 @@ public class NativePlayer {
                     fallbackKeyUri = null;
                     sink.onVideoMode(true);
                     applyAudioTrackPrefs(atmosEnabled, audioQuality);
+                    // Prefer Widevine-compatible H.264 (avc1) up to 1080p by default; avoids HEVC/HDR (c22) key failures
+                    trackSelector.setParameters(trackSelector.buildUponParameters()
+                            .setPreferredVideoMimeTypes(MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265)
+                            .setMaxVideoSize(1920, 1080)
+                            .build());
                     startHls(hlsUrl, keyUri, null, videoKeys, id, isLibrary, devToken, userToken);
                 });
             } catch (Exception e) {
@@ -506,8 +511,9 @@ public class NativePlayer {
                 .setAllowCrossProtocolRedirects(true);
 
         // Apple's playlists say METHOD=ISO-23001-7 and give Widevine keys as bare key IDs: rewritten for Media3.
-        DataSource.Factory playlistFactory = new PlaylistRewritingDataSource.Factory(httpFactory);
         DiagLogger diagLog = this::diag;
+        // Music videos: hvc1/dvh1 variants are dropped from the master when avc1 ones exist (see rewritePlaylist)
+        DataSource.Factory playlistFactory = new PlaylistRewritingDataSource.Factory(httpFactory, videoActive, diagLog);
         DataSource.Factory dsFactory = atmosCtx != null
                 ? new AtmosPatchingDataSource.Factory(playlistFactory, atmosCtx.keyMap, atmosCtx.mapUrlToKid, diagLog)
                 : playlistFactory;
@@ -515,11 +521,17 @@ public class NativePlayer {
         AppleWidevineCallback drmCallback = new AppleWidevineCallback(
                 hlsUrl, adamId, isLibrary, fallbackUri, atmosCtx, knownKeyUris, devToken, userToken, diagLog);
 
-        // Widevine L3 (SW_SECURE_CRYPTO) everywhere, as on the web, so the license exchange matches Apple's.
+        // Widevine L3 (SW_SECURE_CRYPTO) for audio/Atmos, as on the web, so the license exchange matches Apple's.
+        // Video keeps the device's native level (L1 where available) so HD/4K keys are permitted.
         // MultiKeyExoMediaDrm loads every key of the stream (Atmos: default + track) into each session.
+        final boolean forceL3 = !videoActive;
         ExoMediaDrm.Provider drmProvider = uuid -> {
             ExoMediaDrm base = FrameworkMediaDrm.DEFAULT_PROVIDER.acquireExoMediaDrm(uuid);
-            try { base.setPropertyString("securityLevel", "L3"); } catch (Exception ignored) {}
+            if (forceL3) {
+                try { base.setPropertyString("securityLevel", "L3"); } catch (Exception ignored) {}
+            } else {
+                try { diag("DRM_LEVEL", "video securityLevel=" + base.getPropertyString("securityLevel")); } catch (Exception ignored) {}
+            }
             return new MultiKeyExoMediaDrm(base, drmCallback, drmIo, diagLog);
         };
 
@@ -1024,7 +1036,22 @@ public class NativePlayer {
         JSONObject entry = songList.getJSONObject(0);
 
         if (isVideo) {
+            JSONArray vAssets = entry.optJSONArray("assets");
+            String ctrpUrl = null;
+            StringBuilder flavors = new StringBuilder();
+            if (vAssets != null) {
+                for (int i = 0; i < vAssets.length(); i++) {
+                    JSONObject a = vAssets.getJSONObject(i);
+                    String fl = a.optString("flavor", "");
+                    String u = a.optString("URL", "");
+                    if (flavors.length() > 0) flavors.append(',');
+                    flavors.append(fl);
+                    if (u.contains(".m3u8") && fl.toLowerCase().contains("ctrp") && ctrpUrl == null) ctrpUrl = u;
+                }
+            }
             String direct = entry.optString("hls-playlist-url", "");
+            diag("VID_ASSETS", "flavors=[" + flavors + "] ctrp=" + (ctrpUrl != null) + " hls=" + (!direct.isEmpty()));
+            if (ctrpUrl != null) return ctrpUrl;
             if (!direct.isEmpty()) return direct;
         }
 
@@ -1210,7 +1237,35 @@ public class NativePlayer {
      *    matching in AppleWidevineCallback finds it by the key ID, which the challenge carries).
      */
     static String rewritePlaylist(String text) {
+        return rewritePlaylist(text, false, null);
+    }
+
+    static String rewritePlaylist(String text, boolean filterVideoToAvc, @Nullable DiagLogger diagLog) {
         if (!text.startsWith("#EXTM3U")) return text;
+        // Music-video master playlists: when avc1 (H.264) variants exist, hvc1/hev1/dvh1/dvhe variants are
+        // dropped, because Apple's web Widevine license often leaves out the HEVC/HDR (c22) content keys.
+        if (filterVideoToAvc && text.contains("#EXT-X-STREAM-INF:") && text.contains("avc1")) {
+            String[] lines = text.split("\r?\n");
+            StringBuilder filtered = new StringBuilder(text.length());
+            int kept = 0, dropped = 0;
+            for (int i = 0; i < lines.length; i++) {
+                String line = lines[i];
+                if (line.startsWith("#EXT-X-STREAM-INF:")) {
+                    String lower = line.toLowerCase();
+                    if (lower.contains("hvc1") || lower.contains("hev1") || lower.contains("dvh1") || lower.contains("dvhe")) {
+                        dropped++;
+                        if (i + 1 < lines.length && !lines[i + 1].startsWith("#")) i++;   // its URI line too
+                        continue;
+                    }
+                    kept++;
+                }
+                filtered.append(line).append('\n');
+            }
+            if (dropped > 0) {
+                text = filtered.toString();
+                if (diagLog != null) diagLog.log("VID_M3U8", "Filtrado master: avc1=" + kept + " dropped_hevc=" + dropped);
+            }
+        }
         Matcher m = KEY_LINE.matcher(text);
         StringBuffer sb = new StringBuffer();
         while (m.find()) {
@@ -1258,17 +1313,31 @@ public class NativePlayer {
     private static final class PlaylistRewritingDataSource implements DataSource {
         static final class Factory implements DataSource.Factory {
             private final DataSource.Factory upstreamFactory;
-            Factory(DataSource.Factory upstreamFactory) { this.upstreamFactory = upstreamFactory; }
-            @Override public DataSource createDataSource() { return new PlaylistRewritingDataSource(upstreamFactory.createDataSource()); }
+            private final boolean filterVideoToAvc;
+            @Nullable private final DiagLogger diagLog;
+            Factory(DataSource.Factory upstreamFactory, boolean filterVideoToAvc, @Nullable DiagLogger diagLog) {
+                this.upstreamFactory = upstreamFactory;
+                this.filterVideoToAvc = filterVideoToAvc;
+                this.diagLog = diagLog;
+            }
+            @Override public DataSource createDataSource() {
+                return new PlaylistRewritingDataSource(upstreamFactory.createDataSource(), filterVideoToAvc, diagLog);
+            }
         }
 
         private final DataSource upstream;
+        private final boolean filterVideoToAvc;
+        @Nullable private final DiagLogger diagLog;
         private byte[] buffer;
         private int readPos;
         private Uri uri;
         private Map<String, List<String>> headers = Collections.emptyMap();
 
-        PlaylistRewritingDataSource(DataSource upstream) { this.upstream = upstream; }
+        PlaylistRewritingDataSource(DataSource upstream, boolean filterVideoToAvc, @Nullable DiagLogger diagLog) {
+            this.upstream = upstream;
+            this.filterVideoToAvc = filterVideoToAvc;
+            this.diagLog = diagLog;
+        }
 
         @Override public void addTransferListener(TransferListener l) { upstream.addTransferListener(l); }
 
@@ -1296,7 +1365,7 @@ public class NativePlayer {
                 int n;
                 while ((n = upstream.read(tmp, 0, tmp.length)) != C.RESULT_END_OF_INPUT) if (n > 0) baos.write(tmp, 0, n);
                 String text = new String(baos.toByteArray(), StandardCharsets.UTF_8);
-                buffer = rewritePlaylist(text).getBytes(StandardCharsets.UTF_8);
+                buffer = rewritePlaylist(text, filterVideoToAvc, diagLog).getBytes(StandardCharsets.UTF_8);
             } finally {
                 upstream.close();
             }
