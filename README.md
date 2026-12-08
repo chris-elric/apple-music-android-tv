@@ -76,6 +76,7 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 - 🎬 **Music videos (v1.2)** — a built-in player (Media3 / ExoPlayer, Widevine) up to 1080p H.264, or Apple's own web player (Settings → Video player). Quality, **Picture** (original proportions, zoom or stretch), subtitles in your own style (font, size, colour, background, edge, position).
 - 🔊 **Dolby Atmos & Lossless (v1.2)** — Atmos (E-AC-3 JOC, passed through to your AV receiver or soundbar) and ALAC Lossless / Hi-Res through the built-in player; songs whose Atmos Apple offers only to its own devices play in AAC with a notice. **Playback statistics** and **detailed diagnostics** among the hidden developer options (OK seven times on the Settings tab).
 - 🔎 **Find in lists (v1.2)** — in albums, playlists and every Library section, the list filters as you type.
+- 🎤 **Lyrics like Apple Music (v1.2)** — three dots fill up during the intro and instrumental pauses; the songwriters are credited at the end.
 - ⭐ **Favorites** — the star in the player (same as ⭐ in Apple Music).
 - 🗣️ **Voice & automation hooks** — start a station or skip tracks from outside the app (see [Automation](#voice-assistants--automation)); works with the open-source voice remote [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice).
 - 🌐 **Nine interface languages** — English, Deutsch, Español, Français, Português, Русский, हिन्दी, 日本語 and 简体中文. It follows the TV's language; Settings → Language lists them all, each under its own name.

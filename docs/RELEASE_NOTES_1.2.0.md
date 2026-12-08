@@ -17,6 +17,7 @@
 ### Everyday things
 - **Find** in albums, playlists (Favourite Songs included) and every Library section: type a few letters and the list filters as you type.
 - Album pages: the **artist** is a button at the top, next to Play and Shuffle.
+- Lyrics, like Apple Music: **three dots** fill up during the intro and every instrumental pause, and the **credits** (songwriters, where the lyrics come from) close the lyrics.
 - Artist pages: a full-width, full-resolution photo that the navigation no longer covers, and it comes back when you scroll up again; **every** music video of the artist is listed, not only the top handful.
 
 ### Fixes

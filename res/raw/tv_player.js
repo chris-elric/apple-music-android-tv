@@ -141,6 +141,20 @@
 .np .ln .bgv .bgt { display: block; }
 .np .ln .bgv .xl { font-size: .78em; margin-top: .18em; }
 .np .ln.back { font-size: calc(54 * var(--u)); }
+/* Instrumental pause: three dots that light up one by one over the pause, the group breathing, like Apple's */
+.np .ln.gap { display: flex; gap: .24em; align-items: center; height: .5em; transform-origin: 0 50%; }
+.np .ln.gap.duet { justify-content: flex-end; transform-origin: 100% 50%; }
+.np .ln.gap i { display: block; width: .3em; height: .3em; border-radius: 50%; background: rgba(var(--paper), .98); opacity: .28; }
+.np .ln.gap.act { animation: gapbreath 1.8s ease-in-out infinite alternate; }
+.np .ln.gap.act i { animation: gapdot var(--gd, 1000ms) linear forwards; }
+.np .ln.gap.past i { opacity: .28; }
+.np .lyr.paused .ln.gap.act, .np .lyr.paused .ln.gap.act i { animation-play-state: paused; }
+@keyframes gapdot { from { opacity: .28; transform: scale(.88); } to { opacity: 1; transform: scale(1); } }
+@keyframes gapbreath { from { transform: scale(1); } to { transform: scale(1.12); } }
+/* Credits after the last line, small and quiet, like Apple Music */
+.np .lcred { font-size: calc(26 * var(--u)); line-height: 1.45; font-weight: 600; color: rgba(var(--paper), .5); margin: calc(30 * var(--u)) 0 calc(200 * var(--u)); }
+.np .lcred div + div { margin-top: .35em; }
+.np.std .lcred { color: rgba(var(--acc), .55); }
 .np .ln:lang(ja), .np .ln:lang(ko), .np .ln:lang(zh), .np .ln [lang] { font-synthesis: none; }
 .np .ln.b1 { filter: blur(calc(3.2 * var(--u))); }
 .np .ln.b2 { filter: blur(calc(5 * var(--u))); }
@@ -290,7 +304,9 @@
         [...t.getElementsByTagName('text')].forEach((x) => { const k = x.getAttribute('for'); if (k && !rms[k] && flat(x)) rms[k] = splitBg(x); });
       });
     });
-    return ps.map((p) => {
+    // Credits: Apple's TTML names the songwriters in its head (<iTunesMetadata><songwriters><songwriter>).
+    const writers = [...doc.getElementsByTagName('songwriter')].map((n) => n.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const out = ps.map((p) => {
       const line = { s: ms(p.getAttribute('begin')), e: ms(p.getAttribute('end')), words: merge(leaves(p, [])), bg: null };
       if (isNaN(line.s)) line.s = -1;
       if (isNaN(line.e)) line.e = line.s >= 0 ? line.s + 5000 : -1;
@@ -336,6 +352,8 @@
       if (!line.words.length) line.text = p.textContent.replace(/\s+/g, ' ').trim();   // line-timed lyrics
       return line;
     }).filter((l) => l.words.length || l.text);
+    out.writers = [...new Set(writers)];
+    return out;
   }
 
   T.parseTTML = parseTTML;
@@ -978,18 +996,52 @@
       }
     }
     function refresh(list) {
-      if (lines !== list) return;
-      list.forEach((l, i) => { if (lineEls[i]) fillExtras(lineEls[i], l); });
-      if (!list.plainOnly) scrollTo(active >= 0 ? active : Math.max(0, lines.findIndex((l) => l.s > pos())), false);
+      if (srcLines !== list || !lines) return;
+      lines.forEach((l, i) => { if (!l.gap && lineEls[i]) fillExtras(lineEls[i], l); });
+      if (!lines.plainOnly) scrollTo(active >= 0 ? active : Math.max(0, lines.findIndex((l) => l.s > pos())), false);
     }
-    function showLyrics(list) {
+    // Pauses where nobody sings (the intro, an instrumental break) become lines of their own: three dots.
+    const GAP_INTRO = 2500, GAP_MID = 4000, GAP_LEAD = 350;
+    function withGaps(list) {
+      const out = [];
+      let prevEnd = 0, prevDuet = false;
+      list.forEach((l, i) => {
+        if (l.s >= 0) {
+          const room = l.s - prevEnd;
+          if (room >= (i === 0 ? GAP_INTRO : GAP_MID)) {
+            out.push({ gap: true, s: prevEnd + (i === 0 ? 0 : 250), e: l.s - GAP_LEAD, words: [], duet: i === 0 ? !!l.duet : prevDuet });
+          }
+          prevEnd = Math.max(prevEnd, l.e >= 0 ? l.e : l.s, l.bg && l.bg.e ? l.bg.e : 0);
+          prevDuet = !!l.duet;
+        }
+        out.push(l);
+      });
+      return out;
+    }
+    let srcLines = null;
+    // Who wrote it: Apple's TTML songwriters, else the catalogue's composer; and where the lyrics came from.
+    function credits(list, source) {
+      const a = (P().nowPlayingItem && P().nowPlayingItem.attributes) || {};
+      let writers = (list.writers && list.writers.length) ? list.writers
+        : String(a.composerName || '').split(/\s*(?:,|&| y | and | e | et | und )\s*/).map((x) => x.trim()).filter(Boolean);
+      writers = [...new Set(writers)];
+      const rows = [];
+      if (writers.length) rows.push(h('div', null, T.t('Авторы: ') + writers.join(', ')));
+      if (source) rows.push(h('div', null, T.t('Текст: ') + source));
+      return rows.length ? h('div', 'lcred', ...rows) : null;
+    }
+    function showLyrics(src, info) {
+      srcLines = src;
+      const plainOnly = src.every((l) => !(l.s >= 0));
+      const list = plainOnly ? src.slice() : withGaps(src);
       lines = list;
-      list.plainOnly = list.every((l) => !(l.s >= 0));
+      list.plainOnly = plainOnly;
       active = -1;
       // One CJK variant for the whole song: kana anywhere → Japanese, else hangul → Korean, else Chinese.
       const all = list.map((l) => l.words.length ? l.words.map((w) => w.t).join('') : l.text || '').join('');
       songCjk = /[぀-ヿ]/.test(all) ? 'ja' : /[가-힯]/.test(all) ? 'ko' : '';
       lineEls = list.map((l) => {
+        if (l.gap) return h('div', 'ln gap' + (l.duet ? ' duet' : ''), h('i'), h('i'), h('i'));
         const el = h('div', 'ln' + (l.duet ? ' duet' : '') + (l.s >= 0 ? '' : ' plain') + (l.words.length ? '' : ' lt') + (l.back ? ' back' : ''));
         const body = l.words.length ? l.words.map((w) => w.t).join(' ') : l.text;
         const lg = scriptLang(body, songCjk);
@@ -999,7 +1051,8 @@
         fillExtras(el, l);
         return el;
       });
-      lyr.replaceChildren(...lineEls);
+      const cred = credits(src, info && info.source);
+      lyr.replaceChildren(...lineEls, ...(cred ? [cred] : []));
       if (list.plainOnly) { lineEls.forEach((el) => el.classList.add('plain')); plainScroll(); return; }
       blurAround(0);
       scrollTo(0, false);
@@ -1059,6 +1112,7 @@
       clearTimeout(tickTimer);
       if (!lines || s.el.hidden) return;
       if (lines.plainOnly) return plainScroll();
+      lyr.classList.toggle('paused', !playing());
       const t = pos() + LEAD_MS + T.lyr.delay();
       let passed = -1;
       for (let i = 0; i < lines.length; i++) { if (lines[i].s >= 0 && lines[i].s <= t) passed = i; else if (lines[i].s > t) break; }
@@ -1071,7 +1125,18 @@
         }
         active = now;
         lineEls.forEach((el, i) => el.classList.toggle('past', i < passed && i !== active));
-        if (active >= 0) lineEls[active].classList.add('act');
+        if (active >= 0) {
+          const A = lines[active], el = lineEls[active];
+          if (A.gap) {
+            // Each dot lights over a third of the pause; joined midway (a seek), they start from there.
+            const d = Math.max(300, A.e - A.s), done = Math.max(0, t - A.s);
+            el.style.setProperty('--gd', Math.round(d / 3) + 'ms');
+            [...el.children].forEach((dot, k) => { dot.style.animationDelay = Math.round(k * d / 3 - done) + 'ms'; });
+            el.classList.remove('act');
+            void el.offsetWidth;                                 // restart the animation
+          }
+          el.classList.add('act');
+        }
         if (passed >= 0) { blurAround(active >= 0 ? active : passed); scrollTo(active >= 0 ? active : passed); }
       }
       let next = Infinity;
@@ -1185,6 +1250,7 @@
     async function loadLyrics() {
       clearTimeout(tickTimer);
       lines = null;
+      srcLines = null;
       lyricsId = '';
       lyr.replaceChildren();
       const np = P().nowPlayingItem;
@@ -1194,10 +1260,10 @@
       const id = np.songId || (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(np.id) ? np.id : '');
       lyricsId = id;
       const mine = ++loadSeq;
-      const res = await T.lyr.load(np, (r) => { if (mine === loadSeq && lines && r.lines === lines) refresh(r.lines); });
+      const res = await T.lyr.load(np, (r) => { if (mine === loadSeq && lines && r.lines === srcLines) refresh(r.lines); });
       if (mine !== loadSeq || !showLyr) return;
       lyricsStamp = T.cfg.stamp;
-      if (res && res.lines.length) return showLyrics(res.lines);
+      if (res && res.lines.length) return showLyrics(res.lines, res);
       upNext();
     }
 

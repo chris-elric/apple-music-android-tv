@@ -6,6 +6,8 @@
 window.__amtvI18n = {
 LANGS: [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français'], ['pt', 'Português'], ['ru', 'Русский'], ['hi', 'हिन्दी'], ['ja', '日本語'], ['zh', '简体中文']],
 en: {
+"Текст: ": "Lyrics: ",
+"Авторы: ": "Written by: ",
 "Снова: семь раз OK на вкладке настроек": "To show them again: OK seven times on the Settings tab",
 "Скрыть параметры разработчика": "Hide developer options",
 "Для разработчиков": "For developers",
@@ -223,6 +225,8 @@ en: {
 "Язык": "Language"
 },
 de: {
+"Текст: ": "Songtext: ",
+"Авторы: ": "Geschrieben von: ",
 "Снова: семь раз OK на вкладке настроек": "Wieder anzeigen: siebenmal OK auf dem Einstellungen-Tab",
 "Скрыть параметры разработчика": "Entwickleroptionen ausblenden",
 "Для разработчиков": "Für Entwickler",
@@ -409,6 +413,8 @@ de: {
 "Язык": "Sprache"
 },
 es: {
+"Текст: ": "Letra: ",
+"Авторы: ": "Escrita por: ",
 "Снова: семь раз OK на вкладке настроек": "Para volver a verlas: OK siete veces en la pestaña de Ajustes",
 "Скрыть параметры разработчика": "Ocultar opciones de desarrollador",
 "Для разработчиков": "Para desarrolladores",
@@ -626,6 +632,8 @@ es: {
 "Язык": "Idioma"
 },
 fr: {
+"Текст: ": "Paroles : ",
+"Авторы: ": "Écrit par : ",
 "Снова: семь раз OK на вкладке настроек": "Pour les revoir : OK sept fois sur l’onglet Réglages",
 "Скрыть параметры разработчика": "Masquer les options pour les développeurs",
 "Для разработчиков": "Pour les développeurs",
@@ -812,6 +820,8 @@ fr: {
 "Язык": "Langue"
 },
 pt: {
+"Текст: ": "Letra: ",
+"Авторы: ": "Escrita por: ",
 "Снова: семь раз OK на вкладке настроек": "Para mostrar de novo: OK sete vezes na aba Ajustes",
 "Скрыть параметры разработчика": "Ocultar opções do desenvolvedor",
 "Для разработчиков": "Para desenvolvedores",
@@ -998,6 +1008,8 @@ pt: {
 "Язык": "Idioma"
 },
 hi: {
+"Текст: ": "बोल: ",
+"Авторы: ": "लेखक: ",
 "Снова: семь раз OK на вкладке настроек": "फिर से दिखाने के लिए: सेटिंग्स टैब पर सात बार OK",
 "Скрыть параметры разработчика": "डेवलपर विकल्प छिपाएँ",
 "Для разработчиков": "डेवलपर के लिए",
@@ -1144,6 +1156,8 @@ hi: {
 "Язык": "भाषा"
 },
 ja: {
+"Текст: ": "歌詞：",
+"Авторы: ": "作詞・作曲：",
 "Снова: семь раз OK на вкладке настроек": "再表示：設定タブでOKを7回",
 "Скрыть параметры разработчика": "開発者向けオプションを隠す",
 "Для разработчиков": "開発者向け",
@@ -1290,6 +1304,8 @@ ja: {
 "Язык": "言語"
 },
 zh: {
+"Текст: ": "歌词：",
+"Авторы: ": "词曲作者：",
 "Снова: семь раз OK на вкладке настроек": "再次显示：在设置标签上按 OK 七次",
 "Скрыть параметры разработчика": "隐藏开发者选项",
 "Для разработчиков": "开发者",
