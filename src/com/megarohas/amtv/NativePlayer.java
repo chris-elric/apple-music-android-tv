@@ -107,6 +107,8 @@ public class NativePlayer {
                     + "|URI=\"(data:[^\"]+)\"[^\r\n]*?KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"",
             Pattern.CASE_INSENSITIVE
     );
+    // #EXT-X-MAP:...,BYTERANGE="<length>[@<offset>]"
+    private static final Pattern MAP_BYTERANGE = Pattern.compile("BYTERANGE=\"(\\d+)(?:@(\\d+))?\"");
     private static final Pattern SESSION_KEY_INFO = Pattern.compile(
             "#EXT-X-SESSION-DATA:[^\r\n]*DATA-ID=\"com\\.apple\\.hls\\.AudioSessionKeyInfo\"[^\r\n]*VALUE=\"([^\"]+)\"",
             Pattern.CASE_INSENSITIVE
@@ -797,8 +799,12 @@ public class NativePlayer {
 
             String b64 = trackKeyUri.substring(trackKeyUri.indexOf("base64,") + 7).trim();
             byte[] psshBytes = Base64.decode(b64, Base64.DEFAULT);
-            if (psshBytes.length < 50) return null;
-            byte[] trackKeyId = Arrays.copyOfRange(psshBytes, 34, 50);
+            // The KID from the PSSH itself (v0 with or without algorithm, v1, or a bare 16-byte KID), not byte 34
+            List<byte[]> parsedKids = extractKidsFromPssh(psshBytes);
+            if (parsedKids.isEmpty()) return null;
+            byte[] trackKeyId = parsedKids.get(0);
+            if (psshBytes.length == 16) psshBytes = widevinePssh(trackKeyId);    // bare KID: a real box for license requests
+            Log.i(TAG, "Atmos trackKeyId=" + bytesToHex(trackKeyId) + " (psshLen=" + psshBytes.length + ")");
 
             // Map each #EXT-X-MAP init segment URL to the #EXT-X-KEY that precedes it
             Map<String, byte[]> mapUrlToKid = new HashMap<>();
@@ -817,7 +823,14 @@ public class NativePlayer {
                         if (e > s) {
                             String mapUri = line.substring(s, e);
                             String fullMapUrl = mapUri.startsWith("http") ? mapUri : variantBase + mapUri;
-                            mapUrlToKid.put(fullMapUrl, usingTrackKey ? trackKeyId : DEFAULT_ATMOS_KID);
+                            byte[] kidForMap = usingTrackKey ? trackKeyId : DEFAULT_ATMOS_KID;
+                            // BYTERANGE: several init ranges in one .mp4 would collide, so key by URL@offset
+                            Matcher br = MAP_BYTERANGE.matcher(line);
+                            if (br.find()) {
+                                mapUrlToKid.put(fullMapUrl + "@" + (br.group(2) != null ? br.group(2) : "0"), kidForMap);
+                            } else {
+                                mapUrlToKid.put(fullMapUrl, kidForMap);
+                            }
                         }
                     }
                 }
@@ -1048,9 +1061,7 @@ public class NativePlayer {
         Matcher u = KEY_URI_ATTR.matcher(line);
         if (!u.find() || !u.group(1).contains("base64")) return null;
         try {
-            byte[] raw = Base64.decode(u.group(2), Base64.DEFAULT);
-            if (raw.length == 16) return raw;
-            if (raw.length >= 50) return Arrays.copyOfRange(raw, 34, 50);
+            return kidOfPssh(Base64.decode(u.group(2), Base64.DEFAULT));
         } catch (Exception ignored) {}
         return null;
     }
@@ -1322,7 +1333,12 @@ public class NativePlayer {
                 while ((n = upstream.read(tmp, 0, tmp.length)) != C.RESULT_END_OF_INPUT) {
                     if (n > 0) baos.write(tmp, 0, n);
                 }
-                patchedBuffer = fixAtmosKeyId(baos.toByteArray(), keyMap, mapUrlToKid != null ? mapUrlToKid.get(url) : null);
+                byte[] mappedKid = null;
+                if (mapUrlToKid != null) {
+                    mappedKid = mapUrlToKid.get(url + "@" + dataSpec.position);   // BYTERANGE init segment
+                    if (mappedKid == null) mappedKid = mapUrlToKid.get(url);
+                }
+                patchedBuffer = fixAtmosKeyId(baos.toByteArray(), keyMap, mappedKid);
                 return patchedBuffer.length;
             } finally {
                 upstream.close();
@@ -1371,25 +1387,78 @@ public class NativePlayer {
         return sb.toString();
     }
 
-    // The (first) key ID in a Widevine 'pssh' box: v1 lists it in the box header; v0 carries it in the
-    // WidevinePsshData protobuf (field 2, 16 bytes: 0x12 0x10 <kid>), after the algorithm field if present.
+    /**
+     * Every 16-byte key ID in a Widevine PSSH: a full 'pssh' box (v1: the KID list in the box header; v0, or v1
+     * with no list: field 2 of the WidevinePsshData protobuf, with or without field 1 = algorithm before it),
+     * bare WidevinePsshData, or a bare 16-byte KID. Empty when none is found.
+     */
+    static List<byte[]> extractKidsFromPssh(@Nullable byte[] raw) {
+        List<byte[]> kids = new ArrayList<>();
+        if (raw == null) return kids;
+        if (raw.length == 16) { kids.add(raw); return kids; }
+        int dataStart = 0, dataEnd = raw.length;
+        if (raw.length >= 32 && raw[4] == 'p' && raw[5] == 's' && raw[6] == 's' && raw[7] == 'h') {
+            int pos = 28;
+            if ((raw[8] & 0xff) >= 1) {
+                long kidCount = u32(raw, 28) & 0xffffffffL;
+                pos = 32;
+                for (long i = 0; i < kidCount && pos + 16 <= raw.length; i++, pos += 16) kids.add(Arrays.copyOfRange(raw, pos, pos + 16));
+                if (!kids.isEmpty()) return kids;
+            }
+            if (pos + 4 > raw.length) return kids;
+            dataStart = pos + 4;
+            dataEnd = (int) Math.min(raw.length, dataStart + (u32(raw, pos) & 0xffffffffL));
+        }
+        // WidevinePsshData, protobuf wire format: key_id is field 2 (length-delimited)
+        int p = dataStart;
+        parse:
+        while (p < dataEnd) {
+            long tag = 0;
+            for (int shift = 0; ; shift += 7) {                 // tags are varints too
+                if (p >= dataEnd || shift > 28) break parse;
+                int b = raw[p++] & 0xff;
+                tag |= (long) (b & 0x7f) << shift;
+                if ((b & 0x80) == 0) break;
+            }
+            int field = (int) (tag >>> 3), wire = (int) (tag & 7);
+            if (wire == 0) {
+                while (p < dataEnd && (raw[p++] & 0x80) != 0) { }
+            } else if (wire == 2) {
+                long len = 0;
+                for (int shift = 0; ; shift += 7) {
+                    if (p >= dataEnd || shift > 28) break parse;
+                    int b = raw[p++] & 0xff;
+                    len |= (long) (b & 0x7f) << shift;
+                    if ((b & 0x80) == 0) break;
+                }
+                if (p + len > dataEnd) break;
+                if (field == 2 && len == 16) kids.add(Arrays.copyOfRange(raw, p, p + 16));
+                p += (int) len;
+            } else if (wire == 1) {
+                p += 8;
+            } else if (wire == 5) {
+                p += 4;
+            } else {
+                break;
+            }
+        }
+        // Unexpected layout: the first 0x12 0x10 <16 bytes> run
+        if (kids.isEmpty()) {
+            for (int i = dataStart; i + 18 <= dataEnd; i++) {
+                if (raw[i] == 0x12 && raw[i + 1] == 0x10) { kids.add(Arrays.copyOfRange(raw, i + 2, i + 18)); break; }
+            }
+        }
+        return kids;
+    }
+
+    private static int u32(byte[] b, int at) {
+        return ((b[at] & 0xff) << 24) | ((b[at + 1] & 0xff) << 16) | ((b[at + 2] & 0xff) << 8) | (b[at + 3] & 0xff);
+    }
+
     @Nullable
     static byte[] kidOfPssh(@Nullable byte[] pssh) {
-        if (pssh == null || pssh.length < 32 || pssh[4] != 'p' || pssh[5] != 's' || pssh[6] != 's' || pssh[7] != 'h') return null;
-        int version = pssh[8] & 0xff;
-        int at = 28;
-        if (version >= 1) {
-            int kidCount = ((pssh[28] & 0xff) << 24) | ((pssh[29] & 0xff) << 16) | ((pssh[30] & 0xff) << 8) | (pssh[31] & 0xff);
-            if (kidCount > 0 && pssh.length >= 48) return Arrays.copyOfRange(pssh, 32, 48);
-            at = 32 + 16 * Math.max(0, kidCount);
-        }
-        if (pssh.length < at + 4) return null;
-        int dataStart = at + 4;
-        int dataEnd = Math.min(pssh.length, dataStart + (((pssh[at] & 0xff) << 24) | ((pssh[at + 1] & 0xff) << 16) | ((pssh[at + 2] & 0xff) << 8) | (pssh[at + 3] & 0xff)));
-        for (int i = dataStart; i + 18 <= dataEnd; i++) {
-            if (pssh[i] == 0x12 && pssh[i + 1] == 0x10) return Arrays.copyOfRange(pssh, i + 2, i + 18);
-        }
-        return null;
+        List<byte[]> kids = extractKidsFromPssh(pssh);
+        return kids.isEmpty() ? null : kids.get(0);
     }
 
     /**
@@ -1438,8 +1507,7 @@ public class NativePlayer {
             if (schemeDatas != null) {
                 Set<String> l = loaded(scope);
                 for (DrmInitData.SchemeData sd : schemeDatas) {
-                    byte[] kid = kidOfPssh(sd.data);
-                    if (kid != null) l.add(bytesToHex(kid));
+                    for (byte[] kid : extractKidsFromPssh(sd.data)) l.add(bytesToHex(kid));
                 }
             }
             return delegate.getKeyRequest(scope, schemeDatas, keyType, optionalParameters);
@@ -1564,6 +1632,9 @@ public class NativePlayer {
                 keyUri = req.getLicenseServerUrl();
                 if (keyUri == null || !keyUri.startsWith("data:")) keyUri = keyUriFor(req.getData());
             }
+            Log.i(TAG, "Widevine license request adamId=" + adamId + " isLib=" + isLibrary
+                    + " knownKeys=" + (atmosCtx != null ? 2 : allKeyUris != null ? allKeyUris.size() : -1)
+                    + " uriPrefix=" + (keyUri != null && keyUri.length() > 38 ? keyUri.substring(0, 38) : keyUri));
             try {
                 JSONObject body = new JSONObject();
                 body.put("adamId", adamId);
@@ -1609,8 +1680,7 @@ public class NativePlayer {
                     try {
                         byte[] raw = Base64.decode(u.substring(i + 7).trim(), Base64.DEFAULT);
                         byte[] pssh = raw.length == 16 ? widevinePssh(raw) : raw;   // bare KID: box it, as the playlist rewrite does
-                        byte[] kid = kidOfPssh(pssh);
-                        if (kid != null) out.put(bytesToHex(kid), pssh);
+                        for (byte[] kid : extractKidsFromPssh(pssh)) out.put(bytesToHex(kid), pssh);
                     } catch (Exception ignored) {}
                 }
             }
