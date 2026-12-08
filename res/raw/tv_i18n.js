@@ -6,6 +6,7 @@
 window.__amtvI18n = {
 LANGS: [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français'], ['pt', 'Português'], ['ru', 'Русский'], ['hi', 'हिन्दी'], ['ja', '日本語'], ['zh', '简体中文']],
 en: {
+"Качество пока недоступно": "Quality isn’t available yet",
 "Вход не завершён — попробуйте ещё раз": "Sign-in wasn’t completed — please try again",
 "Видео не запускается. Попробуйте встроенный плеер в Настройках.": "The video won’t start. Try the built-in player in Settings.",
 "Узкий": "Condensed",
@@ -204,6 +205,7 @@ en: {
 "Язык": "Language"
 },
 de: {
+"Качество пока недоступно": "Qualität noch nicht verfügbar",
 "Вход не завершён — попробуйте ещё раз": "Anmeldung nicht abgeschlossen – bitte erneut versuchen",
 "Видео не запускается. Попробуйте встроенный плеер в Настройках.": "Das Video startet nicht. Versuche den integrierten Player in den Einstellungen.",
 "Узкий": "Schmal",
@@ -371,6 +373,7 @@ de: {
 "Язык": "Sprache"
 },
 es: {
+"Качество пока недоступно": "La calidad aún no está disponible",
 "Вход не завершён — попробуйте ещё раз": "No se completó el inicio de sesión. Inténtalo de nuevo.",
 "Видео не запускается. Попробуйте встроенный плеер в Настройках.": "El video no arranca. Prueba el reproductor integrado en Ajustes.",
 "Узкий": "Condensada",
@@ -569,6 +572,7 @@ es: {
 "Язык": "Idioma"
 },
 fr: {
+"Качество пока недоступно": "Qualité pas encore disponible",
 "Вход не завершён — попробуйте ещё раз": "Connexion non terminée — veuillez réessayer",
 "Видео не запускается. Попробуйте встроенный плеер в Настройках.": "La vidéo ne démarre pas. Essayez le lecteur intégré dans les Réglages.",
 "Узкий": "Condensée",
@@ -736,6 +740,7 @@ fr: {
 "Язык": "Langue"
 },
 pt: {
+"Качество пока недоступно": "A qualidade ainda não está disponível",
 "Вход не завершён — попробуйте ещё раз": "O início de sessão não foi concluído — tente novamente",
 "Видео не запускается. Попробуйте встроенный плеер в Настройках.": "O vídeo não inicia. Experimente o player integrado nos Ajustes.",
 "Узкий": "Condensada",
@@ -903,6 +908,7 @@ pt: {
 "Язык": "Idioma"
 },
 hi: {
+"Качество пока недоступно": "गुणवत्ता अभी उपलब्ध नहीं है",
 "Вход не завершён — попробуйте ещё раз": "साइन इन पूरा नहीं हुआ — फिर से कोशिश करें",
 "Видео не запускается. Попробуйте встроенный плеер в Настройках.": "वीडियो शुरू नहीं हो रहा। सेटिंग्स में बिल्ट-इन प्लेयर आज़माएँ।",
 "Сейчас играет": "अभी चल रहा है",
@@ -1030,6 +1036,7 @@ hi: {
 "Язык": "भाषा"
 },
 ja: {
+"Качество пока недоступно": "画質はまだ選択できません",
 "Вход не завершён — попробуйте ещё раз": "サインインが完了しませんでした。もう一度お試しください",
 "Видео не запускается. Попробуйте встроенный плеер в Настройках.": "ビデオを再生できません。設定で内蔵プレーヤーをお試しください。",
 "Сейчас играет": "再生中",
@@ -1157,6 +1164,7 @@ ja: {
 "Язык": "言語"
 },
 zh: {
+"Качество пока недоступно": "画质暂不可用",
 "Вход не завершён — попробуйте ещё раз": "登录未完成，请重试",
 "Видео не запускается. Попробуйте встроенный плеер в Настройках.": "视频无法开始播放。请在设置中尝试内置播放器。",
 "Сейчас играет": "播放中",

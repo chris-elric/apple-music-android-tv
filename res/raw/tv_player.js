@@ -1409,7 +1409,10 @@
   T.css(`
 .vp-scr, .vp-scr .vwrap { background: transparent !important; }
 .vp-scr.mkv, .vp-scr.mkv .vwrap { background: #000 !important; }
-.vp-scr .vwrap { position: absolute; inset: 0; overflow: hidden; }
+.vp-scr .vwrap { position: absolute; inset: 0; overflow: hidden; z-index: 0; }
+/* the controls fill the screen above the picture: .page is its own layer (will-change), and MusicKit's
+   borrowed <video> used to paint over all of it */
+.vp-scr .page { position: absolute; inset: 0; padding: 0; z-index: 5; transition: none; will-change: auto; }
 .vp-scr .vposter { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(40px) brightness(.55) saturate(1.3);
   transform: scale(1.08); transition: opacity .8s ease; }
 .vp-scr .vposter.gone { opacity: 0; }
@@ -1527,7 +1530,9 @@
       subtitleTracks: () => tracks,
       subtitle: () => curSub,
       setSubtitle: (i) => setSub(i),
+      qualityMenu: () => qualityMenu(),
     });
+    const engineEl = s.el.querySelector('.vengine');
 
     const poster = h('div', 'vposter');
     if (a.artwork) poster.style.backgroundImage = 'url("' + T.art(a.artwork, 1280) + '")';
@@ -1552,7 +1557,8 @@
       video = v;
       home = { parent: v.parentNode, next: v.nextSibling };
       homeStyle = v.getAttribute('style');
-      v.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;z-index:1');
+      v.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent');
+      v.removeAttribute('controls');
       ui.vWrap.insertBefore(v, loader);
       v.addEventListener('timeupdate', onTime);
       if (v.textTracks) {
@@ -1598,6 +1604,84 @@
     // Some builds fire no 'playing' on the borrowed element: moving pictures are proof enough.
     function onTime() { if (video && video.currentTime > 0.2 && !video.paused) reveal(); }
 
+    // ---- Resolution. MusicKit plays the video with hls.js, which caps the level to the size of the element
+    // (it was hidden, 0×0, when the stream started) and starts from a low bandwidth guess: the picture
+    // stayed at the bottom rung. Its instance is found (hooked when hls.js is global, else looked for on
+    // MusicKit's player), the cap is lifted and the best level up to 1080p is asked for at once.
+    const MAX_AUTO = 1080;
+    let hls = null, quality = 'auto';
+    function hookHls() {
+      const H = window.Hls;
+      if (!H || !H.prototype || H.prototype.__amtvHooked) return;
+      const attach = H.prototype.attachMedia;
+      H.prototype.attachMedia = function (media) { window.__amtvHlsLast = this; return attach.apply(this, arguments); };
+      H.prototype.__amtvHooked = true;
+    }
+    const isHls = (o) => !!o && typeof o === 'object' && Array.isArray(o.levels) && 'autoLevelCapping' in o && 'currentLevel' in o;
+    function findHls() {
+      if (isHls(window.__amtvHlsLast) && window.__amtvHlsLast.media === video) return window.__amtvHlsLast;
+      try {
+        const mip = mk._mediaItemPlayback;
+        const p = mip && (mip._currentPlayer || (mip.getCurrentPlayer && mip.getCurrentPlayer()));
+        const seen = new Set();
+        const walk = (o, depth) => {
+          if (!o || typeof o !== 'object' || seen.has(o) || depth > 3) return null;
+          seen.add(o);
+          if (isHls(o)) return o;
+          for (const k of Object.keys(o)) {
+            let v;
+            try { v = o[k]; } catch (e) { continue; }
+            if (v && typeof v === 'object' && !(v instanceof Node) && !ArrayBuffer.isView(v)) {
+              const r = walk(v, depth + 1);
+              if (r) return r;
+            }
+          }
+          return null;
+        };
+        return walk(p, 0) || walk(mip, 1);
+      } catch (e) { return null; }
+    }
+    const levelsOf = (x) => (x && x.levels || []).map((l, i) => ({ i, h: l.height || 0, br: l.bitrate || 0 }));
+    function bestUnder(x, maxH) {
+      let best = -1, bh = -1, bb = -1;
+      for (const l of levelsOf(x)) {
+        if (l.h > maxH) continue;
+        if (l.h > bh || (l.h === bh && l.br > bb)) { best = l.i; bh = l.h; bb = l.br; }
+      }
+      return best;
+    }
+    function applyQuality() {
+      if (!hls) return;
+      try {
+        if (hls.config) { hls.config.capLevelToPlayerSize = false; hls.config.ignoreDevicePixelRatio = true; }
+        if (quality === 'auto') {
+          const top = bestUnder(hls, MAX_AUTO);
+          hls.autoLevelCapping = top;                       // ABR stays on, up to 1080p
+          if (hls.currentLevel !== -1 && hls.manualLevel !== -1) hls.currentLevel = -1;
+          if (top >= 0) hls.nextAutoLevel = top;           // and starts climbing from the top, not the bottom
+        } else {
+          const want = bestUnder(hls, Number(quality));
+          hls.autoLevelCapping = -1;
+          if (want >= 0) hls.currentLevel = want;          // manual: switch now
+        }
+      } catch (e) { console.log('amtv mk quality', e); }
+    }
+    function qualityMenu() {
+      const hs = [...new Set(levelsOf(hls).map((l) => l.h).filter(Boolean))].sort((a, b) => b - a);
+      if (!hls || !hs.length) return T.toast(T.t('Качество пока недоступно'));
+      T.menu(T.t('Качество видео'), ['auto'].concat(hs).map((q) => ({
+        label: q === 'auto' ? T.t('Авто') + ' (≤ ' + MAX_AUTO + 'p)' : q + 'p',
+        on: String(quality) === String(q),
+        run: () => { quality = q; applyQuality(); T.toast(T.t('Качество видео') + ': ' + (q === 'auto' ? T.t('Авто') : q + 'p')); },
+      })));
+    }
+    // What is on screen, next to the engine's name.
+    const resTimer = setInterval(() => {
+      if (!hls) { hookHls(); const x = findHls(); if (x) { hls = x; applyQuality(); } }
+      if (engineEl && video && video.videoHeight) engineEl.textContent = 'MusicKit · ' + video.videoHeight + 'p';
+    }, 1000);
+    hookHls();
+
     const look = setInterval(() => { const v = mediaElement(); if (v) adopt(v); }, 250);
     const giveUp = setTimeout(() => {
       clearInterval(look);
@@ -1635,6 +1719,7 @@
       clearInterval(look);
       clearTimeout(giveUp);
       clearTimeout(stall);
+      clearInterval(resTimer);
       if (video) {
         if (video.textTracks) [...video.textTracks].forEach((t) => t.removeEventListener('cuechange', onCue));
         video.removeEventListener('playing', reveal);
