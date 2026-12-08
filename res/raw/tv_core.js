@@ -862,8 +862,11 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
       if (/^(songs|library-songs)$/.test(x.type) && T.wantsNativeAudio()) {
         try { if (mk.playbackState === 2) mk.pause(); } catch (e) {}
         T.nativeItem = x;
+        const a = x.attributes || {};
+        const catalogId = (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(x.id) ? x.id : '');
         native.playAudio(JSON.stringify({
           id: x.id,
+          catalogId: catalogId,
           type: x.type,
           storefront: T.sf(),
           devToken: mk.developerToken,

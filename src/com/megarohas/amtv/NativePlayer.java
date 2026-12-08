@@ -1,6 +1,8 @@
 package com.megarohas.amtv;
 
 import android.app.Activity;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -8,9 +10,11 @@ import android.util.Base64;
 import android.util.Log;
 import android.view.SurfaceView;
 
+import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.ColorInfo;
 import androidx.media3.common.C;
+import androidx.media3.common.DrmInitData;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
@@ -20,13 +24,19 @@ import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
+import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.TransferListener;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.analytics.PlayerId;
 import androidx.media3.exoplayer.drm.DefaultDrmSessionManager;
+import androidx.media3.exoplayer.drm.DrmSession;
+import androidx.media3.exoplayer.drm.DrmSessionEventListener;
+import androidx.media3.exoplayer.drm.DrmSessionManager;
 import androidx.media3.exoplayer.drm.ExoMediaDrm;
 import androidx.media3.exoplayer.drm.FrameworkMediaDrm;
 import androidx.media3.exoplayer.drm.MediaDrmCallback;
@@ -45,9 +55,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,20 +70,42 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Self-contained Media3 (ExoPlayer) engine running directly on Android TV (no external server).
- * Matches the real Apple Music web playback + Widevine license exchange protocol:
- *   - POST /WebObjects/MZPlay.woa/wa/webPlayback
- *   - GET  /v1/catalog/{sf}/songs/{id}?extend=extendedAssetUrls (enhancedHls for Widevine Atmos/ALAC)
- *   - POST /WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense (with uri, user-initiated, adamId, isLibrary)
+ * Self-contained Media3 (ExoPlayer) engine running directly on Android TV.
+ * Implements FocalSonic's Dolby Atmos (E-AC-3 JOC) pipeline natively in-process:
+ *   1) Resolves extendedAssetUrls.enhancedHls when audioTraits includes "atmos"
+ *   2) Extracts the per-track Widevine PSSH URI (Mode 1: AudioSessionKeyInfo / Mode 2: ec-3 #EXT-X-KEY)
+ *      and reads the 16-byte Key ID at byte offset 34
+ *   3) Rewrites fMP4 `tenc` box KIDs on the fly in AtmosPatchingDataSource (FixAtmosKeyId)
+ *   4) Acquires both Widevine licenses (default Atmos PSSH + per-track PSSH) on a shared L3 MultiSession CDM
  */
 public class NativePlayer {
     private static final String TAG = "amtv.player";
     private static final String AMP_API_BASE = "https://amp-api.music.apple.com/v1/catalog/";
     private static final String WEB_PLAYBACK_URL = "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/webPlayback";
     private static final String WIDEVINE_LICENSE_URL = "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense";
+    private static final String WIDEVINE_KEYFORMAT = "urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed";
+
+    // Hardcoded default Dolby Atmos PSSH & 16-byte KID ("000000000000000073312f6531202020" / "\0...s1/e1   ")
+    private static final String DEFAULT_ATMOS_PSSH_B64 =
+            "AAAAOHBzc2gAAAAA7e+LqXnWSs6jyCfc1R0h7QAAABgSEAAAAAAAAAAAczEvZTEgICBI88aJmwY=";
+    private static final String DEFAULT_ATMOS_KEY_URI =
+            "data:text/plain;base64," + DEFAULT_ATMOS_PSSH_B64;
+    private static final byte[] DEFAULT_ATMOS_PSSH_BYTES =
+            Base64.decode(DEFAULT_ATMOS_PSSH_B64, Base64.DEFAULT);
+    private static final byte[] DEFAULT_ATMOS_KID =
+            Arrays.copyOfRange(DEFAULT_ATMOS_PSSH_BYTES, 34, 50);
+
     private static final Pattern WV_KEY_URI = Pattern.compile(
             "KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"[^\r\n]*?URI=\"(data:[^\"]+)\""
                     + "|URI=\"(data:[^\"]+)\"[^\r\n]*?KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\"",
+            Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern SESSION_KEY_INFO = Pattern.compile(
+            "#EXT-X-SESSION-DATA:[^\r\n]*DATA-ID=\"com\.apple\.hls\.AudioSessionKeyInfo\"[^\r\n]*VALUE=\"([^\"]+)\"",
+            Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern MEDIA_AUDIO_LINE = Pattern.compile(
+            "#EXT-X-MEDIA:TYPE=AUDIO[^\r\n]*GROUP-ID=\"([^\"]+)\"[^\r\n]*URI=\"([^\"]+)\"",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -91,7 +125,7 @@ public class NativePlayer {
     private boolean atmosEnabled = false;
     private String audioQuality = "aac_256";
 
-    // Fallback context if an enhancedHls track lacks a Widevine key (e.g., FairPlay-only ALAC/Atmos)
+    // Fallback context if an Atmos stream fails decryption/decoding on this device
     private String fallbackHlsUrl = null;
     private String fallbackKeyUri = null;
     private String lastAdamId, lastDevToken, lastUserToken;
@@ -123,7 +157,6 @@ public class NativePlayer {
         this.sink = sink;
         this.trackSelector = new DefaultTrackSelector(activity);
 
-        // EXTENSION_RENDERER_MODE_ON enables FFmpegAudioRenderer (ALAC) when decoder-ffmpeg.aar is bundled
         DefaultRenderersFactory rf = new DefaultRenderersFactory(activity)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true);
@@ -156,10 +189,10 @@ public class NativePlayer {
                 emitError(lastError);
                 if (audioActive && !triedFallback && fallbackHlsUrl != null) {
                     triedFallback = true;
-                    Log.i(TAG, "Falling back to standard Widevine webPlayback HLS stream");
+                    Log.i(TAG, "Atmos failed; falling back to standard Widevine webPlayback HLS stream");
                     applyAudioTrackPrefs(false, "aac_256");
                     resetStats("webPlayback (" + error.getErrorCodeName() + " → fallback)");
-                    startHls(fallbackHlsUrl, fallbackKeyUri, lastAdamId, lastIsLibrary, lastDevToken, lastUserToken);
+                    startHls(fallbackHlsUrl, fallbackKeyUri, null, lastAdamId, lastIsLibrary, lastDevToken, lastUserToken);
                 }
             }
 
@@ -214,6 +247,22 @@ public class NativePlayer {
     public boolean isActive() { return videoActive || audioActive; }
     public boolean isPlaying() { return player.isPlaying(); }
 
+    public static boolean isAtmosSupported() {
+        try {
+            MediaCodecList list = new MediaCodecList(MediaCodecList.ALL_CODECS);
+            for (MediaCodecInfo info : list.getCodecInfos()) {
+                if (info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (MimeTypes.AUDIO_E_AC3_JOC.equalsIgnoreCase(type)
+                            || MimeTypes.AUDIO_E_AC3.equalsIgnoreCase(type)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
     public void updateAudioSettings(boolean atmos, String quality) {
         this.atmosEnabled = atmos;
         this.audioQuality = quality == null ? "aac_256" : quality;
@@ -256,7 +305,7 @@ public class NativePlayer {
                 String userToken = req.getString("userToken");
                 boolean isLibrary = id.startsWith("i.");
 
-                String hlsUrl = resolveWebPlayback(id, isLibrary, devToken, userToken, true, "highest");
+                String hlsUrl = resolveWebPlayback(id, null, isLibrary, devToken, userToken, true, "highest");
                 if (hlsUrl == null) {
                     Log.w(TAG, "No HLS URL for video " + id);
                     main.post(() -> emitError("webPlayback: no hls-playlist-url for video " + id));
@@ -272,7 +321,7 @@ public class NativePlayer {
                     fallbackKeyUri = null;
                     sink.onVideoMode(true);
                     applyAudioTrackPrefs(atmosEnabled, audioQuality);
-                    startHls(hlsUrl, keyUri, id, isLibrary, devToken, userToken);
+                    startHls(hlsUrl, keyUri, null, id, isLibrary, devToken, userToken);
                 });
             } catch (Exception e) {
                 Log.e(TAG, "playVideo failed", e);
@@ -286,6 +335,8 @@ public class NativePlayer {
             try {
                 JSONObject req = new JSONObject(jsonPayload);
                 String id = req.getString("id");
+                String catalogId = req.optString("catalogId", "");
+                if (catalogId.isEmpty() && id.matches("\\d+")) catalogId = id;
                 String sf = req.optString("storefront", "us");
                 String devToken = req.getString("devToken");
                 String userToken = req.getString("userToken");
@@ -297,25 +348,27 @@ public class NativePlayer {
                 this.audioQuality = quality;
 
                 // 1) Resolve standard Widevine HLS stream from webPlayback (also serves as safe fallback)
-                String standardUrl = resolveWebPlayback(id, isLibrary, devToken, userToken, false, quality);
+                String standardUrl = resolveWebPlayback(id, catalogId, isLibrary, devToken, userToken, false, quality);
                 String standardKeyUri = standardUrl != null ? probeWidevineKeyUri(standardUrl, devToken, userToken) : null;
 
-                // 2) For Dolby Atmos or ALAC, query extendedAssetUrls.enhancedHls (like FocalSonic for Widevine Atmos)
+                // 2) FocalSonic Atmos path: query extendedAssetUrls.enhancedHls, extract ec-3 variant + track KID
+                AtmosContext atmosCtx = null;
                 String primaryUrl = standardUrl;
                 String primaryKeyUri = standardKeyUri;
-                boolean wantsEnhanced = !isLibrary && (atmos || quality.startsWith("alac") || "highest".equals(quality));
-                if (wantsEnhanced) {
-                    String enhanced = resolveEnhancedHls(sf, id, devToken, userToken);
-                    if (enhanced != null && !enhanced.isEmpty()) {
-                        String enhancedKey = probeWidevineKeyUri(enhanced, devToken, userToken);
-                        if (enhancedKey != null) {
-                            primaryUrl = enhanced;
-                            primaryKeyUri = enhancedKey;
-                        } else {
-                            Log.i(TAG, "enhancedHls for " + id + " has no Widevine key (FairPlay-only); using webPlayback");
-                        }
+                String licenseAdamId = !catalogId.isEmpty() ? catalogId : id;
+
+                if (atmos && !catalogId.isEmpty()) {
+                    Log.i(TAG, "Resolving Dolby Atmos for catalogId=" + catalogId + " (hwSupported=" + isAtmosSupported() + ")");
+                    atmosCtx = resolveAtmosContext(sf, catalogId, devToken, userToken);
+                    if (atmosCtx != null) {
+                        Log.i(TAG, "Dolby Atmos resolved: variant=" + atmosCtx.playlistUrl);
+                        primaryUrl = atmosCtx.playlistUrl;
+                        primaryKeyUri = atmosCtx.trackKeyUri;
+                    } else {
+                        Log.i(TAG, "Dolby Atmos not available for " + catalogId + "; using standard webPlayback");
                     }
                 }
+
                 if (primaryUrl == null) {
                     Log.w(TAG, "No playable HLS stream for song " + id);
                     return;
@@ -324,8 +377,11 @@ public class NativePlayer {
                 final String finalPrimary = primaryUrl;
                 final String finalPrimaryKey = primaryKeyUri;
                 final String finalFallback = (standardUrl != null && !standardUrl.equals(primaryUrl)) ? standardUrl : null;
+                final AtmosContext finalAtmos = atmosCtx;
                 final String finalFallbackKey = standardKeyUri;
-                final String source = finalPrimary.equals(standardUrl) ? "webPlayback" : "enhancedHls";
+                final String finalLicenseId = finalAtmos != null ? licenseAdamId : id;
+                final boolean finalIsLibrary = finalAtmos != null || isLibrary;
+                final String source = finalAtmos != null ? "enhancedHls (Atmos ec-3, KID patch)" : "webPlayback";
                 main.post(() -> {
                     resetStats(source);
                     videoActive = false;
@@ -338,8 +394,8 @@ public class NativePlayer {
                     lastDevToken = devToken;
                     lastUserToken = userToken;
                     sink.onVideoMode(false);
-                    applyAudioTrackPrefs(atmos, quality);
-                    startHls(finalPrimary, finalPrimaryKey, id, isLibrary, devToken, userToken);
+                    applyAudioTrackPrefs(finalAtmos != null, quality);
+                    startHls(finalPrimary, finalPrimaryKey, finalAtmos, finalLicenseId, finalIsLibrary, devToken, userToken);
                 });
             } catch (Exception e) {
                 Log.e(TAG, "playAudio failed", e);
@@ -347,7 +403,15 @@ public class NativePlayer {
         });
     }
 
-    private void startHls(String hlsUrl, String fallbackUri, String adamId, boolean isLibrary, String devToken, String userToken) {
+    private void startHls(
+            String hlsUrl,
+            String fallbackUri,
+            @Nullable AtmosContext atmosCtx,
+            String adamId,
+            boolean isLibrary,
+            String devToken,
+            String userToken) {
+
         Map<String, String> headers = new HashMap<>();
         headers.put("Authorization", "Bearer " + devToken);
         headers.put("Media-User-Token", userToken);
@@ -355,16 +419,34 @@ public class NativePlayer {
         headers.put("Origin", "https://music.apple.com");
         headers.put("Referer", "https://music.apple.com/");
 
-        DefaultHttpDataSource.Factory dsFactory = new DefaultHttpDataSource.Factory()
+        DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
                 .setDefaultRequestProperties(headers)
                 .setAllowCrossProtocolRedirects(true);
 
-        DefaultDrmSessionManager drm = new DefaultDrmSessionManager.Builder()
-                .setUuidAndExoMediaDrmProvider(C.WIDEVINE_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
-                .build(new AppleWidevineCallback(hlsUrl, adamId, isLibrary, fallbackUri, devToken, userToken));
+        DataSource.Factory dsFactory = atmosCtx != null
+                ? new AtmosPatchingDataSource.Factory(httpFactory, atmosCtx.keyMap)
+                : httpFactory;
+
+        // Force Widevine L3 (SW_SECURE_CRYPTO) for Atmos so it matches web/FocalSonic license exchange
+        ExoMediaDrm.Provider drmProvider = atmosCtx != null
+                ? uuid -> {
+                    ExoMediaDrm m = FrameworkMediaDrm.DEFAULT_PROVIDER.acquireExoMediaDrm(uuid);
+                    try { m.setPropertyString("securityLevel", "L3"); } catch (Exception ignored) {}
+                    return m;
+                }
+                : FrameworkMediaDrm.DEFAULT_PROVIDER;
+
+        DefaultDrmSessionManager baseDrm = new DefaultDrmSessionManager.Builder()
+                .setUuidAndExoMediaDrmProvider(C.WIDEVINE_UUID, drmProvider)
+                .setMultiSession(atmosCtx != null)
+                .build(new AppleWidevineCallback(hlsUrl, adamId, isLibrary, fallbackUri, atmosCtx, devToken, userToken));
+
+        DrmSessionManager drmManager = atmosCtx != null
+                ? new AtmosDualDrmSessionManager(baseDrm, atmosCtx.trackPsshBytes)
+                : baseDrm;
 
         HlsMediaSource.Factory hlsFactory = new HlsMediaSource.Factory(dsFactory)
-                .setDrmSessionManagerProvider(mediaItem -> drm);
+                .setDrmSessionManagerProvider(mediaItem -> drmManager);
 
         MediaItem item = new MediaItem.Builder()
                 .setUri(Uri.parse(hlsUrl))
@@ -613,28 +695,176 @@ public class NativePlayer {
         } catch (Exception ignored) {}
     }
 
-    private String resolveEnhancedHls(String storefront, String adamId, String devToken, String userToken) {
+    // ---- FocalSonic Dolby Atmos resolution (sources.ts + hls-instance.ts + pssh.ts) ----
+
+    private static final class AtmosContext {
+        final String playlistUrl;
+        final String trackKeyUri;
+        final byte[] trackPsshBytes;
+        final byte[] trackKeyId;
+        final List<byte[]> keyMap;
+
+        AtmosContext(String playlistUrl, String trackKeyUri, byte[] trackPsshBytes, byte[] trackKeyId) {
+            this.playlistUrl = playlistUrl;
+            this.trackKeyUri = trackKeyUri;
+            this.trackPsshBytes = trackPsshBytes;
+            this.trackKeyId = trackKeyId;
+            this.keyMap = Arrays.asList(DEFAULT_ATMOS_KID, trackKeyId);
+        }
+    }
+
+    @Nullable
+    private AtmosContext resolveAtmosContext(String storefront, String catalogId, String devToken, String userToken) {
         try {
-            String url = AMP_API_BASE + storefront + "/songs/" + adamId + "?extend=extendedAssetUrls";
+            String url = AMP_API_BASE + storefront + "/songs/" + catalogId + "?extend=extendedAssetUrls";
             JSONObject resp = new JSONObject(getText(url, devToken, userToken));
             JSONArray data = resp.optJSONArray("data");
             if (data == null || data.length() == 0) return null;
             JSONObject attrs = data.getJSONObject(0).optJSONObject("attributes");
             if (attrs == null) return null;
+
+            boolean hasAtmosTrait = false;
+            JSONArray traits = attrs.optJSONArray("audioTraits");
+            if (traits != null) {
+                for (int i = 0; i < traits.length(); i++) {
+                    if ("atmos".equalsIgnoreCase(traits.optString(i))) {
+                        hasAtmosTrait = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasAtmosTrait) return null;
+
             JSONObject ext = attrs.optJSONObject("extendedAssetUrls");
             if (ext == null) return null;
-            String enhanced = ext.optString("enhancedHls", "");
-            return enhanced.contains(".m3u8") ? enhanced : null;
+            String enhancedMasterUrl = ext.optString("enhancedHls", "");
+            if (!enhancedMasterUrl.contains(".m3u8")) return null;
+
+            String masterText = getText(enhancedMasterUrl, devToken, userToken);
+            if (masterText == null || masterText.isEmpty()) return null;
+
+            // Mode 1: #EXT-X-SESSION-DATA DATA-ID="com.apple.hls.AudioSessionKeyInfo"
+            String trackKeyUri = extractMode1KeyUri(masterText);
+
+            // Pick Atmos ec-3 variant playlist (prefer audio-atmos-2768 like FocalSonic)
+            String atmosVariantUrl = findAtmosVariantUrl(enhancedMasterUrl, masterText);
+            if (atmosVariantUrl == null) return null;
+
+            // Mode 2: inspect Atmos media playlist #EXT-X-KEY lines (excluding hardcoded default Atmos PSSH)
+            if (trackKeyUri == null) {
+                String variantText = getText(atmosVariantUrl, devToken, userToken);
+                trackKeyUri = extractMode2KeyUri(variantText);
+            }
+            if (trackKeyUri == null || !trackKeyUri.contains("base64,")) return null;
+
+            String b64 = trackKeyUri.substring(trackKeyUri.indexOf("base64,") + 7).trim();
+            byte[] psshBytes = Base64.decode(b64, Base64.DEFAULT);
+            if (psshBytes.length < 50) return null;
+            byte[] trackKeyId = Arrays.copyOfRange(psshBytes, 34, 50);
+
+            return new AtmosContext(atmosVariantUrl, trackKeyUri, psshBytes, trackKeyId);
         } catch (Exception e) {
-            Log.w(TAG, "enhancedHls lookup skipped: " + e.getMessage());
+            Log.w(TAG, "resolveAtmosContext failed: " + e.getMessage());
             return null;
         }
     }
 
-    private String resolveWebPlayback(String adamId, boolean isLibrary, String devToken, String userToken, boolean isVideo, String quality) throws Exception {
+    @Nullable
+    private static String extractMode1KeyUri(String masterText) {
+        try {
+            Matcher m = SESSION_KEY_INFO.matcher(masterText);
+            if (!m.find()) return null;
+            String jsonStr = new String(Base64.decode(m.group(1), Base64.DEFAULT), StandardCharsets.UTF_8);
+            JSONObject obj = new JSONObject(jsonStr);
+            Iterator<String> keys = obj.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                if ("1".equals(k)) continue;
+                JSONObject entry = obj.optJSONObject(k);
+                if (entry == null) continue;
+                JSONObject wv = entry.optJSONObject(WIDEVINE_KEYFORMAT);
+                if (wv != null) {
+                    String uri = wv.optString("URI", "");
+                    if (uri.startsWith("data:") && !uri.contains(DEFAULT_ATMOS_PSSH_B64)) {
+                        return uri;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Mode 1 AudioSessionKeyInfo parse failed: " + e.getMessage());
+        }
+        return null;
+    }
+
+    @Nullable
+    private static String extractMode2KeyUri(String variantText) {
+        if (variantText == null) return null;
+        Matcher m = WV_KEY_URI.matcher(variantText);
+        while (m.find()) {
+            String uri = m.group(1) != null ? m.group(1) : m.group(2);
+            if (uri != null && uri.startsWith("data:") && !uri.contains(DEFAULT_ATMOS_PSSH_B64)) {
+                return uri;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static String findAtmosVariantUrl(String masterUrl, String masterText) {
+        String base = masterUrl.substring(0, masterUrl.lastIndexOf('/') + 1);
+        String preferred2768 = null;
+        String fallbackAtmos = null;
+
+        Matcher m = MEDIA_AUDIO_LINE.matcher(masterText);
+        while (m.find()) {
+            String groupId = m.group(1);
+            String uri = m.group(2);
+            if (groupId == null || uri == null) continue;
+            String resolved = uri.startsWith("http") ? uri : base + uri;
+            if ("audio-atmos-2768".equalsIgnoreCase(groupId)) {
+                preferred2768 = resolved;
+                break;
+            }
+            if (groupId.toLowerCase().contains("audio-atmos") && fallbackAtmos == null) {
+                fallbackAtmos = resolved;
+            }
+        }
+        if (preferred2768 != null) return preferred2768;
+        if (fallbackAtmos != null) return fallbackAtmos;
+
+        // Fallback: look for #EXT-X-STREAM-INF with CODECS containing ec-3
+        String[] lines = masterText.split("\r?\n");
+        for (int i = 0; i < lines.length - 1; i++) {
+            String line = lines[i].trim();
+            if (line.startsWith("#EXT-X-STREAM-INF:") && line.toLowerCase().contains("ec-3")) {
+                String next = lines[i + 1].trim();
+                if (!next.isEmpty() && !next.startsWith("#")) {
+                    return next.startsWith("http") ? next : base + next;
+                }
+            }
+        }
+        return null;
+    }
+
+    // ---- Standard webPlayback resolution ----
+
+    private String resolveWebPlayback(
+            String adamId,
+            @Nullable String catalogId,
+            boolean isLibrary,
+            String devToken,
+            String userToken,
+            boolean isVideo,
+            String quality) throws Exception {
         JSONObject body = new JSONObject();
-        if (isLibrary) body.put("universalLibraryId", adamId);
-        else body.put("salableAdamId", adamId);
+        if (isLibrary && catalogId != null && !catalogId.isEmpty()) {
+            body.put("subscriptionAdamId", catalogId);
+            body.put("universalLibraryId", adamId);
+        } else if (isLibrary) {
+            body.put("universalLibraryId", adamId);
+        } else {
+            body.put("salableAdamId", adamId);
+        }
 
         JSONObject resp = postJson(WEB_PLAYBACK_URL, body, devToken, userToken);
         JSONArray songList = resp.optJSONArray("songList");
@@ -663,17 +893,12 @@ public class NativePlayer {
         return fallback != null && !fallback.isEmpty() ? fallback : null;
     }
 
-    /**
-     * Inspects the HLS master/media playlist to extract the Widevine data:text/plain;base64,... URI
-     * required by Apple's acquireWebPlaybackLicense endpoint.
-     */
     private String probeWidevineKeyUri(String playlistUrl, String devToken, String userToken) {
         try {
             String text = getText(playlistUrl, devToken, userToken);
             String direct = extractWidevineUri(text);
             if (direct != null) return direct;
 
-            // Master playlist: follow first audio/video variant to inspect its #EXT-X-KEY
             String base = playlistUrl.substring(0, playlistUrl.lastIndexOf('/') + 1);
             for (String rawLine : text.split("\r?\n")) {
                 String line = rawLine.trim();
@@ -785,6 +1010,8 @@ public class NativePlayer {
         return m.group(1) != null ? m.group(1) : m.group(2);
     }
 
+    // ---- HTTP helpers ----
+
     private static String getText(String urlStr, String devToken, String userToken) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
         try {
@@ -833,13 +1060,209 @@ public class NativePlayer {
         }
     }
 
+    // ---- In-process port of FocalSonic StreamingProxy + StreamingCDM.FixAtmosKeyId ----
+
+    static byte[] fixAtmosKeyId(byte[] data, List<byte[]> keyMap) {
+        if (data == null || data.length < 28) return data;
+        byte[] out = null;
+        int keyIndex = 0;
+        for (int i = 0; i <= data.length - 28; i++) {
+            if (data[i] == 't' && data[i + 1] == 'e' && data[i + 2] == 'n' && data[i + 3] == 'c') {
+                if (out == null) out = data.clone();
+                byte[] replacement = keyIndex < keyMap.size() ? keyMap.get(keyIndex) : DEFAULT_ATMOS_KID;
+                keyIndex++;
+                System.arraycopy(replacement, 0, out, i + 12, 16);
+                i += 27;
+            }
+        }
+        return out != null ? out : data;
+    }
+
+    private static final class AtmosPatchingDataSource implements DataSource {
+        static final class Factory implements DataSource.Factory {
+            private final DataSource.Factory upstreamFactory;
+            private final List<byte[]> keyMap;
+
+            Factory(DataSource.Factory upstreamFactory, List<byte[]> keyMap) {
+                this.upstreamFactory = upstreamFactory;
+                this.keyMap = keyMap;
+            }
+
+            @Override
+            public DataSource createDataSource() {
+                return new AtmosPatchingDataSource(upstreamFactory.createDataSource(), keyMap);
+            }
+        }
+
+        private final DataSource upstream;
+        private final List<byte[]> keyMap;
+        private byte[] patchedBuffer;
+        private int readPos;
+        private Uri lastUri;
+        private Map<String, List<String>> lastHeaders = Collections.emptyMap();
+
+        AtmosPatchingDataSource(DataSource upstream, List<byte[]> keyMap) {
+            this.upstream = upstream;
+            this.keyMap = keyMap;
+        }
+
+        @Override
+        public void addTransferListener(TransferListener transferListener) {
+            upstream.addTransferListener(transferListener);
+        }
+
+        @Override
+        public long open(DataSpec dataSpec) throws IOException {
+            patchedBuffer = null;
+            readPos = 0;
+            String url = dataSpec.uri != null ? dataSpec.uri.toString() : "";
+            if (!url.contains(".mp4") && !url.contains(".m4a") && !url.contains(".m4s")) {
+                return upstream.open(dataSpec);
+            }
+            try {
+                upstream.open(dataSpec);
+                lastUri = upstream.getUri();
+                lastHeaders = upstream.getResponseHeaders();
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                byte[] tmp = new byte[16384];
+                int n;
+                while ((n = upstream.read(tmp, 0, tmp.length)) != C.RESULT_END_OF_INPUT) {
+                    if (n > 0) baos.write(tmp, 0, n);
+                }
+                patchedBuffer = fixAtmosKeyId(baos.toByteArray(), keyMap);
+                return patchedBuffer.length;
+            } finally {
+                upstream.close();
+            }
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (patchedBuffer == null) {
+                return upstream.read(buffer, offset, length);
+            }
+            if (readPos >= patchedBuffer.length) return C.RESULT_END_OF_INPUT;
+            int toCopy = Math.min(length, patchedBuffer.length - readPos);
+            System.arraycopy(patchedBuffer, readPos, buffer, offset, toCopy);
+            readPos += toCopy;
+            return toCopy;
+        }
+
+        @Override
+        @Nullable
+        public Uri getUri() {
+            return patchedBuffer != null ? lastUri : upstream.getUri();
+        }
+
+        @Override
+        public Map<String, List<String>> getResponseHeaders() {
+            return patchedBuffer != null ? lastHeaders : upstream.getResponseHeaders();
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (patchedBuffer != null) {
+                patchedBuffer = null;
+                readPos = 0;
+            } else {
+                upstream.close();
+            }
+        }
+    }
+
+    // ---- Dual Widevine session manager: pre-acquires both default Atmos & per-track licenses ----
+
+    private static final class AtmosDualDrmSessionManager implements DrmSessionManager {
+        private final DefaultDrmSessionManager delegate;
+        private final Format defaultAtmosFormat;
+        @Nullable private final Format trackAtmosFormat;
+        @Nullable private DrmSessionReference defaultRef;
+        @Nullable private DrmSessionReference trackRef;
+
+        AtmosDualDrmSessionManager(DefaultDrmSessionManager delegate, @Nullable byte[] trackPsshBytes) {
+            this.delegate = delegate;
+            DrmInitData.SchemeData defScheme = new DrmInitData.SchemeData(
+                    C.WIDEVINE_UUID, MimeTypes.VIDEO_MP4, DEFAULT_ATMOS_PSSH_BYTES);
+            this.defaultAtmosFormat = new Format.Builder()
+                    .setSampleMimeType(MimeTypes.AUDIO_E_AC3_JOC)
+                    .setDrmInitData(new DrmInitData("cenc", defScheme))
+                    .build();
+            if (trackPsshBytes != null) {
+                DrmInitData.SchemeData trkScheme = new DrmInitData.SchemeData(
+                        C.WIDEVINE_UUID, MimeTypes.VIDEO_MP4, trackPsshBytes);
+                this.trackAtmosFormat = new Format.Builder()
+                        .setSampleMimeType(MimeTypes.AUDIO_E_AC3_JOC)
+                        .setDrmInitData(new DrmInitData("cenc", trkScheme))
+                        .build();
+            } else {
+                this.trackAtmosFormat = null;
+            }
+        }
+
+        @Override
+        public void prepare() {
+            delegate.prepare();
+            defaultRef = delegate.preacquireSession(null, defaultAtmosFormat);
+            if (trackAtmosFormat != null) {
+                trackRef = delegate.preacquireSession(null, trackAtmosFormat);
+            }
+        }
+
+        @Override
+        public void release() {
+            if (defaultRef != null) { defaultRef.release(); defaultRef = null; }
+            if (trackRef != null) { trackRef.release(); trackRef = null; }
+            delegate.release();
+        }
+
+        @Override
+        public void setPlayer(Looper playbackLooper, PlayerId playerId) {
+            delegate.setPlayer(playbackLooper, playerId);
+        }
+
+        @Override
+        public DrmSessionReference preacquireSession(
+                @Nullable DrmSessionEventListener.EventDispatcher eventDispatcher, Format format) {
+            return delegate.preacquireSession(eventDispatcher, format);
+        }
+
+        @Override
+        @Nullable
+        public DrmSession acquireSession(
+                @Nullable DrmSessionEventListener.EventDispatcher eventDispatcher, Format format) {
+            return delegate.acquireSession(eventDispatcher, format);
+        }
+
+        @Override
+        public int getCryptoType(Format format) {
+            return delegate.getCryptoType(format);
+        }
+    }
+
+    // ---- Apple Widevine license callback (routes default Atmos vs per-track license) ----
+
+    private static boolean containsBytes(byte[] haystack, byte[] needle) {
+        if (haystack == null || needle == null || needle.length == 0 || haystack.length < needle.length) return false;
+        outer:
+        for (int i = 0; i <= haystack.length - needle.length; i++) {
+            for (int j = 0; j < needle.length; j++) {
+                if (haystack[i + j] != needle[j]) continue outer;
+            }
+            return true;
+        }
+        return false;
+    }
+
     private static final class AppleWidevineCallback implements MediaDrmCallback {
         private final String masterUrl, adamId, fallbackUri, devToken, userToken;
         private final boolean isLibrary;
         private List<String> allKeyUris;                    // every Widevine key URI in the stream, read once
+        @Nullable private final AtmosContext atmosCtx;
 
-        AppleWidevineCallback(String masterUrl, String adamId, boolean isLibrary, String fallbackUri, String devToken, String userToken) {
+        AppleWidevineCallback(String masterUrl, String adamId, boolean isLibrary, String fallbackUri,
+                              @Nullable AtmosContext atmosCtx, String devToken, String userToken) {
             this.masterUrl = masterUrl;
+            this.atmosCtx = atmosCtx;
             this.adamId = adamId;
             this.isLibrary = isLibrary;
             this.fallbackUri = fallbackUri;
@@ -869,8 +1292,14 @@ public class NativePlayer {
 
         @Override
         public byte[] executeKeyRequest(UUID uuid, ExoMediaDrm.KeyRequest req) throws MediaDrmCallbackException {
-            String keyUri = req.getLicenseServerUrl();
-            if (keyUri == null || !keyUri.startsWith("data:")) keyUri = keyUriFor(req.getData());
+            String keyUri;
+            if (atmosCtx != null) {
+                // Atmos: the default Atmos KID's license, or the track's own (FocalSonic's licenseForAtmos)
+                keyUri = containsBytes(req.getData(), DEFAULT_ATMOS_KID) ? DEFAULT_ATMOS_KEY_URI : atmosCtx.trackKeyUri;
+            } else {
+                keyUri = req.getLicenseServerUrl();
+                if (keyUri == null || !keyUri.startsWith("data:")) keyUri = keyUriFor(req.getData());
+            }
             try {
                 JSONObject body = new JSONObject();
                 body.put("adamId", adamId);
@@ -879,7 +1308,6 @@ public class NativePlayer {
                 body.put("key-system", "com.widevine.alpha");
                 body.put("uri", keyUri);
                 body.put("user-initiated", true);
-                body.put("streaming-request-type", 1);
 
                 JSONObject resp = postJson(WIDEVINE_LICENSE_URL, body, devToken, userToken);
                 String lic = resp.optString("license", "");

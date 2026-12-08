@@ -97,6 +97,7 @@
   }
 
   T.playSongs = async function (songs, i) {
+    if (T.wantsNativeAudio && T.wantsNativeAudio() && songs[i || 0]) return T.play(songs[i || 0]);
     const mk = T.mk(), el = T.cur();
     T.busy(true, el);
     try {
@@ -600,7 +601,7 @@
         const lib = (await T.api('/v1/me/library/albums/' + x.id, { include: 'catalog,tracks' })).data[0];
         const c = rel(lib, 'catalog')[0];
         if (c) x = c;
-        else return [actions(lib), h('div', 'list', rel(lib, 'tracks').map((t, i) => songRow(t, i, (_, j) => T.play(lib, { startWith: j }), { num: true, sub: false, row: true })))];
+        else return [actions(lib), h('div', 'list', rel(lib, 'tracks').map((t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.play(t) : T.play(lib, { startWith: j })), { num: true, sub: false, row: true })))];
       }
       const [al, tr] = await Promise.all([
         T.api('/v1/catalog/{sf}/albums/' + x.id, { include: 'artists' }),
@@ -619,7 +620,7 @@
       // Popular dots: top quarter of this album by Apple's popularity, at most 5, above the median.
       const pops = tracks.map((t) => attrs(t).popularity).filter((v) => v != null).sort((m, n) => n - m);
       const cut = pops.length >= 4 ? Math.max(pops[Math.min(4, Math.floor(pops.length / 4))], pops[Math.floor(pops.length / 2)] + 1e-9) : Infinity;
-      const list = tracks.map((t, i) => songRow(t, i, (_, j) => T.play(album, { startWith: j }),
+      const list = tracks.map((t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.play(t) : T.play(album, { startWith: j })),
         { num: true, sub: attrs(t).artistName !== a.artistName, row: true, pop: attrs(t).popularity >= cut }));
       const out = [actions(album), h('div', 'list', list)];
       if (artist) out.push(h('div', { class: 'btns row', style: 'margin-top:14px' },
@@ -646,7 +647,7 @@
       const a = attrs(pl);
       side.querySelector('.meta').textContent = tracks.length + T.t(' песен');
       if (T.notes(a)) side.querySelector('.nt').textContent = T.plain(T.notes(a));
-      const list = tracks.map((t, i) => songRow(t, i, (_, j) => T.play(pl, { startWith: j }), { art: true, row: true, album: true }));
+      const list = tracks.map((t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.play(t) : T.play(pl, { startWith: j })), { art: true, row: true, album: true }));
       markNow(s);
       return [actions(pl), h('div', 'list', list)];
     });
