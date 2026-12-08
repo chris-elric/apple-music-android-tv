@@ -8,6 +8,7 @@ MEDIA3_TAG="${MEDIA3_TAG:-1.5.1}"
 FFMPEG_BRANCH="${FFMPEG_BRANCH:-release/6.0}"
 ENABLED_DECODERS=(alac aac)
 MIN_API="${MIN_API:-21}"
+# Media3 1.5.1 pins android.ndkVersion to 25.1.8937393: Gradle refuses any other NDK.
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_AAR="${REPO_ROOT}/libs/decoder-ffmpeg.aar"
@@ -24,7 +25,7 @@ if [ -z "${NDK_DIR}" ] && [ -d "${SDK_DIR}/ndk" ]; then
   NDK_DIR="$(ls -1d "${SDK_DIR}/ndk"/* 2>/dev/null | sort -V | tail -n 1 || true)"
 fi
 if [ -z "${NDK_DIR}" ] || [ ! -d "${NDK_DIR}" ]; then
-  echo "ERROR: Android NDK not found. Install via sdkmanager 'ndk;26.3.11579264' or set ANDROID_NDK_HOME." >&2
+  echo "ERROR: Android NDK not found. Install via sdkmanager 'ndk;25.1.8937393' or set ANDROID_NDK_HOME." >&2
   exit 1
 fi
 
