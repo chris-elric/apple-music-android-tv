@@ -13,7 +13,7 @@
 
   // ---------------------------------------------------------------- settings
   const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256', stats: false,
-    videoEngine: 'musickit', subfont: '', verboseDiag: false, videoScale: 'fit', devMenu: false, videoBars: 'black' };
+    videoEngine: 'musickit', subfont: '', verboseDiag: false, videoScale: 'fit', devMenu: false, videoBars: 'black', motionUi: false, artistLogo: false };
   const cfgVals = {};
   T.cfg = {
     stamp: 0,
@@ -747,9 +747,16 @@
       const log = (m) => { T.art2.diag.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (T.art2.diag.length > 30) T.art2.diag.shift(); };
       const native = (on) => { try { window.AmtvNative && window.AmtvNative.motion && window.AmtvNative.motion(on); } catch (e) { /* ignore */ } };
       let dead = false, engine = null, guard = 0, triedHls = false;
-      const stop = () => { clearInterval(guard); try { engine && engine.destroy(); } catch (e) { /* ignore */ } engine = null; try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } window.__amtvMotion = false; native(false); };
+      let counted = true;
+      const stop = () => {
+        clearInterval(guard); try { engine && engine.destroy(); } catch (e) { /* ignore */ } engine = null;
+        try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ }
+        if (counted) { counted = false; T.art2.live = Math.max(0, (T.art2.live || 1) - 1); }
+        if (!T.art2.live) { window.__amtvMotion = false; native(false); }
+      };
       const kill = (why) => { if (dead) return; dead = true; log('stop: ' + why); stop(); fail && fail(why); };
       v._stop = () => { if (!dead) { dead = true; stop(); } };
+      T.art2.live = (T.art2.live || 0) + 1;
       window.__amtvMotion = true;
       native(true);
       const useHls = () => {
@@ -850,6 +857,45 @@
         const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
       } else useHls();
       return v;
+    },
+  };
+
+  // ---- Animated thumbnails in the interface (Settings → Animated thumbnails): an album's or playlist's motion
+  // cover on a focused tile and on its page, an artist's motion portrait in the artist header.
+  const SQUARE = ['motionSquareVideo1x1', 'motionDetailSquare', 'motionTallVideo3x4', 'motionDetailTall'];
+  const WIDE = ['motionArtistWide16x9', 'motionArtistFullscreen16x9', 'motionArtistSingular16x9', 'motionWideVideo21x9', 'motionMediumVideo16x9', 'motionArtistSquare1x1'];
+  const pickMotion = (ev, list) => {
+    if (!ev) return null;
+    for (const f of list) { const v = ev[f] && (ev[f].video || ev[f].url); if (v && /\.m3u8/.test(v)) return v; }
+    return null;
+  };
+  T.motionUi = {
+    on: () => !!(T.cfg && T.cfg.get('motionUi')),
+    // Promise<url|null> for a resource; 'wide' for artist headers, else square.
+    async find(x, shape) {
+      if (!this.on() || !x || !x.id) return null;
+      const t = String(x.type || ''), a = x.attributes || {};
+      const list = shape === 'wide' ? WIDE : SQUARE;
+      const have = pickMotion(a.editorialVideo, list);
+      if (have) return have;
+      const kind = /artists/.test(t) ? 'artists' : /albums/.test(t) ? 'albums' : /playlists/.test(t) ? 'playlists' : '';
+      if (!kind || /^(l|p|r|i)\./.test(x.id) && kind !== 'playlists') return null;   // library items: no motion
+      if (kind === 'playlists' && !/^pl\./.test(x.id)) return null;
+      try {
+        const r = await T.api('/v1/catalog/{sf}/' + kind + '/' + x.id, { extend: 'editorialVideo' }, 30 * 60e3);
+        const ev = r && r.data && r.data[0] && r.data[0].attributes && r.data[0].attributes.editorialVideo;
+        return pickMotion(ev, list);
+      } catch (e) { return null; }
+    },
+    // Plays [url] muted and looping over [box] (which keeps its still underneath), fading in once it moves.
+    // Returns stop().
+    play(box, url) {
+      if (!box || !url) return () => {};
+      const v = T.art2.video(url, () => { v.remove(); });
+      v.className = 'mot';
+      v.addEventListener('playing', () => v.classList.add('on'), { once: true });
+      box.append(v);
+      return () => { try { v._stop && v._stop(); } catch (e) { /* ignore */ } v.remove(); };
     },
   };
 

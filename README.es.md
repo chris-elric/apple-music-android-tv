@@ -62,7 +62,7 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 
 ## Funciones
 
-> **Versión 1.2.0** — ahora se llama **encore**: videos musicales en un reproductor de verdad, Dolby Atmos y Lossless, buscar en listas y un solo inicio de sesión. Consulta el [registro de cambios](CHANGELOG.md).
+> **Versión 1.3.0** — álbumes y artistas más completos (videos, Más de, Aparece en, descripciones completas), miniaturas animadas, logotipos de artista y una cola que respeta su orden. **1.2.0**: ahora se llama **encore**, videos musicales, Dolby Atmos y Lossless. Consulta el [registro de cambios](CHANGELOG.md).
 
 - 🎛️ **Hecha para el control remoto** — las flechas recorren las tarjetas, OK reproduce o abre, Atrás regresa. Cada fila recuerda dónde te quedaste.
 - 🏠 **Inicio** — tus recomendaciones personales: playlists *Hechos para ti*, reproducciones recientes, estaciones para ti, nuevos lanzamientos.
@@ -75,6 +75,8 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 - 🔊 **Dolby Atmos y Lossless (v1.2)** — Atmos (E-AC-3 JOC, enviado tal cual a tu receptor o barra de sonido) y ALAC Lossless / Hi-Res con el reproductor integrado; las canciones cuyo Atmos Apple solo ofrece para sus dispositivos suenan en AAC con un aviso. **Estadísticas de reproducción** y **diagnóstico detallado** entre las opciones de desarrollador ocultas (OK siete veces en la pestaña de Ajustes).
 - 🔎 **Buscar en listas (v1.2)** — en álbumes, playlists y cada sección de la Biblioteca, la lista se filtra mientras escribes.
 - 🎤 **Letras como en Apple Music (v1.2)** — tres puntos que se llenan en la introducción y en las pausas instrumentales; al final, los créditos de quién escribió la canción.
+- 💿 **Álbumes y artistas más completos (v1.3)** — después de las canciones: los videos del álbum, Más de, Otras versiones, Aparece en, Quizá también te interese; descripciones y biografías completas en una hoja; cabeceras de artista que se funden con el color de la página, con su logotipo si lo activas.
+- ✨ **Miniaturas animadas (v1.3)** — opcional: las portadas cobran vida en las tarjetas y en el álbum, y el artista muestra su retrato animado en la cabecera.
 - ⭐ **Favoritos** — la estrella del reproductor (la misma que ⭐ en Apple Music).
 - 📝 **Letra** — la letra de Apple Music sincronizada palabra por palabra (actívala con el botón de letra del reproductor).
 - 🗣️ **Integración con voz y automatización** — inicia una estación o cambia de canción desde fuera de la app (consulta [Automatización](#asistentes-de-voz-y-automatización)); funciona con el control remoto por voz de código abierto [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice).

@@ -53,6 +53,15 @@
 .detail .side .by { font-size: 15px; color: rgba(255,255,255,.78); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .detail .side .meta { font-size: 13px; color: rgba(255,255,255,.6); margin-top: 6px; }
 .detail .side .nt { font-size: 11.5px; color: rgba(255,255,255,.55); margin-top: 10px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.detail .side .cover { position: relative; }
+/* "More": the whole description in a sheet (the side panel can't scroll) */
+.more { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  letter-spacing: .02em; color: rgba(255,255,255,.88); background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.12);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); transition: transform .15s, background .15s; }
+.more i { display: inline-flex; gap: 3px; }
+.more i b { width: 4px; height: 4px; border-radius: 50%; background: currentColor; display: block; }
+.more.focus { background: rgba(255,250,242,.96); color: #111; transform: scale(1.06); }
+.more[hidden] { display: none; }
 .detail .page { margin-left: 430px; padding-right: 48px; }
 .detail .list { padding: 6px 0; }
 .item .pop { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.6); flex: none; margin-right: -8px; }
@@ -66,11 +75,24 @@
 .hero .fx { font-size: 12.5px; color: rgba(255,255,255,.75); margin-top: 4px; }
 /* Artist: the photo runs full width from the very top, under a navigation pill that fades away */
 .artist .page { padding-top: 0; }
-.hero.big { height: 340px; margin: 0 0 20px; background: var(--hero-bg, #1c1c1e); }
-.hero.big img { opacity: 0; transform: scale(1.06); transition: opacity .7s ease, transform 2.4s cubic-bezier(.2,.7,.2,1); }
-.hero.big img.on { opacity: 1; transform: none; }
-.hero.big img.sq { object-position: center 22%; }
-.hero.big .sh { background:
+/* Artist header: the photo (or its motion portrait) dissolves into the page's own colour, which comes from the
+   artist's artwork (T.tint), instead of ending on a dark band. */
+.hero.big { height: 400px; margin: 0 0 6px; overflow: visible; }
+.hero.big .media { position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 0%, #000 46%, rgba(0,0,0,.5) 70%, rgba(0,0,0,.12) 86%, transparent 96%);
+  mask-image: linear-gradient(#000 0%, #000 46%, rgba(0,0,0,.5) 70%, rgba(0,0,0,.12) 86%, transparent 96%); }
+.hero.big .media img, .hero.big .media .mot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.hero.big .media img { opacity: 0; transform: scale(1.06); transition: opacity .7s ease, transform 2.4s cubic-bezier(.2,.7,.2,1); }
+.hero.big .media img.on { opacity: 1; transform: none; }
+.hero.big .media img.sq { object-position: center 22%; }
+.hero.big .scrim { position: absolute; left: 0; bottom: -45%; width: 75%; height: 110%; pointer-events: none;
+  background: radial-gradient(ellipse 70% 60% at 8% 55%, rgba(0,0,0,.34), transparent 100%); }
+.hero.big .logo { display: block; max-width: 56%; max-height: 120px; object-fit: contain; object-position: left bottom;
+  filter: drop-shadow(0 4px 18px rgba(0,0,0,.35)); opacity: 0; transition: opacity .5s; }
+.hero.big .logo.on { opacity: 1; }
+.artist .bio { -webkit-line-clamp: 2; margin-bottom: 4px; }
+.artist .biorow { margin: 0 48px 14px; }
+.hero.big .sh { display: none; background:
   linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,0) 26%),
   linear-gradient(180deg, rgba(12,12,14,0) 40%, rgba(12,12,14,.55) 70%, rgba(12,12,14,.96) 100%); }
 .hero.big .tx { left: 56px; right: 56px; bottom: 22px; }
@@ -611,6 +633,8 @@
       card(T.t('Задержка текста'), () => (cfg.get('delay') > 0 ? '+' : '') + cfg.get('delay') + ' ' + T.t('мс') + '  ‹ ›', null, (d) => cfg.set('delay', cfg.get('delay') + d * 50)),
       toggle(T.t('Предпочитать версии Explicit'), 'explicit'),
       toggle(T.t('Анимированные обложки'), 'anim'),
+      toggle(T.t('Анимированные миниатюры'), 'motionUi', T.t('Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)')),
+      toggle(T.t('Логотип артиста'), 'artistLogo', T.t('Имя в фирменном начертании, если артист загрузил его в Apple Music')),
       toggle(T.t('Полноэкранная обложка'), 'full'),
       toggle('Dolby Atmos', 'atmos', T.t('Пространственное аудио (E-AC-3 JOC)')),
       cycle(T.t('Качество звука'), 'audioQuality', [
@@ -690,9 +714,33 @@
     s.tint = a.artwork && a.artwork.bgColor;
     const side = h('div', 'side',
       h('div', { class: 'cover', style: 'background:' + T.color(a.artwork) }, T.img(T.art(a.artwork, 460))),
-      h('div', 'nm', T.title(x)), by ? h('div', 'by', by) : null, h('div', 'meta'), h('div', 'nt', T.plain(T.notes(a))));
+      h('div', 'nm', T.title(x)), by ? h('div', 'by', by) : null, h('div', 'meta'), h('div', 'nt'),
+      h('div', { class: 'more f row', hidden: true }, h('i', null, h('b'), h('b'), h('b')), T.t('Ещё')));
     s.el.insertBefore(side, s.page);
+    setNotes(side, x, a);
     return side;
+  }
+  // The side panel shows four lines; when there is more, a "More" pill (↑ from the buttons) opens all of it.
+  const fullNotes = (a) => {
+    const n = a && (a.editorialNotes || a.description);
+    return !n ? '' : typeof n === 'string' ? n : (n.standard || n.short || '');
+  };
+  function setNotes(side, x, a) {
+    const nt = side.querySelector('.nt'), more = side.querySelector('.more');
+    const short = T.plain(T.notes(a)), full = T.plain(fullNotes(a));
+    nt.textContent = short || full;
+    more.hidden = true;
+    if (!full) return;
+    more._onok = () => T.sheet(T.title(x), a.artistName || a.curatorName || '', full, a.artwork);
+    requestAnimationFrame(() => { more.hidden = !(full.length > short.length + 20 || nt.scrollHeight > nt.clientHeight + 2); });
+  }
+  // Animated thumbnails: the album's / playlist's motion cover over the still in the side panel.
+  function sideMotion(s, side, x) {
+    if (!T.motionUi || !T.motionUi.on()) return;
+    T.motionUi.find(x, 'square').then((url) => {
+      if (!url || !s.el.isConnected) return;
+      s.off.push(T.motionUi.play(side.querySelector('.cover'), url));
+    });
   }
 
   // opt.list: the song list to search in (adds a Find button); opt.artist: the album's artist (a button to their page).
@@ -723,15 +771,21 @@
           return [actions(lib, ltracks, { list: llist }), llist];
         }
       }
-      const [al, tr] = await Promise.all([
+      const [al, tr, more] = await Promise.all([
         T.api('/v1/catalog/{sf}/albums/' + x.id, { include: 'artists' }),
         T.api('/v1/catalog/{sf}/albums/' + x.id + '/tracks', { limit: 100, extend: 'popularity' }),
+        // More around the album: its videos, more by the artist, where it appears, what else you may like.
+        soft(T.api('/v1/catalog/{sf}/albums/' + x.id, { views: 'related-videos,more-by-artist,appears-on,you-might-also-like,other-versions' })),
       ]);
       const album = al.data[0], a = attrs(album);
       const tracks = (tr.data || []).filter((t) => t.type === 'songs');
+      const albumVideos = (tr.data || []).filter((t) => /music-videos/.test(t.type || ''));
+      const mv = (more && more.data && more.data[0] && more.data[0].views) || {};
+      const mview = (k) => (mv[k] && mv[k].data) || [];
+      sideMotion(s, side, album);
       side.querySelector('.meta').textContent = [String(a.releaseDate || '').slice(0, 4), (a.genreNames || [])[0], tracks.length + T.t(' песен')]
         .filter(Boolean).join(' · ');
-      side.querySelector('.nt').textContent = T.plain(T.notes(a));
+      setNotes(side, album, a);
       const artist = rel(album, 'artists')[0];
       if (artist) {
         const by = side.querySelector('.by');
@@ -744,7 +798,15 @@
         { num: true, sub: attrs(t).artistName !== a.artistName, row: true, pop: attrs(t).popularity >= cut }));
       // The artist is a button up with the others (it used to sit below the last track only).
       const listEl = h('div', 'list', list);
-      const out = [actions(album, tracks, { list: listEl, artist }), listEl];
+      const vids = new Map();
+      for (const v of albumVideos.concat(mview('related-videos'))) if (!vids.has(v.id)) vids.set(v.id, v);
+      const out = [actions(album, tracks, { list: listEl, artist }), listEl,
+        T.shelf(T.t('Клипы'), [...vids.values()], { w: 220, h: 124 }),
+        T.shelf(T.t('Ещё от ') + (a.artistName || ''), mview('more-by-artist')),
+        T.shelf(T.t('Другие версии'), mview('other-versions')),
+        T.shelf(T.t('Входит в'), mview('appears-on')),
+        T.shelf(T.t('Вам может понравиться'), mview('you-might-also-like')),
+      ].filter(Boolean);
       markNow(s);
       return out;
     });
@@ -770,7 +832,8 @@
       const meta = side.querySelector('.meta');
       const count = () => { meta.textContent = tracks.length + T.t(' песен') + (next ? '…' : ''); };
       count();
-      if (T.notes(a)) side.querySelector('.nt').textContent = T.plain(T.notes(a));
+      setNotes(side, pl, a);
+      if (!lib) sideMotion(s, side, pl);
       const row = (t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.playNativeQueue(tracks, j) : T.play(pl, { startWith: j })), { art: true, row: true, album: true });
       const list = tracks.map(row);
       markNow(s);
@@ -810,6 +873,16 @@
     return img;
   }
 
+  // The artist's logo (a transparent picture of their name, Apple Music for Artists since iOS 27): not in the
+  // documented attributes, so any editorial artwork whose key says logo / wordmark is taken.
+  function artistLogo(ea) {
+    const k = Object.keys(ea || {}).find((key) => /logo|wordmark|nameart|typography/i.test(key));
+    const art = k && ea[k];
+    if (!art || !art.url) return null;
+    const w = Math.min(art.width || 1500, 1500), hh = art.width && art.height ? Math.round(w * art.height / art.width) : Math.round(w * 0.4);
+    return art.url.replace('{w}', w).replace('{h}', hh).replace('{c}', 'bb').replace('{f}', 'png');
+  }
+
   S.artist = function (s, p) {
     let x = p.item;
     s.el.classList.add('full', 'artist');
@@ -821,7 +894,7 @@
       }
       const r = (await T.api('/v1/catalog/{sf}/artists/' + x.id, {
         views: 'top-songs,top-music-videos,latest-release,full-albums,singles,featured-playlists,similar-artists',
-        extend: 'editorialArtwork,artistBio,bornOrFormed,origin',
+        extend: 'editorialArtwork,editorialVideo,artistBio,bornOrFormed,origin',
       })).data[0];
       const a = attrs(r), v = r.views || {};
       const view = (k) => (v[k] && v[k].data) || [];
@@ -859,11 +932,26 @@
       const comps = albums.filter((al) => !isSingle(al) && attrs(al).isCompilation);
       const byDate = (m, n) => String(attrs(n).releaseDate || '').localeCompare(String(attrs(m).releaseDate || ''));
       full.sort(byDate); singles.sort(byDate); comps.sort(byDate);
+      // The header: photo (or, with Animated thumbnails, the motion portrait) melting into the page colour, the
+      // name — in the artist's own lettering when Settings → Artist logo is on and Apple has one.
+      const media = h('div', 'media', heroImage(heroArt));
+      const nameEl = h('div', 'nm', a.name);
+      const logo = artistLogo(ea);
+      T.art2 && T.art2.log('artist ' + x.id + ' editorialArtwork: ' + Object.keys(ea).join(',') + (logo ? ' → logo' : ''));
+      if (logo && T.cfg.get('artistLogo')) {
+        const img = h('img', { class: 'logo', alt: a.name, src: logo });
+        img.onload = () => { img.classList.add('on'); nameEl.replaceChildren(img); };
+      }
+      if (T.motionUi && T.motionUi.on()) {
+        T.motionUi.find(r, 'wide').then((url) => { if (url && s.el.isConnected) s.off.push(T.motionUi.play(media, url)); });
+      }
+      const bioText = T.plain(a.artistBio || fullNotes(a));
       return [
-        h('div', { class: 'hero big', style: heroArt && heroArt.bgColor ? '--hero-bg:#' + heroArt.bgColor : '' },
-          heroImage(heroArt), h('div', 'sh'),
-          h('div', 'tx', h('div', 'nm', a.name), facts ? h('div', 'fx', facts) : null)),
-        a.artistBio || T.notes(a) ? h('div', 'bio', T.plain(a.artistBio || T.notes(a))) : null,
+        h('div', 'hero big', media, h('div', 'scrim'),
+          h('div', 'tx', nameEl, facts ? h('div', 'fx', facts) : null)),
+        bioText ? h('div', 'bio', bioText) : null,
+        bioText && bioText.length > 160 ? h('div', 'biorow row', h('div', { class: 'more f', onok: () => T.sheet(a.name, facts, bioText, a.artwork) },
+          h('i', null, h('b'), h('b'), h('b')), T.t('Об артисте'))) : null,
         top.length ? h('div', { class: 'btns row', style: 'margin: 0 48px 8px' },
           h('div', { class: 'btn red f', onok: () => T.playSongs(top, 0) }, T.icon('play'), T.t('Популярное')),
           h('div', { class: 'btn f', onok: () => { T.mk().shuffleMode = 1; T.playSongs(top.slice().sort(() => Math.random() - 0.5), 0); } }, T.icon('shuffle'), T.t('Перемешать'))) : null,

@@ -469,6 +469,23 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
 .menu .mi.focus.on::after { border-color: #000; }
 .menu .mi.on { display: flex; align-items: center; justify-content: space-between; }
 .menu .mi.on::after { content: ''; width: 6px; height: 12px; margin: -3px 6px 0 12px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.sheet { width: 620px; max-height: 440px; display: flex; flex-direction: column; border-radius: 26px; padding: 22px 26px 8px;
+  background: rgba(46,46,52,.74); -webkit-backdrop-filter: blur(40px) saturate(1.6); backdrop-filter: blur(40px) saturate(1.6);
+  border: 1px solid rgba(255,255,255,.12); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+.sheet.focus { transform: none; }
+.sheet .shhd { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.1); }
+.sheet .shart { width: 56px; height: 56px; border-radius: 10px; overflow: hidden; flex: none; }
+.sheet .shart img { width: 100%; height: 100%; object-fit: cover; }
+.sheet .sht { font-size: 19px; font-weight: 700; letter-spacing: -.3px; }
+.sheet .shs { font-size: 13px; color: rgba(255,255,255,.6); margin-top: 2px; }
+.sheet .shsc { overflow-y: auto; scrollbar-width: none; padding: 14px 2px 6px; -webkit-mask-image: linear-gradient(transparent 0, #000 14px, #000 calc(100% - 26px), transparent 100%); mask-image: linear-gradient(transparent 0, #000 14px, #000 calc(100% - 26px), transparent 100%); }
+.sheet .shsc::-webkit-scrollbar { display: none; }
+.sheet .shtx p { font-size: 15px; line-height: 1.6; color: rgba(255,255,255,.86); margin: 0 0 12px; }
+.sheet .shft { height: 4px; }
+/* an animated thumbnail over its still */
+.mot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s ease; pointer-events: none; }
+.mot.on { opacity: 1; }
+.card .art { position: relative; }
 `);
 
   // ---------------------------------------------------------------- focus
@@ -494,6 +511,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     const s = active();
     if (s && s.el.contains(el)) { s.focusEl = el; ensureY(s, row || el); }
     if (el._tint) T.tint(el._tint);
+    if (T._unfocus && T._unfocusEl !== el) { const u = T._unfocus; T._unfocus = null; T._unfocusEl = null; try { u(); } catch (e) {} }
     el._onfocus && el._onfocus(el);
   };
 
@@ -901,7 +919,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     const sub = opts.sub != null ? opts.sub : (a.artistName || a.curatorName || (x.type === 'stations' ? T.t('Станция') : ''));
     const card = h('div', { class: 'card f' + (opts.round || /artists/.test(x.type) ? ' round' : '') + (isVid ? ' vidcard' : ''),
       style: '--w:' + w + 'px;--h:' + hh + 'px',
-      onok: () => T.activate(x), onhold: () => T.itemMenu(x), onfocus: () => T.dwell(x) },
+      onok: () => T.activate(x), onhold: () => T.itemMenu(x), onfocus: (el) => T.dwell(x, el) },
       h('div', { class: 'art', style: 'background:' + T.color(artwork) },
         T.img(T.art(artwork, w * 2, hh * 2)),
         x.type === 'stations' && a.isLive ? h('span', 'badge', 'LIVE') : null,
@@ -912,12 +930,41 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   };
 
   // Resting on a card for a moment fetches what its page needs, so OK opens it from the cache.
-  let dwellT = 0;
-  T.dwell = (x) => {
+  // With Animated thumbnails on, a tile that keeps the focus a moment comes alive (one at a time).
+  let dwellT = 0, motionT = 0;
+  T.dwell = (x, el) => {
     clearTimeout(dwellT);
+    clearTimeout(motionT);
     dwellT = setTimeout(() => {
       try { if (x.type === 'stations') T.warmConnections(); else if (T.prefetch) T.prefetch(x); } catch (e) {}
     }, 350);
+    if (!el || !T.motionUi || !T.motionUi.on() || !/albums|playlists/.test(x.type || '')) return;
+    motionT = setTimeout(async () => {
+      const url = await T.motionUi.find(x, 'square');
+      if (!url || cur !== el) return;
+      const stop = T.motionUi.play(el.querySelector('.art'), url);
+      T._unfocus = stop;
+      T._unfocusEl = el;
+    }, 900);
+  };
+
+  // A sheet for long text (an album's notes, an artist's biography): glass panel, ↑/↓ to read, Back/OK to close.
+  T.sheet = function (title, sub, text, art) {
+    menuReturn = cur;
+    const body = h('div', 'shtx', ...String(text || '').split(/\n{2,}|\n/).filter((p) => p.trim()).map((p) => h('p', null, p.trim())));
+    const box = h('div', { class: 'sheet f row', onok: () => T.closeMenu() },
+      h('div', 'shhd', art ? h('div', 'shart', T.img(T.art(art, 160))) : null,
+        h('div', null, h('div', 'sht', title || ''), sub ? h('div', 'shs', sub) : null)),
+      h('div', 'shsc', body), h('div', 'shft'));
+    box._onkey = (k) => {
+      const sc = box.querySelector('.shsc');
+      if (k === 'down' || k === 'up') { sc.scrollBy({ top: (k === 'down' ? 1 : -1) * sc.clientHeight * 0.7, behavior: 'smooth' }); return true; }
+      if (k === 'left' || k === 'right') return true;
+      return false;
+    };
+    layer.replaceChildren(box);
+    layer.classList.add('on');
+    T.focus(box);
   };
 
   // What OK on a card does, by resource type.

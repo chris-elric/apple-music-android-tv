@@ -61,7 +61,7 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 
 ## Features
 
-> **Version 1.2.0** — now called **encore**: music videos in a real player, Dolby Atmos and Lossless, Find in lists, a single sign-in. See the [changelog](CHANGELOG.md).
+> **Version 1.3.0** — fuller album and artist pages (videos, More by, Appears on, full descriptions), animated thumbnails, artist logos, a queue that keeps its order. **1.2.0**: now called **encore**, music videos, Dolby Atmos and Lossless. See the [changelog](CHANGELOG.md).
 
 - 🎛️ **Made for the remote** — arrows move between cards, OK plays or opens, Back goes back. Focus remembers where you were in every row.
 - 🎨 **Apple-style interface** — tinted dynamic background, translucent navigation pill, glass tiles, SF Pro everywhere.
@@ -77,6 +77,8 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 - 🔊 **Dolby Atmos & Lossless (v1.2)** — Atmos (E-AC-3 JOC, passed through to your AV receiver or soundbar) and ALAC Lossless / Hi-Res through the built-in player; songs whose Atmos Apple offers only to its own devices play in AAC with a notice. **Playback statistics** and **detailed diagnostics** among the hidden developer options (OK seven times on the Settings tab).
 - 🔎 **Find in lists (v1.2)** — in albums, playlists and every Library section, the list filters as you type.
 - 🎤 **Lyrics like Apple Music (v1.2)** — three dots fill up during the intro and instrumental pauses; the songwriters are credited at the end.
+- 💿 **Fuller albums and artists (v1.3)** — after the songs: the album's videos, More by, Other versions, Appears on, You might also like; full descriptions and biographies in a sheet; artist headers that melt into the page colour, with the artist's own logo if you like.
+- ✨ **Animated thumbnails (v1.3)** — optional: covers come alive on tiles and album pages, artists' motion portraits in their header.
 - ⭐ **Favorites** — the star in the player (same as ⭐ in Apple Music).
 - 🗣️ **Voice & automation hooks** — start a station or skip tracks from outside the app (see [Automation](#voice-assistants--automation)); works with the open-source voice remote [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice).
 - 🌐 **Nine interface languages** — English, Deutsch, Español, Français, Português, Русский, हिन्दी, 日本語 and 简体中文. It follows the TV's language; Settings → Language lists them all, each under its own name.
