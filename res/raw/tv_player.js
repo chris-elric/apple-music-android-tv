@@ -471,8 +471,29 @@
       ]);
       if (itemKey !== key) return;
       const rel = (k) => (d && d.relationships && d.relationships[k] && d.relationships[k].data) || [];
-      songInfo = { id, song: d, album: rel('albums')[0] || null, artists: rel('artists'), video: v.find((x) => /music-videos/.test(x.type || '')) || null };
+      songInfo = { id, song: d, album: rel('albums')[0] || null, artists: rel('artists'), video: pickVideo(v, d) };
       swRow.hidden = !songInfo.video;
+    }
+    // A song can have several videos: the official one first; a lyric video, visualizer, audio-only or live
+    // version only when there is nothing else. Among equals, the one whose title is the song's own.
+    function pickVideo(list, song) {
+      const name = String((song && song.attributes && song.attributes.name) || '').toLowerCase().replace(/\s*[([].*$/, '').trim();
+      const KIND = [
+        [/lyric|letra|paroles|liedtext|歌詞|가사|歌词/i, 40],
+        [/visuali[sz]er|visualizador|audio(?! ?visual)|sped up|slowed|8d/i, 30],
+        [/\blive\b|en vivo|ao vivo|en directo|session|acoustic|acústic|performance|behind|making of|teaser|trailer/i, 20],
+        [/vertical/i, 10],
+      ];
+      const score = (x) => {
+        const t = String((x.attributes && x.attributes.name) || '');
+        let sc = 0;
+        for (const [re, w] of KIND) if (re.test(t)) sc += w;
+        if (/official (music )?video|video oficial|videoclip oficial/i.test(t)) sc -= 5;
+        if (name && t.toLowerCase().replace(/\s*[([].*$/, '').trim() !== name) sc += 3;
+        return sc;
+      };
+      const vids = (list || []).filter((x) => /music-videos/.test(x.type || ''));
+      return vids.map((x, i) => [score(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((e) => e[2])[0] || null;
     }
     function toVideo() {
       const vid = songInfo && songInfo.video;

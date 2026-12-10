@@ -62,7 +62,7 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 
 ## Funciones
 
-> **Versión 1.4.1** — arreglos en logotipos de artista, portadas animadas en bucle y botones del álbum. **1.4.0** — interruptor Portada | Video en el reproductor y menú "•••" (estación, álbum, artista, créditos). **1.3.1** — aviso opcional de la siguiente canción. **1.3.0** — álbumes y artistas más completos (videos, Más de, Aparece en, descripciones completas), miniaturas animadas, logotipos de artista y una cola que respeta su orden. **1.2.0**: ahora se llama **encore**, videos musicales, Dolby Atmos y Lossless. Consulta el [registro de cambios](CHANGELOG.md).
+> **Versión 1.4.2** — el interruptor Portada | Video elige el video oficial antes que los lyric videos. **1.4.1** — arreglos en logotipos de artista, portadas animadas en bucle y botones del álbum. **1.4.0** — interruptor Portada | Video en el reproductor y menú "•••" (estación, álbum, artista, créditos). **1.3.1** — aviso opcional de la siguiente canción. **1.3.0** — álbumes y artistas más completos (videos, Más de, Aparece en, descripciones completas), miniaturas animadas, logotipos de artista y una cola que respeta su orden. **1.2.0**: ahora se llama **encore**, videos musicales, Dolby Atmos y Lossless. Consulta el [registro de cambios](CHANGELOG.md).
 
 - 🎛️ **Hecha para el control remoto** — las flechas recorren las tarjetas, OK reproduce o abre, Atrás regresa. Cada fila recuerda dónde te quedaste.
 - 🏠 **Inicio** — tus recomendaciones personales: playlists *Hechos para ti*, reproducciones recientes, estaciones para ti, nuevos lanzamientos.
