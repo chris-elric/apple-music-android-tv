@@ -6,6 +6,7 @@
 window.__amtvI18n = {
 LANGS: [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français'], ['pt', 'Português'], ['ru', 'Русский'], ['hi', 'हिन्दी'], ['ja', '日本語'], ['zh', '简体中文']],
 en: {
+"Показывать следующую песню": "Show the next song",
 "Имя в фирменном начертании, если артист загрузил его в Apple Music": "The name in the artist’s own lettering, when they uploaded one to Apple Music",
 "Логотип артиста": "Artist logo",
 "Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)": "Covers and portraits come alive on tiles, albums and artists (uses more data)",
@@ -239,6 +240,7 @@ en: {
 "Язык": "Language"
 },
 de: {
+"Показывать следующую песню": "Nächsten Song anzeigen",
 "Имя в фирменном начертании, если артист загрузил его в Apple Music": "Der Name im eigenen Schriftzug, falls der Künstler einen bei Apple Music hochgeladen hat",
 "Логотип артиста": "Künstlerlogo",
 "Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)": "Cover und Porträts werden auf Kacheln, Alben und Künstlerseiten lebendig (mehr Datenverbrauch)",
@@ -441,6 +443,7 @@ de: {
 "Язык": "Sprache"
 },
 es: {
+"Показывать следующую песню": "Mostrar la siguiente canción",
 "Имя в фирменном начертании, если артист загрузил его в Apple Music": "El nombre con su tipografía propia, si el artista la subió a Apple Music",
 "Логотип артиста": "Logotipo del artista",
 "Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)": "Portadas y fotos cobran vida en tarjetas, álbumes y artistas (usa más datos)",
@@ -674,6 +677,7 @@ es: {
 "Язык": "Idioma"
 },
 fr: {
+"Показывать следующую песню": "Afficher le morceau suivant",
 "Имя в фирменном начертании, если артист загрузил его в Apple Music": "Le nom dans le lettrage de l’artiste, s’il en a ajouté un sur Apple Music",
 "Логотип артиста": "Logo de l’artiste",
 "Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)": "Pochettes et portraits s’animent sur les vignettes, albums et artistes (plus de données)",
@@ -876,6 +880,7 @@ fr: {
 "Язык": "Langue"
 },
 pt: {
+"Показывать следующую песню": "Mostrar a próxima música",
 "Имя в фирменном начертании, если артист загрузил его в Apple Music": "O nome com a tipografia do artista, se ele enviou uma ao Apple Music",
 "Логотип артиста": "Logo do artista",
 "Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)": "Capas e retratos ganham vida em cartões, álbuns e artistas (usa mais dados)",
@@ -1078,6 +1083,7 @@ pt: {
 "Язык": "Idioma"
 },
 hi: {
+"Показывать следующую песню": "अगला गाना दिखाएँ",
 "Имя в фирменном начертании, если артист загрузил его в Apple Music": "कलाकार के अपने अक्षरों में नाम, अगर उसने Apple Music पर अपलोड किया हो",
 "Логотип артиста": "कलाकार का लोगो",
 "Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)": "टाइल, एल्बम और कलाकारों पर कवर और चित्र चलते हैं (अधिक डेटा)",
@@ -1240,6 +1246,7 @@ hi: {
 "Язык": "भाषा"
 },
 ja: {
+"Показывать следующую песню": "次の曲を表示",
 "Имя в фирменном начертании, если артист загрузил его в Apple Music": "アーティストがApple Musicに登録した独自のロゴで名前を表示",
 "Логотип артиста": "アーティストロゴ",
 "Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)": "タイル・アルバム・アーティストでカバーや写真が動きます（通信量が増えます）",
@@ -1402,6 +1409,7 @@ ja: {
 "Язык": "言語"
 },
 zh: {
+"Показывать следующую песню": "显示下一首歌曲",
 "Имя в фирменном начертании, если артист загрузил его в Apple Music": "艺人上传到 Apple Music 的专属字样显示名称",
 "Логотип артиста": "艺人标志",
 "Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)": "卡片、专辑和艺人页的封面与照片会动起来（耗费更多流量）",

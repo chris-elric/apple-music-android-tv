@@ -862,6 +862,74 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
 .notice .n2 { font-size: 13px; color: rgba(255,255,255,.66); margin-top: 3px; }
 `);
 
+  // ---- Settings → "Next song" notice: in the last seconds of a song a glass card in the bottom-right corner
+  // shows what plays next (cover, title, artist · album). Off during videos, when paused, on Repeat One.
+  T.nextUp = (function () {
+    let el = null, key = '', shown = false;
+    const field = (it, k, ak) => it && (it[k] || (it.attributes && it.attributes[ak || k])) || '';
+    function next() {
+      const p = T.p(), q = p && p.queue;
+      if (!q || !q.items || p.repeatMode === 1) return null;
+      const at = q.position || 0;
+      return q.items[at + 1] || (p.repeatMode === 2 ? q.items[0] : null);
+    }
+    function hide() { if (el && shown) { el.classList.remove('on'); shown = false; } }
+    function build(it) {
+      const art = it.artwork || (it.attributes && it.attributes.artwork);
+      const album = field(it, 'albumName');
+      const artist = field(it, 'artistName');
+      if (!el) { el = h('div', 'nxup'); toastEl.parentNode.append(el); }
+      el.replaceChildren(
+        h('div', 'nxa', art ? T.img(T.art(art, 144)) : null),
+        h('div', 'nxt',
+          h('div', 'nxl', h('i', null, h('b'), h('b'), h('b')), T.t('Далее')),
+          h('div', 'nx1', field(it, 'title', 'name')),
+          h('div', 'nx2', [artist, album].filter(Boolean).join(' · '))));
+      if (art && art.bgColor) el.style.setProperty('--nxc', '#' + art.bgColor); else el.style.removeProperty('--nxc');
+    }
+    function tick() {
+      const p = T.p();
+      if (!T.cfg || !T.cfg.get('nextUp') || !p) return hide();
+      const np = p.nowPlayingItem, dur = p.currentPlaybackDuration || 0, t = p.currentPlaybackTime || 0;
+      const scr = T.active && T.active();
+      if (!np || p.playbackState !== 2 || !dur || /video/i.test(np.type || '') || (scr && scr.name === 'video')) return hide();
+      const left = dur - t, lead = Math.min(15, dur * 0.25);
+      const it = left <= lead && left > 0.8 ? next() : null;
+      if (!it) return hide();
+      const k = (np.id || '') + '>' + (it.id || field(it, 'title', 'name'));
+      if (k !== key) { key = k; build(it); }
+      if (!shown) { void el.offsetWidth; el.classList.add('on'); shown = true; }
+    }
+    return {
+      init() {
+        T.on('playbackTimeDidChange', tick);
+        T.on('playbackStateDidChange', tick);
+        T.on('nowPlayingItemDidChange', () => { hide(); key = ''; });
+      },
+      tick, hide,
+    };
+  })();
+  T.css(`
+.nxup { position: absolute; right: 40px; bottom: 40px; z-index: 21; width: 380px; display: flex; align-items: center; gap: 14px;
+  padding: 12px 18px 12px 12px; border-radius: 22px; overflow: hidden; background: rgba(40,40,46,.66);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--nxc, #2c2c32) 38%, transparent), rgba(40,40,46,.55) 60%), rgba(40,40,46,.5);
+  border: 1px solid rgba(255,255,255,.14); -webkit-backdrop-filter: blur(36px) saturate(1.7); backdrop-filter: blur(36px) saturate(1.7);
+  box-shadow: 0 20px 56px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.08); pointer-events: none;
+  opacity: 0; transform: translateX(28px) scale(.97); transition: opacity .4s ease, transform .55s cubic-bezier(.2,.9,.25,1.1); }
+.nxup.on { opacity: 1; transform: none; }
+.nxup .nxa { width: 64px; height: 64px; flex: none; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.08); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.nxup .nxa img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nxup .nxt { min-width: 0; flex: 1; }
+.nxup .nxl { display: flex; align-items: center; gap: 7px; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.6); }
+.nxup .nxl i { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; }
+.nxup .nxl i b { width: 2.5px; border-radius: 2px; background: currentColor; display: block; animation: nxeq 1.1s ease-in-out infinite; }
+.nxup .nxl i b:nth-child(2) { animation-delay: -.35s; }
+.nxup .nxl i b:nth-child(3) { animation-delay: -.7s; }
+@keyframes nxeq { 0%, 100% { height: 3px; } 50% { height: 10px; } }
+.nxup .nx1 { font-size: 16px; font-weight: 700; letter-spacing: -.2px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nxup .nx2 { font-size: 12.5px; color: rgba(255,255,255,.66); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+`);
+
   let menuReturn = null, menuOpenedAt = 0;
   // items: [{label, run, on}] — a held OK opens these; its own release must not pick the first item.
   // In a list of options, `on` is the current one: ticked, and where the focus starts.
@@ -1594,6 +1662,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     });
     T.on('authReflectionDidComplete', () => diag(Object.assign({ ev: 'session-cookies-done' }, mkState(mk))));
     T.booted = true;
+    try { T.nextUp.init(); } catch (e) {}
     try { performance.setResourceTimingBufferSize(4000); } catch (e) {}   // for diagnosing slow starts
     watchStarts(mk);
     setTimeout(warmUp, 2500);

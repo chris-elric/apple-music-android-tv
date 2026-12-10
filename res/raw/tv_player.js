@@ -1074,8 +1074,10 @@
     function upNext() {
       lines = null;
       const items = (P().queue && P().queue.items) || [], at = (P().queue && P().queue.position) || 0;
-      const next = items.slice(at + 1, at + 8);
-      lyr.style.transform = '';
+      const next = items.slice(at + 1, at + 7);
+      // Below the pane's soft top edge (the mask is opaque from 17 %), so the title reads whole.
+      lyr.style.transition = 'none';
+      lyr.style.transform = 'translateY(' + Math.round((right.clientHeight || window.innerHeight * 0.79) * 0.2) + 'px)';
       lyr.replaceChildren(next.length ? h('div', 'upn', h('h3', null, T.t('Далее')), next.map((it) =>
         h('div', 'qi', h('div', 'qa', it.title || (it.attributes && it.attributes.name) || ''),
           h('div', 'qb', it.artistName || (it.attributes && it.attributes.artistName) || '')))) : '');
