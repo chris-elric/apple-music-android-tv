@@ -105,9 +105,20 @@
 .sbox.focus { transform: scale(1.03); background: rgba(255,250,242,.96); color: #000; }
 .sbox.focus input { color: #000; }
 /* Find in this list: a button that turns into a text field on OK */
-.btn.fbox { gap: 8px; }
-.btn.fbox input { background: transparent; border: 0; outline: 0; color: inherit; font: inherit; width: 230px; padding: 0; }
-.btn.fbox .q { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.fbox input { background: transparent; border: 0; outline: 0; color: inherit; font: inherit; width: 100%; min-width: 0; padding: 0; margin-left: 10px; }
+.btn.fbox .q { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; }
+/* the buttons over a list: Play with its word, the others round icons that open into their label when focused */
+.btns.acts { justify-content: center; align-items: center; gap: 8px; padding: 8px 0 10px; }
+.btns.acts > * { flex-shrink: 0; }
+.btns.acts .btn.red { padding: 10px 16px; }
+.btn.ico { height: 42px; min-width: 42px; padding: 0 13px; gap: 0; justify-content: center; box-sizing: border-box;
+  transition: transform .18s, background .18s, color .18s, padding .25s ease; }
+.btn.ico .ic { font-size: 17px; }
+.btn.ico .lb { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width .28s ease, opacity .2s ease, margin .28s ease; }
+.btn.ico.focus { padding: 0 18px 0 15px; }
+.btn.ico.focus .lb { max-width: 200px; opacity: 1; margin-left: 8px; }
+.btns.finding > :not(.fbox) { display: none; }
+.btns.finding .fbox { flex: 0 1 300px; justify-content: flex-start; padding: 0 20px; }
 .msg.nofind { margin: 8px 48px; }
 .sbox input { all: unset; flex: 1; color: #fff; font-size: 15px; caret-color: #fff; }
 .set .item { margin: 0; padding: 16px 56px; border-radius: 0; font-size: 18px; font-weight: 500; }
@@ -430,10 +441,15 @@
       placeholder: T.t('Найти в списке') });
     const shown = () => (input.value.trim()
       ? [T.icon('search'), h('span', 'q', input.value.trim())]
-      : [T.icon('search'), h('span', null, T.t('Найти'))]);
+      : [T.icon('search'), h('span', 'lb', T.t('Найти'))]);
     let editing = false, timer = 0;
-    const btn = h('div', { class: 'btn f fbox', onok: () => {
-      if (!editing) { editing = true; btn.replaceChildren(T.icon('search'), input); }
+    const btn = h('div', { class: 'btn ico f fbox', onok: () => {
+      if (!editing) {
+        editing = true;
+        btn.replaceChildren(T.icon('search'), input);
+        const row = btn.closest('.btns');
+        if (row) row.classList.add('finding');
+      }
       input.focus();
       T.native.keyboard();
     } }, ...shown());
@@ -441,6 +457,8 @@
       if (!editing) return;
       editing = false;
       input.blur();
+      const row = btn.closest('.btns');
+      if (row) row.classList.remove('finding');
       btn.replaceChildren(...shown());
     };
     btn._onkey = (k) => {
@@ -715,8 +733,7 @@
     s.tint = a.artwork && a.artwork.bgColor;
     const side = h('div', 'side',
       h('div', { class: 'cover', style: 'background:' + T.color(a.artwork) }, T.img(T.art(a.artwork, 460))),
-      h('div', 'nm', T.title(x)), by ? h('div', 'by', by) : null, h('div', 'meta'), h('div', 'nt'),
-      h('div', { class: 'more f row', hidden: true }, h('i', null, h('b'), h('b'), h('b')), T.t('Ещё')));
+      h('div', 'nm', T.title(x)), by ? h('div', 'by', by) : null, h('div', 'meta'), h('div', 'nt'));
     s.el.insertBefore(side, s.page);
     setNotes(side, x, a);
     return side;
@@ -727,13 +744,10 @@
     return !n ? '' : typeof n === 'string' ? n : (n.standard || n.short || '');
   };
   function setNotes(side, x, a) {
-    const nt = side.querySelector('.nt'), more = side.querySelector('.more');
+    const nt = side.querySelector('.nt');
     const short = T.plain(T.notes(a)), full = T.plain(fullNotes(a));
     nt.textContent = short || full;
-    more.hidden = true;
-    if (!full) return;
-    more._onok = () => T.sheet(T.title(x), a.artistName || a.curatorName || '', full, a.artwork);
-    requestAnimationFrame(() => { more.hidden = !(full.length > short.length + 20 || nt.scrollHeight > nt.clientHeight + 2); });
+    side._sheet = full ? () => T.sheet(T.title(x), a.artistName || a.curatorName || '', full, a.artwork) : null;
   }
   // Animated thumbnails: the album's / playlist's motion cover over the still in the side panel.
   function sideMotion(s, side, x) {
@@ -747,14 +761,14 @@
   // opt.list: the song list to search in (adds a Find button); opt.artist: the album's artist (a button to their page).
   function actions(x, tracks, opt) {
     opt = opt || {};
-    return h('div', 'btns row',
+    const ico = (icon, label, run) => h('div', { class: 'btn ico f', onok: run }, T.icon(icon), h('span', 'lb', label));
+    return h('div', 'btns acts row',
       h('div', { class: 'btn red f', onok: () => T.play(x) }, T.icon('play'), T.t('Слушать')),
-      h('div', { class: 'btn f', onok: () => T.play(x, { shuffle: true }) }, T.icon('shuffle'), T.t('Перемешать')),
-      // A short, fixed label: a long artist name made the button huge and pushed Find off the screen.
-      opt.artist ? h('div', { class: 'btn f', onok: () => T.open('artist', { item: opt.artist }) }, T.icon('artists'), T.t('Артист')) : null,
+      ico('shuffle', T.t('Перемешать'), () => T.play(x, { shuffle: true })),
+      opt.artist ? ico('artists', T.t('Артист'), () => T.open('artist', { item: opt.artist })) : null,
       opt.list ? findButton((q) => filterRows(opt.list, q)) : null,
-      /^(albums|playlists)$/.test(x.type) ? h('div', { class: 'btn f', onok: () => T.addToLibrary(x) }, T.icon('plus')) : null,
-      h('div', { class: 'btn f', onok: () => T.itemMenu(x) }, T.icon('more')));
+      opt.info && opt.info._sheet ? ico('info', T.t('Описание'), () => opt.info._sheet()) : null,
+      ico('more', T.t('Ещё'), () => T.itemMenu(x)));
   }
 
   // Album: catalog id (numeric) or library (l.…, resolved to the catalog when it has one).
@@ -801,7 +815,7 @@
       const listEl = h('div', 'list', list);
       const vids = new Map();
       for (const v of albumVideos.concat(mview('related-videos'))) if (!vids.has(v.id)) vids.set(v.id, v);
-      const out = [actions(album, tracks, { list: listEl, artist }), listEl,
+      const out = [actions(album, tracks, { list: listEl, artist, info: side }), listEl,
         T.shelf(T.t('Клипы'), [...vids.values()], { w: 220, h: 124 }),
         T.shelf(T.t('Ещё от ') + (a.artistName || ''), mview('more-by-artist')),
         T.shelf(T.t('Другие версии'), mview('other-versions')),
@@ -855,7 +869,7 @@
         count();
         markNow(s);
       })();
-      return [actions(pl, tracks, { list: listEl }), listEl];
+      return [actions(pl, tracks, { list: listEl, info: side }), listEl];
     });
   };
 
@@ -882,6 +896,57 @@
     if (!art || !art.url) return null;
     const w = Math.min(art.width || 1500, 1500), hh = art.width && art.height ? Math.round(w * art.height / art.width) : Math.round(w * 0.4);
     return art.url.replace('{w}', w).replace('{h}', hh).replace('{c}', 'bb').replace('{f}', 'png');
+  }
+
+  function cleanLogo(url) {
+    return new Promise((done) => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onerror = () => { T.art2 && T.art2.log('artist logo: not loaded'); done(null); };
+      im.onload = () => {
+        try {
+          const sc = Math.min(1, 1200 / Math.max(1, im.naturalWidth));
+          const W = Math.max(1, Math.round(im.naturalWidth * sc)), H = Math.max(1, Math.round(im.naturalHeight * sc));
+          const c = document.createElement('canvas');
+          c.width = W; c.height = H;
+          const g = c.getContext('2d');
+          g.drawImage(im, 0, 0, W, H);
+          const d = g.getImageData(0, 0, W, H), px = d.data, n = W * H;
+          let clear = 0;
+          for (let i = 3; i < px.length; i += 4) if (px[i] < 245) clear++;
+          if (clear / n > 0.04) {
+            // Real transparency: kept as it is, unless the lettering is dark (it would vanish on the page): then white.
+            let lum = 0, cnt = 0;
+            for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 128) { lum += px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11; cnt++; }
+            if (cnt && lum / cnt < 90) for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = 255; }
+          } else {
+            // Flattened: the background is the corners' colour; the farther a pixel is from it, the more it is lettering.
+            const at = (x, y) => (y * W + x) * 4;
+            const cs = [at(2, 2), at(W - 3, 2), at(2, H - 3), at(W - 3, H - 3)];
+            const bg = [0, 1, 2].map((k) => cs.reduce((t, i) => t + px[i + k], 0) / 4);
+            let ink = 0;
+            for (let i = 0; i < px.length; i += 4) {
+              const dist = Math.max(Math.abs(px[i] - bg[0]), Math.abs(px[i + 1] - bg[1]), Math.abs(px[i + 2] - bg[2])) / 255;
+              const al = Math.max(0, Math.min(1, (dist - 0.08) / 0.32));
+              if (al > 0.5) ink++;
+              px[i] = px[i + 1] = px[i + 2] = 255;
+              px[i + 3] = Math.round(al * 255);
+            }
+            if (ink / n > 0.6 || ink / n < 0.003) { T.art2 && T.art2.log('artist logo: not lettering'); return done(null); }
+          }
+          // Trimmed to the lettering, so it sits on the same line as the facts under it.
+          let x0 = W, y0 = H, x1 = -1, y1 = -1;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+          if (x1 < 0) return done(null);
+          g.putImageData(d, 0, 0);
+          const o = document.createElement('canvas');
+          o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+          o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+          done(o.toDataURL('image/png'));
+        } catch (e) { T.art2 && T.art2.log('artist logo: ' + e.message); done(null); }   // a picture we may not read
+      };
+      im.src = url;
+    });
   }
 
   S.artist = function (s, p) {
@@ -940,8 +1005,11 @@
       const logo = artistLogo(ea);
       T.art2 && T.art2.log('artist ' + x.id + ' editorialArtwork: ' + Object.keys(ea).join(',') + (logo ? ' → logo' : ''));
       if (logo && T.cfg.get('artistLogo')) {
-        const img = h('img', { class: 'logo', alt: a.name, src: logo });
-        img.onload = () => { img.classList.add('on'); nameEl.replaceChildren(img); };
+        cleanLogo(logo).then((src) => {
+          if (!src || !s.el.isConnected) return;
+          const img = h('img', { class: 'logo', alt: a.name, src });
+          img.onload = () => { nameEl.replaceChildren(img); requestAnimationFrame(() => img.classList.add('on')); };
+        });
       }
       if (T.motionUi && T.motionUi.on()) {
         T.motionUi.find(r, 'wide').then((url) => { if (url && s.el.isConnected) s.off.push(T.motionUi.play(media, url)); });

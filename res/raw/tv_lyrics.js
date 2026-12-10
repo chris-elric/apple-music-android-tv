@@ -891,11 +891,25 @@
     // Returns stop().
     play(box, url) {
       if (!box || !url) return () => {};
-      const v = T.art2.video(url, () => { v.remove(); });
-      v.className = 'mot';
-      v.addEventListener('playing', () => v.classList.add('on'), { once: true });
-      box.append(v);
-      return () => { try { v._stop && v._stop(); } catch (e) { /* ignore */ } v.remove(); };
+      let v = null, stopped = false, tries = 0, again = 0;
+      const drop = (el) => { el.style.transition = 'none'; el.classList.remove('on'); el.remove(); };
+      const start = () => {
+        if (stopped || !box.isConnected) return;
+        const el = T.art2.video(url, () => { drop(el); if (!stopped && tries++ < 2) again = setTimeout(start, 1500); });
+        v = el;
+        el.className = 'mot';
+        el.loop = true;
+        el.addEventListener('playing', () => el.classList.add('on'));
+        // Back to the start a moment before the end: the WebView's own loop can stop on the last frame or go black.
+        el.addEventListener('timeupdate', () => {
+          const d = el.duration;
+          if (isFinite(d) && d > 1.5 && d - el.currentTime < 0.3) { try { el.currentTime = 0.02; } catch (e) { /* ignore */ } }
+        });
+        el.addEventListener('ended', () => { try { el.currentTime = 0; const p = el.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } });
+        box.append(el);
+      };
+      start();
+      return () => { stopped = true; clearTimeout(again); if (v) { try { v._stop && v._stop(); } catch (e) { /* ignore */ } drop(v); } };
     },
   };
 
