@@ -167,6 +167,26 @@
 .np .upn .qa, .np .upn .qb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np .upn .qa { font-size: calc(36 * var(--u)); line-height: 1.25; font-weight: 700; color: rgba(var(--paper), .92); }
 .np .upn .qb { font-size: calc(26 * var(--u)); font-weight: 500; color: rgba(var(--paper), .58); margin-top: 2px; }
+/* the "Cover | Video" switch (when the song has a music video) */
+.np .swrow { position: absolute; z-index: 6; left: 58.5%; top: calc(34 * var(--u)); display: flex; transition: opacity .45s ease; }
+.np.idle .swrow { opacity: 0; visibility: hidden; transition: opacity .9s ease, visibility 0s linear .9s; }
+.np.std .swrow { left: var(--cl); width: var(--cs); top: calc(var(--ct) - 96 * var(--u)); justify-content: center; }
+.np .npsw { position: relative; display: inline-flex; padding: calc(6 * var(--u)); border-radius: 99px;
+  background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.07)), rgba(var(--tint), .28);
+  -webkit-backdrop-filter: blur(calc(30 * var(--u))) saturate(1.6); backdrop-filter: blur(calc(30 * var(--u))) saturate(1.6);
+  border: 1px solid rgba(255,255,255,.18); box-shadow: 0 calc(14 * var(--u)) calc(40 * var(--u)) rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.22);
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s; }
+.np .npsw.focus { transform: scale(1.08); box-shadow: 0 calc(16 * var(--u)) calc(44 * var(--u)) rgba(0,0,0,.36), 0 0 0 calc(3 * var(--u)) rgba(255,255,255,.55); }
+.np .npsw .swk { position: absolute; top: calc(6 * var(--u)); bottom: calc(6 * var(--u)); left: calc(6 * var(--u)); width: calc(50% - 6 * var(--u));
+  border-radius: 99px; background: rgba(255,255,255,.95); box-shadow: 0 calc(4 * var(--u)) calc(14 * var(--u)) rgba(0,0,0,.25);
+  transition: transform .32s cubic-bezier(.3,.9,.3,1.1); }
+.np .npsw.vid .swk { transform: translateX(100%); }
+.np .npsw .sws { position: relative; z-index: 1; flex: 1 1 0; min-width: calc(150 * var(--u)); display: flex; align-items: center; justify-content: center;
+  gap: calc(10 * var(--u)); padding: calc(11 * var(--u)) calc(26 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 650;
+  color: rgba(var(--paper), .78); transition: color .25s; }
+.np .npsw .sws .ic { font-size: calc(26 * var(--u)); display: inline-flex; }
+.np .npsw .sws .ic svg { width: 1em; height: 1em; fill: currentColor; }
+.np .npsw:not(.vid) .sws:nth-of-type(1), .np .npsw.vid .sws:nth-of-type(2) { color: #17131f; }
 .np .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(var(--paper), .5); font-size: calc(36 * var(--u)); }
 .np .float { will-change: transform; }
 /* ---- the classic layout (Apple TV's lyrics screen): rounded cover on the left, title and artist under it,
@@ -419,18 +439,111 @@
     };
     const bLyr = btn('lyrics', 'sm', () => setLyr(std ? true : !showLyr));
     const bQueue = std ? btn('queue', 'sm', () => setLyr(false)) : null;
+    // "•••": go to the album / artist, a station from the song, its credits. The video has its own switch.
+    const bMore = btn('more', 'sm', () => moreMenu());
+    const sw = h('div', { class: 'npsw f', onok: () => toVideo() }, h('i', 'swk'),
+      h('span', 'sws', T.icon('songs'), T.t('Обложка')), h('span', 'sws', T.icon('video'), T.t('Видео')));
+    const swRow = h('div', 'swrow row', sw);
+    swRow.hidden = true;
     bLyr.classList.toggle('on', showLyr);
     if (bQueue) bQueue.classList.toggle('on', !showLyr);
     const fill = h('div', 'fill'), tNow = h('span', null, '0:00'), tDur = h('span', null, '0:00');
     const pr = h('div', { class: 'pr f row', onok: () => bPlay._onok() }, h('div', 'bar', fill), h('div', 'tm', tNow, tDur));
     const foot = std
-      ? h('div', 'foot', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat), pr, h('div', 'tr2 row', bLyr, bQueue))
-      : h('div', 'foot', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr), pr);
+      ? h('div', 'foot', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat), pr, h('div', 'tr2 row', bLyr, bQueue, bMore))
+      : h('div', 'foot', h('div', 'tr row', bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr, bMore), pr);
     const head = h('div', 'head', live, ti, h('div', 'sub', ar, atm));
     const lyr = h('div', 'lyr'), right = h('div', 'right', lyr);
     const empty = h('div', 'empty', T.t('Сейчас ничего не играет'));
     const clock = h('div', 'clock');
-    s.page.append(head, right, foot, empty, clock);
+    s.page.append(swRow, head, right, foot, empty, clock);
+
+    // The catalogue's view of the song playing: its album, artists and music video (for the switch and "•••").
+    let songInfo = null;
+    async function loadInfo(id, key) {
+      songInfo = null;
+      swRow.hidden = true;
+      sw.classList.remove('vid');
+      if (!id) return;
+      const [d, v] = await Promise.all([
+        T.api('/v1/catalog/{sf}/songs/' + id, { include: 'albums,artists' }, 30 * 60e3).then((r) => r && r.data && r.data[0]).catch(() => null),
+        T.api('/v1/catalog/{sf}/songs/' + id + '/music-videos', null, 30 * 60e3).then((r) => (r && r.data) || []).catch(() => []),
+      ]);
+      if (itemKey !== key) return;
+      const rel = (k) => (d && d.relationships && d.relationships[k] && d.relationships[k].data) || [];
+      songInfo = { id, song: d, album: rel('albums')[0] || null, artists: rel('artists'), video: v.find((x) => /music-videos/.test(x.type || '')) || null };
+      swRow.hidden = !songInfo.video;
+    }
+    function toVideo() {
+      const vid = songInfo && songInfo.video;
+      if (!vid) return;
+      const snap = T.snapshotPlayback();
+      sw.classList.add('vid');
+      setTimeout(() => {
+        T.open('video', { item: vid, resume: snap });
+        setTimeout(() => T.toast(T.t('«Назад» — вернуться к песне')), 900);
+        setTimeout(() => sw.classList.remove('vid'), 600);
+      }, 300);
+    }
+    function moreMenu() {
+      const np = P().nowPlayingItem;
+      if (!np) return;
+      const a = np.attributes || {}, info = songInfo || {}, items = [];
+      if (favId) items.push({ label: T.t('Создать станцию'), run: () => T.play({ type: 'stations', id: 'ra.' + favId }) });
+      if (info.album) items.push({ label: T.t('Перейти к альбому'), run: () => T.open('album', { item: info.album }) });
+      const arts = info.artists || [];
+      if (arts.length) items.push({ label: T.t('Перейти к артисту'), run: () => {
+        if (arts.length === 1) return T.open('artist', { item: arts[0] });
+        T.menu(T.t('Артист'), arts.map((x) => ({ label: (x.attributes && x.attributes.name) || '', run: () => T.open('artist', { item: x }) })));
+      } });
+      items.push({ label: T.t('Показать авторов'), run: () => showCredits() });
+      T.menu(a.name || np.title || '', items);
+    }
+    // Credits: Apple's own list (performers, writers, production) where the catalogue has it; otherwise what is
+    // known — the lyrics' songwriters, the composer, the album, label and release.
+    async function showCredits() {
+      const np = P().nowPlayingItem;
+      if (!np) return;
+      const a = np.attributes || {}, info = songInfo || {};
+      const sa = (info.song && info.song.attributes) || a, al = (info.album && info.album.attributes) || {};
+      const body = h('div', 'cred');
+      const sec = (name, rows) => {
+        rows = rows.filter((r) => r && r[0]);
+        if (!rows.length) return;
+        body.append(h('div', 'crh', name), ...rows.map(([n, r]) => h('div', 'crr', h('b', null, n), r ? h('span', null, r) : null)));
+      };
+      let got = false;
+      if (favId) {
+        try {
+          const j = await T.send('GET', '/v1/catalog/{sf}/songs/' + favId + '/credits', {});
+          for (const c of (j && j.data) || []) {
+            const ca = c.attributes || {}, people = [];
+            for (const k in c.relationships || {}) for (const p of c.relationships[k].data || []) {
+              const pa = p.attributes || {};
+              people.push([pa.name || pa.title || '', [].concat(pa.roleNames || pa.roles || []).join(', ')]);
+            }
+            if (people.length) { got = true; sec(ca.title || ca.name || '', people); }
+          }
+        } catch (e) { T.art2 && T.art2.log && T.art2.log('credits ' + favId + ': ' + (e && (e.errorCode || e.message))); }
+      }
+      if (!got) {
+        const writers = [...new Set(((srcLines && srcLines.writers) || [])
+          .concat(String(sa.composerName || '').split(/\s*(?:,|&)\s*/)).map((x) => x.trim()).filter(Boolean))];
+        sec(T.t('Исполнение'), [[sa.artistName || a.artistName || np.artistName, T.t('Исполнитель')]]);
+        sec(T.t('Авторы песни'), writers.map((n) => [n, '']));
+        const year = String(sa.releaseDate || al.releaseDate || '').slice(0, 4);
+        sec(T.t('О записи'), [
+          [sa.albumName || al.name, T.t('Альбом')],
+          [al.recordLabel, T.t('Лейбл')],
+          [year, T.t('Год')],
+          [(sa.genreNames || []).filter((g) => g !== 'Music' && g !== 'Música').join(', '), T.t('Жанр')],
+          [sa.isrc, 'ISRC'],
+          [al.copyright, ''],
+        ]);
+      }
+      if (!body.childNodes.length) { T.toast(T.t('Нет сведений об авторах')); return; }
+      T.sheet(T.t('Авторы песни'), (a.name || np.title || '') + ' · ' + (a.artistName || np.artistName || ''), body, a.artwork || np.artwork);
+    }
 
     // Everything is sized from the screen's height: --u is one pixel of a 1080p screen, whatever the TV reports.
     function applyScale() {
@@ -1243,6 +1356,7 @@
       favId = np.songId || (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(np.id) ? np.id : '');
       bFav.classList.remove('on');
       bFav.hidden = !favId;
+      loadInfo(favId, key);
       if (favId) T.isFavorite(favId).then((on) => { if (favId === (np.songId || (a.playParams && a.playParams.catalogId) || np.id)) bFav.classList.toggle('on', on); });
       sync();
       return loadLyrics();
@@ -1945,6 +2059,8 @@
   T.screens.video = function (s, params) {
     const item = (params && params.item) || {};
     const native = T.cfg.get('videoEngine') === 'native' && !!T.native.playVideo;
+    // Opened from the Now Playing switch: closing the video brings the song back where it was.
+    if (params && params.resume) { const snap = params.resume; s.off.push(() => setTimeout(() => T.restorePlayback(snap), 450)); }
     return native ? nativeVideo(s, item) : musicKitVideo(s, item);
   };
 

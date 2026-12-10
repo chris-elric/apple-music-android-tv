@@ -98,6 +98,7 @@
     lyrics: 'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-4 4V5a1 1 0 0 1 1-1zm3 4v2h10V8zm0 4v2h7v-2z',
     more: 'M6 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z',
     plus: 'M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z',
+    video: 'M3 6.5A1.5 1.5 0 0 1 4.5 5h10A1.5 1.5 0 0 1 16 6.5v2.2l5-3.2v13l-5-3.2v2.2a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 3 17.5z',
     search: 'M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 9.5 16a6.5 6.5 0 0 0 4.2-1.6l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
     home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z', new: 'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',
     radio: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6.3 6.3l1.5 1.5a6 6 0 0 0 0 8.4l-1.5 1.5a8 8 0 0 1 0-11.4zm11.4 0a8 8 0 0 1 0 11.4l-1.5-1.5a6 6 0 0 0 0-8.4z',
@@ -482,6 +483,12 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
 .sheet .shsc::-webkit-scrollbar { display: none; }
 .sheet .shtx p { font-size: 15px; line-height: 1.6; color: rgba(255,255,255,.86); margin: 0 0 12px; }
 .sheet .shft { height: 4px; }
+.sheet .crh { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.5); margin: 18px 0 6px; }
+.sheet .crh:first-child { margin-top: 2px; }
+.sheet .crr { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.sheet .crr:last-child { border-bottom: 0; }
+.sheet .crr b { font-size: 15px; font-weight: 600; color: rgba(255,255,255,.94); }
+.sheet .crr span { font-size: 12.5px; color: rgba(255,255,255,.58); }
 /* an animated thumbnail over its still */
 .mot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s ease; pointer-events: none; }
 .mot.on { opacity: 1; }
@@ -1019,7 +1026,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   // A sheet for long text (an album's notes, an artist's biography): glass panel, ↑/↓ to read, Back/OK to close.
   T.sheet = function (title, sub, text, art) {
     menuReturn = cur;
-    const body = h('div', 'shtx', ...String(text || '').split(/\n{2,}|\n/).filter((p) => p.trim()).map((p) => h('p', null, p.trim())));
+    const body = text && text.nodeType ? h('div', 'shtx', text) : h('div', 'shtx', ...String(text || '').split(/\n{2,}|\n/).filter((p) => p.trim()).map((p) => h('p', null, p.trim())));
     const box = h('div', { class: 'sheet f row', onok: () => T.closeMenu() },
       h('div', 'shhd', art ? h('div', 'shart', T.img(T.art(art, 160))) : null,
         h('div', null, h('div', 'sht', title || ''), sub ? h('div', 'shs', sub) : null)),
@@ -1189,10 +1196,39 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     T.onPlay && T.onPlay(x);
   }
 
+  // Song → its music video → back (the Now Playing "Cover | Video" switch): what was playing is noted, the video
+  // takes the player, and closing the video brings the same queue back at the same song and second.
+  let natSeekAfter = null;
+  T.snapshotPlayback = function () {
+    const p = T.p();
+    if (!p || !p.nowPlayingItem) return null;
+    const q = p.queue || {};
+    if (p === T.nat) return { native: true, items: (q.items || []).slice(), pos: q.position || 0, t: p.currentPlaybackTime || 0 };
+    const ids = (q.items || []).map((it) => it.songId || (it.attributes && it.attributes.playParams && it.attributes.playParams.catalogId) || it.id);
+    return { native: false, ids, pos: q.position || 0, t: p.currentPlaybackTime || 0 };
+  };
+  T.restorePlayback = async function (snap) {
+    if (!snap) return;
+    try {
+      if (snap.native) {
+        if (!snap.items[snap.pos]) return;
+        T.nat.queue.items = snap.items;
+        natSeekAfter = snap.t > 2 ? snap.t : null;
+        natStart(snap.pos);
+        return;
+      }
+      const mk = T.mk();
+      if (!snap.ids.length) return;
+      await mk.setQueue({ songs: snap.ids, startPosition: snap.pos, startPlaying: true });
+      if (snap.t > 2) setTimeout(() => { try { mk.seekToTime(snap.t); } catch (e) {} }, 900);
+    } catch (e) { T.toast(T.t('Не получилось включить')); }
+  };
+
   window.__amtvAudioEvent = (ev) => {
     if (!ev || !T.nat.active) return;
     if (ev.type === 'state') {
       T.nat.playbackState = ev.playing ? 2 : 3;
+      if (ev.playing && natSeekAfter != null) { const t = natSeekAfter; natSeekAfter = null; setTimeout(() => T.nat.seekToTime(t), 150); }
       emitNat('playbackStateDidChange');
     } else if (ev.type === 'progress') {
       T.nat.currentPlaybackTime = (ev.pos || 0) / 1000;
