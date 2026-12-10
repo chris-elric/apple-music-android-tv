@@ -61,7 +61,7 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 
 ## Features
 
-> **Version 1.4.2** — the Cover | Video switch prefers the official video over lyric videos. **1.4.1** — fixes for artist logos, looping album covers and the album buttons. **1.4.0** — a Cover | Video switch in Now Playing and a "•••" menu (station, album, artist, credits). **1.3.1** — an optional "next song" card. **1.3.0** — fuller album and artist pages (videos, More by, Appears on, full descriptions), animated thumbnails, artist logos, a queue that keeps its order. **1.2.0**: now called **encore**, music videos, Dolby Atmos and Lossless. See the [changelog](CHANGELOG.md).
+> **Version 1.4.3** — the Cover | Video switch also finds videos Apple doesn't link to the song, and prefers the official one. **1.4.1** — fixes for artist logos, looping album covers and the album buttons. **1.4.0** — a Cover | Video switch in Now Playing and a "•••" menu (station, album, artist, credits). **1.3.1** — an optional "next song" card. **1.3.0** — fuller album and artist pages (videos, More by, Appears on, full descriptions), animated thumbnails, artist logos, a queue that keeps its order. **1.2.0**: now called **encore**, music videos, Dolby Atmos and Lossless. See the [changelog](CHANGELOG.md).
 
 - 🎛️ **Made for the remote** — arrows move between cards, OK plays or opens, Back goes back. Focus remembers where you were in every row.
 - 🎨 **Apple-style interface** — tinted dynamic background, translucent navigation pill, glass tiles, SF Pro everywhere.

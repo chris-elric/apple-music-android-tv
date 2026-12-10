@@ -464,15 +464,38 @@
       songInfo = null;
       swRow.hidden = true;
       sw.classList.remove('vid');
-      if (!id) return;
+      const np = P().nowPlayingItem, na = (np && np.attributes) || {};
       const [d, v] = await Promise.all([
-        T.api('/v1/catalog/{sf}/songs/' + id, { include: 'albums,artists' }, 30 * 60e3).then((r) => r && r.data && r.data[0]).catch(() => null),
-        T.api('/v1/catalog/{sf}/songs/' + id + '/music-videos', null, 30 * 60e3).then((r) => (r && r.data) || []).catch(() => []),
+        id ? T.api('/v1/catalog/{sf}/songs/' + id, { include: 'albums,artists' }, 30 * 60e3).then((r) => r && r.data && r.data[0]).catch(() => null) : null,
+        id ? T.api('/v1/catalog/{sf}/songs/' + id + '/music-videos', null, 30 * 60e3).then((r) => (r && r.data) || []).catch(() => []) : [],
       ]);
       if (itemKey !== key) return;
       const rel = (k) => (d && d.relationships && d.relationships[k] && d.relationships[k].data) || [];
-      songInfo = { id, song: d, album: rel('albums')[0] || null, artists: rel('artists'), video: pickVideo(v, d) };
+      const sa = (d && d.attributes) || na;
+      let vids = v;
+      // Apple links only some videos to their song (lyric videos and separate releases often aren't): when none is
+      // linked, the catalogue's music videos are searched by title and artist, and only a real match is taken.
+      if (!vids.some((x) => /music-videos/.test(x.type || ''))) vids = await searchVideos(sa.name || np.title, sa.artistName || np.artistName);
+      if (itemKey !== key) return;
+      songInfo = { id, song: d, album: rel('albums')[0] || null, artists: rel('artists'), video: pickVideo(vids, d || { attributes: sa }) };
       swRow.hidden = !songInfo.video;
+    }
+    const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s*[([].*?[)\]]/g, ' ').replace(/\s+-\s+.*$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    async function searchVideos(title, artist) {
+      const t = norm(title), ar = norm(artist);
+      if (!t || !ar) return [];
+      try {
+        const r = await T.api('/v1/catalog/{sf}/search', { term: (title + ' ' + artist).slice(0, 120), types: 'music-videos', limit: 15 }, 30 * 60e3);
+        const list = (r && r.results && r.results['music-videos'] && r.results['music-videos'].data) || [];
+        const firstArtist = ar.split(/ (?:feat|ft|featuring|with|con) | & |, /)[0];
+        return list.filter((x) => {
+          const xa = x.attributes || {}, xt = norm(xa.name), xr = norm(xa.artistName);
+          const sameSong = xt === t || xt.startsWith(t + ' ') && /lyric|letra|video|official|oficial|visuali/i.test(xa.name || '');
+          const sameArtist = xr.includes(firstArtist) || ar.includes(xr);
+          return sameSong && sameArtist;
+        });
+      } catch (e) { return []; }
     }
     // A song can have several videos: the official one first; a lyric video, visualizer, audio-only or live
     // version only when there is nothing else. Among equals, the one whose title is the song's own.

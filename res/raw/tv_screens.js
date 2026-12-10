@@ -1020,7 +1020,7 @@
           h('div', 'tx', nameEl, facts ? h('div', 'fx', facts) : null)),
         bioText ? h('div', 'bio', bioText) : null,
         bioText && bioText.length > 160 ? h('div', 'biorow row', h('div', { class: 'more f', onok: () => T.sheet(a.name, facts, bioText, a.artwork) },
-          h('i', null, h('b'), h('b'), h('b')), T.t('Об артисте'))) : null,
+          T.t('Об артисте'))) : null,
         top.length ? h('div', { class: 'btns row', style: 'margin: 0 48px 8px' },
           h('div', { class: 'btn red f', onok: () => T.playSongs(top, 0) }, T.icon('play'), T.t('Популярное')),
           h('div', { class: 'btn f', onok: () => { T.mk().shuffleMode = 1; T.playSongs(top.slice().sort(() => Math.random() - 0.5), 0); } }, T.icon('shuffle'), T.t('Перемешать'))) : null,
