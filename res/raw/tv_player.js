@@ -1490,6 +1490,14 @@
 .vp-scr, .vp-scr .vwrap { background: transparent !important; }
 .vp-scr.mkv, .vp-scr.mkv .vwrap { background: #000 !important; }
 .vp-scr .vwrap { position: absolute; inset: 0; overflow: hidden; z-index: 0; }
+/* What fills the screen around a picture that is not 16:9: a colour, or the video's cover, blurred.
+   Built-in player: a layer over the surface with a hole where the picture is. MusicKit: under the <video>. */
+.vp-scr .vbars { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: #000; }
+.vp-scr .vbars.gray { background: #26262a; }
+.vp-scr .vbars.white { background: #f2f2f4; }
+.vp-scr .vbars .vbart { position: absolute; inset: -80px; background: center / cover no-repeat; display: none;
+  filter: blur(48px) brightness(.58) saturate(1.25); }
+.vp-scr .vbars.blur .vbart { display: block; }
 /* the controls fill the screen above the picture: .page is its own layer (will-change), and MusicKit's
    borrowed <video> used to paint over all of it */
 .vp-scr .page { position: absolute; inset: 0; padding: 0; z-index: 5; transition: none; will-change: auto; }
@@ -1535,6 +1543,23 @@
     const subBox = h('div', 'subbox', subTxt);
     const vWrap = h('div', 'vwrap');
     subApply(subTxt, subBox);
+    const barsArt = h('div', 'vbart');
+    if (a.artwork) barsArt.style.backgroundImage = 'url("' + T.art(a.artwork, 640) + '")';
+    const bars = h('div', 'vbars ' + (T.cfg.get('videoBars') || 'black'), barsArt);
+    vWrap.append(bars);
+    // r: the picture's rectangle on screen (built-in player); none: fill everything (MusicKit, under its video).
+    const setBars = (r) => {
+      bars.className = 'vbars ' + (T.cfg.get('videoBars') || 'black');
+      if (!r) { bars.style.clipPath = ''; bars.hidden = false; return; }
+      const W = r.W || 1, H = r.H || 1;
+      if (r.x <= 0 && r.y <= 0 && r.w >= W && r.h >= H) { bars.hidden = true; return; }   // nothing around it
+      const L = Math.max(0, r.x / W * 100), T0 = Math.max(0, r.y / H * 100);
+      const R = Math.min(100, (r.x + r.w) / W * 100), B = Math.min(100, (r.y + r.h) / H * 100);
+      const p = (x, y) => x.toFixed(3) + '% ' + y.toFixed(3) + '%';
+      bars.style.clipPath = 'polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, '
+        + [p(L, T0), p(R, T0), p(R, B), p(L, B), p(L, T0)].join(', ') + ')';
+      bars.hidden = false;
+    };
     s.off.push(T.subStyle.listen(() => subApply(subTxt, subBox)));
 
     const bPlay = h('div', { class: 'btn red f', onok: () => ctl.toggle() }, T.icon('pause'), T.t('Пауза'));
@@ -1586,7 +1611,7 @@
     s.off.push(() => clearTimeout(idleT));
 
     return {
-      vWrap, subTxt, wake,
+      vWrap, subTxt, wake, setBars, bars,
       progress(posMs, durMs) {
         const f = durMs > 0 ? Math.min(1, posMs / durMs) : 0;
         vFill.style.transform = 'scaleX(' + f.toFixed(4) + ')';
@@ -1860,6 +1885,7 @@
     if (a.artwork) poster.style.backgroundImage = 'url("' + T.art(a.artwork, 1280) + '")';
     const loader = h('div', 'vload', h('div', 'ring'), h('div', null, T.t('Загрузка видео…')));
     ui.vWrap.append(poster, loader);
+    ui.bars.hidden = true;                                     // until the player says where the picture is
     let shown = false;
     const reveal = () => { shown = true; poster.classList.add('gone'); loader.classList.add('gone'); };
     const say = (text, spin) => {
@@ -1871,6 +1897,7 @@
     window.__amtvVideoEvent = (ev) => {
       if (!ev) return;
       if (ev.type === 'firstframe') reveal();
+      else if (ev.type === 'vrect') ui.setBars(ev);
       else if (ev.type === 'retry') {
         shown = false;
         say(T.t('Пробую другой способ…') + ' (' + ev.step + '/' + ev.of + ')', true);

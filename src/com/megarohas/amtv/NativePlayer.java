@@ -221,6 +221,11 @@ public class NativePlayer {
             else { w = W; h = Math.round(W / aspect); }
         }
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, Gravity.CENTER);
+        // Where the picture sits, for the page to paint the bars around it (colour or blurred cover).
+        if (videoActive) {
+            sink.onEvent("{\"type\":\"vrect\",\"x\":" + ((W - w) / 2) + ",\"y\":" + ((H - h) / 2)
+                    + ",\"w\":" + w + ",\"h\":" + h + ",\"W\":" + W + ",\"H\":" + H + "}");
+        }
         ViewGroupLp cur = ViewGroupLp.of(surface);
         if (cur.w == w && cur.h == h) return;
         surface.setLayoutParams(lp);

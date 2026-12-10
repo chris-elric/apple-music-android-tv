@@ -951,13 +951,35 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     try { native.stopAudio && native.stopAudio(); } catch (e) {}
     emitNat('playbackStateDidChange');
   };
+  // The built-in player's queue, in the order it will play: queue.items is that order (Up Next reads it),
+  // queue.position the song playing. Shuffle shuffles the songs still to come once and keeps that order, so
+  // Previous/Next walk it (it used to pick a random song at every Next, and Previous went by the album order);
+  // turning it off goes back to the original order from the song playing. Play Next / Play Later insert here.
+  const shuffled = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  let natShuffle = 0, natOrig = [];
   T.nat = {
     active: false,
     playbackState: 0,
     currentPlaybackTime: 0,
     currentPlaybackDuration: 0,
     nowPlayingItem: null,
-    shuffleMode: 0,
+    get shuffleMode() { return natShuffle; },
+    set shuffleMode(v) {
+      v = v ? 1 : 0;
+      if (v === natShuffle) return;
+      natShuffle = v;
+      const q = this.queue, items = q.items || [], cur = items[q.position];
+      if (!items.length) return;
+      if (v) {
+        natOrig = items.slice();
+        q.items = items.slice(0, q.position + 1).concat(shuffled(items.slice(q.position + 1)));
+      } else {
+        const back = natOrig.length ? natOrig.concat(items.filter((x) => !natOrig.includes(x))) : items.slice();
+        q.items = back;
+        q.position = Math.max(0, back.indexOf(cur));
+      }
+      emitNat('queueItemsDidChange');
+    },
     repeatMode: 0,
     queue: { items: [], position: 0 },
     addEventListener(ev, fn) { (natEv[ev] = natEv[ev] || []).push(fn); },
@@ -969,37 +991,65 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
       if (native.audioSeekTo) native.audioSeekTo(Math.round(this.currentPlaybackTime * 1000));
       emitNat('playbackTimeDidChange');
     },
-    skipToNextItem() {
+    // ended: the song finished by itself (Repeat One plays it again; Next pressed moves on regardless).
+    skipToNextItem(ended) {
       const items = this.queue.items || [];
       if (!items.length) return;
       let next = this.queue.position + 1;
-      if (this.repeatMode === 1) next = this.queue.position;
-      else if (this.shuffleMode && items.length > 1) {
-        do { next = Math.floor(Math.random() * items.length); } while (next === this.queue.position);
-      } else if (next >= items.length) {
-        if (this.repeatMode === 2) next = 0; else return;
+      if (ended && this.repeatMode === 1) next = this.queue.position;
+      else if (next >= items.length) {
+        if (this.repeatMode !== 2) return;
+        next = 0;
+        if (natShuffle) {                                     // a new round: a new shuffled order
+          this.queue.items = shuffled(items);
+          emitNat('queueItemsDidChange');
+        }
       }
-      T.playNativeQueue(items, next);
+      natStart(next);
     },
     skipToPreviousItem() {
       if (this.currentPlaybackTime > 8) return this.seekToTime(0);
-      if (this.queue.position > 0) T.playNativeQueue(this.queue.items, this.queue.position - 1);
+      if (this.queue.position > 0) natStart(this.queue.position - 1);
       else this.seekToTime(0);
+    },
+    // Play Next (later=false) or at the end of the queue (later=true).
+    insert(list, later) {
+      const q = this.queue, add = (list || []).filter(Boolean);
+      if (!add.length) return;
+      if (later) q.items = q.items.concat(add);
+      else q.items = q.items.slice(0, q.position + 1).concat(add, q.items.slice(q.position + 1));
+      if (natShuffle && natOrig.length) {
+        if (later) natOrig = natOrig.concat(add);
+        else { const at = natOrig.indexOf(q.items[q.position]); natOrig.splice(at + 1, 0, ...add); }
+      }
+      emitNat('queueItemsDidChange');
     },
   };
   T.p = () => (T.nat.active ? T.nat : T.mk());
 
+  // A new queue (an album, a playlist, a list of songs) starting with items[index]. With shuffle on, that song
+  // plays first and the rest follow in a shuffled order that stays put.
   T.playNativeQueue = function (items, index) {
     const list = (items || []).filter(Boolean);
     if (!list.length) return;
     const i = Math.max(0, Math.min(index || 0, list.length - 1));
+    natOrig = list.slice();
+    if (natShuffle) T.nat.queue = { items: [list[i]].concat(shuffled(list.filter((_, k) => k !== i))), position: 0 };
+    else T.nat.queue = { items: list.slice(), position: i };
+    natStart(T.nat.queue.position);
+  };
+
+  // Plays queue.items[i] (the queue itself stays as it is).
+  function natStart(i) {
+    const list = T.nat.queue.items;
+    if (!list[i]) return;
     const x = list[i], mk = T.mk(), a = x.attributes || {};
     stopMusicKit();
     const catalogId = (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(x.id) ? x.id : '');
     T.nat.active = true;
     T.nat.noAtmos = false;
     T.nativeItem = x;                                        // the statistics panel reads it
-    T.nat.queue = { items: list, position: i };
+    T.nat.queue.position = i;
     T.nat.nowPlayingItem = Object.assign({}, x, {
       title: a.name || x.title || '',
       artistName: a.artistName || x.artistName || '',
@@ -1022,7 +1072,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     emitNat('queueItemsDidChange');
     emitNat('playbackStateDidChange');
     T.onPlay && T.onPlay(x);
-  };
+  }
 
   window.__amtvAudioEvent = (ev) => {
     if (!ev || !T.nat.active) return;
@@ -1034,7 +1084,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
       if (ev.dur > 0) T.nat.currentPlaybackDuration = ev.dur / 1000;
       emitNat('playbackTimeDidChange');
     } else if (ev.type === 'ended') {
-      T.nat.skipToNextItem();
+      T.nat.skipToNextItem(true);
     } else if (ev.type === 'fallback') {
       // The Atmos stream stopped; the player went on in AAC from the same second. Say so, quietly.
       T.nat.noAtmos = true;
@@ -1086,12 +1136,40 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     }
   };
 
+  // The songs of anything playable (a song is itself; an album or playlist, all its tracks, videos left out).
+  async function songsOf(x) {
+    if (/^(songs|library-songs)$/.test(x.type)) return [x];
+    const lib = /^library-/.test(x.type) || /^[lp]\./.test(x.id);
+    const kind = /albums/.test(x.type) ? 'albums' : 'playlists';
+    let next = (lib ? '/v1/me/library/' : '/v1/catalog/{sf}/') + kind + '/' + x.id + '/tracks', out = [], guard = 0;
+    while (next && guard++ < 60) {
+      const r = await T.api(next, next.includes('offset') ? {} : { limit: 100 });
+      out = out.concat((r && r.data) || []);
+      next = r && r.next;
+    }
+    return out.filter((t) => !/music-videos/.test(t.type || ''));
+  }
+  T.songsOf = songsOf;
+
   T.playNext = async (x, later) => {
     try {
-      const key = QUEUE_KEY[x.type];
-      await T.mk()[later ? 'playLater' : 'playNext']({ [key]: x.id });
+      const mkq = T.mk() && T.mk().queue;
+      const idle = !(mkq && mkq.items && mkq.items.length) || T.mk().playbackState === 0;
+      if (T.nat.active) {
+        // The built-in player is the one playing: its own queue (MusicKit's would never be heard).
+        T.nat.insert(await songsOf(x), later);
+      } else if (T.wantsNativeAudio() && idle) {
+        T.playNativeQueue(await songsOf(x), 0);                 // nothing playing yet: this starts the queue
+      } else {
+        const key = QUEUE_KEY[x.type];
+        const mk = T.mk();
+        // MusicKit v3 wants the ids as a list for songs; an album/playlist goes by its id.
+        const q = key === 'song' ? { songs: [x.id] } : { [key]: x.id };
+        if (!mk.queue || !mk.queue.items || !mk.queue.items.length) await mk.setQueue(Object.assign({ startPlaying: true }, q));
+        else await mk[later ? 'playLater' : 'playNext'](q);
+      }
       T.toast(later ? T.t('Добавлено в конец очереди') : T.t('Сыграет следующим'));
-    } catch (e) { T.toast(T.t('Не получилось: ') + T.plain(e && e.message)); }
+    } catch (e) { T.toast(T.t('Не получилось: ') + T.plain(e && (e.errorCode || e.message))); }
   };
 
   // A held OK on anything playable.

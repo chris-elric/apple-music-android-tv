@@ -625,6 +625,12 @@
         ['musickit', T.t('MusicKit — веб-плеер Apple')],
         ['native', T.t('Встроенный — Media3 (экспериментальный)')],
       ]),
+      cycle(T.t('Поля вокруг видео'), 'videoBars', [
+        ['black', T.t('Чёрные')],
+        ['gray', T.t('Серые')],
+        ['white', T.t('Белые')],
+        ['blur', T.t('Размытая обложка видео')],
+      ]),
       subItem(),
       typed(T.t('Свой шрифт субтитров'), 'subfont', false,
         () => (cfg.get('subfont') ? cfg.get('subfont') : T.t('Не задан — имя шрифта, установленного на ТВ'))),
@@ -695,7 +701,8 @@
     return h('div', 'btns row',
       h('div', { class: 'btn red f', onok: () => T.play(x) }, T.icon('play'), T.t('Слушать')),
       h('div', { class: 'btn f', onok: () => T.play(x, { shuffle: true }) }, T.icon('shuffle'), T.t('Перемешать')),
-      opt.artist ? h('div', { class: 'btn f', onok: () => T.open('artist', { item: opt.artist }) }, T.icon('artists'), attrs(opt.artist).name || attrs(x).artistName || T.t('Артист')) : null,
+      // A short, fixed label: a long artist name made the button huge and pushed Find off the screen.
+      opt.artist ? h('div', { class: 'btn f', onok: () => T.open('artist', { item: opt.artist }) }, T.icon('artists'), T.t('Артист')) : null,
       opt.list ? findButton((q) => filterRows(opt.list, q)) : null,
       /^(albums|playlists)$/.test(x.type) ? h('div', { class: 'btn f', onok: () => T.addToLibrary(x) }, T.icon('plus')) : null,
       h('div', { class: 'btn f', onok: () => T.itemMenu(x) }, T.icon('more')));
@@ -750,19 +757,40 @@
       const lib = /^p\./.test(x.id);
       const base = lib ? '/v1/me/library/playlists/' + x.id : '/v1/catalog/{sf}/playlists/' + x.id;
       const pl = (await T.api(base, {})).data[0];
+      // The first 500 songs show at once; a longer playlist (Favourite Songs can hold thousands) goes on
+      // loading page by page afterwards, rows appended and the count updated (it used to stop at 500).
+      const params = { limit: 100, include: lib ? 'catalog' : undefined };
       let tracks = [], next = base + '/tracks', guard = 0;
       while (next && guard++ < 5) {
-        const r = await T.api(next, next.includes('offset') ? {} : { limit: 100, include: lib ? 'catalog' : undefined });
-        tracks = tracks.concat(r.data || []);
+        const r = await T.api(next, next.includes('offset') ? {} : params);
+        tracks = tracks.concat((r.data || []).filter(notVideo));
         next = r.next;
       }
-      tracks = tracks.filter(notVideo);
       const a = attrs(pl);
-      side.querySelector('.meta').textContent = tracks.length + T.t(' песен');
+      const meta = side.querySelector('.meta');
+      const count = () => { meta.textContent = tracks.length + T.t(' песен') + (next ? '…' : ''); };
+      count();
       if (T.notes(a)) side.querySelector('.nt').textContent = T.plain(T.notes(a));
-      const list = tracks.map((t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.playNativeQueue(tracks, j) : T.play(pl, { startWith: j })), { art: true, row: true, album: true }));
+      const row = (t, i) => songRow(t, i, (_, j) => (T.wantsNativeAudio && T.wantsNativeAudio() ? T.playNativeQueue(tracks, j) : T.play(pl, { startWith: j })), { art: true, row: true, album: true });
+      const list = tracks.map(row);
       markNow(s);
       const listEl = h('div', 'list', list);
+      if (next) (async () => {
+        while (next && guard++ < 200 && s.el.isConnected) {          // stops if the screen is closed
+          let r = null;
+          try { r = await T.api(next, {}); } catch (e) { break; }
+          const more = ((r && r.data) || []).filter(notVideo);
+          const from = tracks.length;
+          tracks.push(...more);                                // the same array: the queue sees every song
+          next = r && r.next;
+          listEl.append(...more.map((t, k) => row(t, from + k)));
+          count();
+          await new Promise((res) => setTimeout(res, 60));     // let the TV breathe between pages
+        }
+        next = null;
+        count();
+        markNow(s);
+      })();
       return [actions(pl, tracks, { list: listEl }), listEl];
     });
   };
