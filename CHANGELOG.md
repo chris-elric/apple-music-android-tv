@@ -2,6 +2,11 @@
 
 Newest first. Versions follow `versionName` in `AndroidManifest.xml`.
 
+## 1.4.8 — 2026-12-11
+
+### Fix
+- **The TV interface did not start in 1.4.6 and 1.4.7** (no sign-in screen, no menus): the new start timeline was placed before the interface object existed, which stopped the whole script at load. It now comes after it; everything else from 1.4.6 and 1.4.7 is unchanged.
+
 ## 1.4.7 — 2026-12-11
 
 ### Album and playlist buttons

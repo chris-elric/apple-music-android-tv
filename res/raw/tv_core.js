@@ -10,6 +10,8 @@
 
   const native = window.AmtvNative || { mode() {}, exit() {}, keyboard() {} };
 
+  const T = window.__tv = { screens: {}, native };
+
   // ---- First-start timeline (developer options): what happened when, seconds since the page started, and every
   // moment the interface froze — to tell which step makes the first song or animated cover hang.
   T.tl = (() => {
@@ -38,7 +40,6 @@
     };
     requestAnimationFrame(tick);
   })();
-  const T = window.__tv = { screens: {}, native };
   const listeners = [];
 
   // Interface language: the one picked in Settings, else the system's when there is a table for it,
