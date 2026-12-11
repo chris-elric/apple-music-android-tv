@@ -447,6 +447,8 @@ public class NativePlayer {
     }
 
     private static volatile boolean warmed = false;
+    /** What the warm-up took, step by step (developer timeline). */
+    public static volatile String warmReport = "";
 
     /**
      * The first song or video used to wait a long while (codec lists, the secure decoders, the FFmpeg library and the
@@ -457,17 +459,24 @@ public class NativePlayer {
         warmed = true;
         Thread t = new Thread(() -> {
             long t0 = android.os.SystemClock.elapsedRealtime();
+            StringBuilder rep = new StringBuilder();
             isAtmosSupported();
+            long t1 = android.os.SystemClock.elapsedRealtime();
+            rep.append("códecs ").append(t1 - t0).append(" ms");
             String[] mimes = { MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_ALAC, MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265 };
             for (String m : mimes) {
                 for (boolean secure : new boolean[] { false, true }) {
                     try { androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(m, secure, false); } catch (Throwable ignored) {}
                 }
             }
+            long t2 = android.os.SystemClock.elapsedRealtime();
+            rep.append(", decodificadores ").append(t2 - t1).append(" ms");
             try {
                 Class<?> ff = Class.forName("androidx.media3.decoder.ffmpeg.FfmpegLibrary");
                 ff.getMethod("isAvailable").invoke(null);
             } catch (Throwable ignored) {}
+            long t3 = android.os.SystemClock.elapsedRealtime();
+            rep.append(", FFmpeg ").append(t3 - t2).append(" ms");
             android.media.MediaDrm drm = null;
             try {
                 drm = new android.media.MediaDrm(C.WIDEVINE_UUID);
@@ -477,7 +486,10 @@ public class NativePlayer {
             } finally {
                 if (drm != null) { try { drm.release(); } catch (Throwable ignored) {} }
             }
-            android.util.Log.i("AMTV", "warm-up done in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
+            long t4 = android.os.SystemClock.elapsedRealtime();
+            rep.append(", Widevine ").append(t4 - t3).append(" ms");
+            warmReport = rep.toString();
+            android.util.Log.i("AMTV", "warm-up done in " + (t4 - t0) + " ms: " + warmReport);
         }, "amtv-warmup");
         t.setPriority(Thread.MIN_PRIORITY);
         t.setDaemon(true);

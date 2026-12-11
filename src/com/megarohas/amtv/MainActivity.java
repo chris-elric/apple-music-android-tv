@@ -794,6 +794,9 @@ public class MainActivity extends Activity {
         public void warmUp() { NativePlayer.warmUp(getApplicationContext()); }
 
         @JavascriptInterface
+        public String warmInfo() { return NativePlayer.warmReport; }
+
+        @JavascriptInterface
         public void loadHls() {
             try (InputStream in = getAssets().open("web/hls.min.js")) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();

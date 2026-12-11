@@ -731,12 +731,14 @@
     hls() {
       if (window.Hls && window.Hls.isSupported && window.Hls.isSupported()) return Promise.resolve(window.Hls);
       if (this._hls) return this._hls;
+      const t0 = performance.now();
+      T.tl && T.tl('hls.js: carga');
       this._hls = new Promise((res) => {
         try { window.AmtvNative && window.AmtvNative.loadHls && window.AmtvNative.loadHls(); } catch (e) { /* none */ }
         let n = 0;
         const t = setInterval(() => {
-          if (window.Hls && window.Hls.isSupported && window.Hls.isSupported()) { clearInterval(t); res(window.Hls); }
-          else if (++n > 40) { clearInterval(t); res(null); }
+          if (window.Hls && window.Hls.isSupported && window.Hls.isSupported()) { clearInterval(t); T.tl && T.tl('hls.js: lista en ' + Math.round(performance.now() - t0) + ' ms'); res(window.Hls); }
+          else if (++n > 40) { clearInterval(t); T.tl && T.tl('hls.js: no cargó'); res(null); }
         }, 100);
       });
       return this._hls;
@@ -747,9 +749,15 @@
     // is the smallest that covers the box it is shown in ([need] device pixels), H.264 only. Null when the clip
     // can't be taken this way (TS segments, HEVC only, encrypted, too big): then the streaming path plays it.
     clip(src, need) {
-      need = Math.max(240, Math.min(need || 1080, 1080));
-      const key = src + '#' + need;
+      // As before 1.4.5: sized to the screen (the Now Playing pane), not to the box it is shown in.
+      need = Math.round(Math.max((window.innerWidth || 1280) * 0.62, window.innerHeight || 720) * (window.devicePixelRatio || 1));
+      const cap = this.clipCap || Infinity;                 // lowered only when this TV proved it can't keep up
+      const key = src + '#' + need + '#' + cap;
       this._clips = this._clips || new Map();
+      this._sizeOf = this._sizeOf || new Map();
+      const sizeOf = this._sizeOf;
+      let chosen = 0;
+      const t0 = performance.now();
       const cache = this._clips;
       if (cache.has(key)) { const e = cache.get(key); cache.delete(key); cache.set(key, e); return e.p; }
       const log = (m) => this.log('clip ' + m);
@@ -771,7 +779,10 @@
           if (!avc.length) { log('no H.264 rung'); return null; }
           const size = (v) => Math.max(v.w, v.h);
           avc.sort((a, b) => size(a) - size(b) || b.bw - a.bw);
-          const v = avc.find((x) => size(x) >= need) || avc[avc.length - 1];
+          const fits = avc.filter((x) => size(x) <= cap);
+          const pool = fits.length ? fits : [avc[0]];
+          const v = pool.find((x) => size(x) >= need) || pool[pool.length - 1];
+          chosen = size(v);
           url = v.uri;
           log(v.w + 'x' + v.h + ' for ' + need + ' px');
           pl = await text(url);
@@ -817,7 +828,10 @@
           bufs.push(b);
         }
         log((total / 1e6).toFixed(1) + ' MB in ' + reqs.length + ' parts');
-        return URL.createObjectURL(new Blob(bufs, { type: 'video/mp4' }));
+        T.tl && T.tl('portada: ' + (chosen || '?') + ' px, ' + (total / 1e6).toFixed(1) + ' MB descargados en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
+        const u = URL.createObjectURL(new Blob(bufs, { type: 'video/mp4' }));
+        sizeOf.set(u, chosen);
+        return u;
       })().catch((e) => { log('failed ' + (e && e.message)); cache.delete(key); return null; });
       cache.set(key, { p });
       // A few clips are kept; the oldest is let go a minute later (a page may still be showing it).
@@ -837,7 +851,25 @@
       v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
       const log = (m) => { T.art2.diag.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (T.art2.diag.length > 30) T.art2.diag.shift(); };
       const native = (on) => { try { window.AmtvNative && window.AmtvNative.motion && window.AmtvNative.motion(on); } catch (e) { /* ignore */ } };
-      let dead = false, engine = null, guard = 0, triedHls = false, blobUrl = null;
+      let dead = false, engine = null, guard = 0, triedHls = false, blobUrl = null, lowering = false;
+      // This TV can't keep up with the picture: one rung down at once (not minutes of stalls), kept for the session.
+      const lower = (dd, tt) => {
+        lowering = true;
+        const curSize = (T.art2._sizeOf && T.art2._sizeOf.get(blobUrl)) || 0;
+        if (!curSize) return kill('too many dropped frames');
+        T.art2.clipCap = curSize - 1;
+        T.tl && T.tl('portada: pierde ' + dd + '/' + tt + ' cuadros a ' + curSize + ' px → un escalón menos');
+        T.art2.clip(src, need).then((u) => {
+          if (dead) return;
+          if (!u || u === blobUrl) return kill('too many dropped frames');
+          const at = v.currentTime || 0;
+          blobUrl = u;
+          v.src = u;
+          try { v.currentTime = at; } catch (e) { /* ignore */ }
+          const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
+          lowering = false;
+        });
+      };
       let counted = true;
       const stop = () => {
         clearInterval(guard); try { engine && engine.destroy(); } catch (e) { /* ignore */ } engine = null;
@@ -892,6 +924,7 @@
                 engine._ceil--; T.art2.ceil = engine._ceil; stallAt = [];
                 engine.currentLevel = engine._order[engine._ceil];
                 log('stalls: cap ' + (engine._lv[engine._order[engine._ceil]].height || '?') + 'p');
+                T.tl && T.tl('portada (streaming): se traba → ' + (engine._lv[engine._order[engine._ceil]].height || '?') + 'p');
               }
               if (++stalls % 2 === 0) { try { v.currentTime = v.currentTime + 0.05; } catch (e) { /* ignore */ } }
               if (started) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
@@ -935,13 +968,18 @@
       };
       v.addEventListener('error', () => { log('error ' + (v.error && v.error.code)); if (!engine && !blobUrl) { try { v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } useHls(); } });
       v.addEventListener('stalled', () => log('stalled'));
-      v.addEventListener('playing', () => log('playing ' + v.videoWidth + 'x' + v.videoHeight));
+      const born = performance.now();
+      v.addEventListener('playing', () => {
+        log('playing ' + v.videoWidth + 'x' + v.videoHeight);
+        T.tl && T.tl.first('mot-' + src, 'portada: primer cuadro ' + v.videoWidth + 'x' + v.videoHeight + ' tras ' + ((performance.now() - born) / 1000).toFixed(1) + ' s' + (blobUrl ? '' : ' (streaming)'));
+      });
       let lastDropped = 0, lastTotal = 0, bad = 0;
       guard = setInterval(() => {
         if (dead || !v.getVideoPlaybackQuality) return;
         const qy = v.getVideoPlaybackQuality(), dd = qy.droppedVideoFrames - lastDropped, tt = qy.totalVideoFrames - lastTotal;
         lastDropped = qy.droppedVideoFrames; lastTotal = qy.totalVideoFrames;
         if (tt > 20 && dd / tt > 0.3) { bad++; log('dropped ' + dd + '/' + tt); } else bad = 0;
+        if (bad >= 1 && blobUrl && !lowering) { lower(dd, tt); return; }
         if (bad >= 2) kill('too many dropped frames');
       }, 3000);
       // hls.js (MediaSource) whenever it loads: the WebView's own HLS goes through a platform player that loops
@@ -1007,9 +1045,7 @@
       const drop = (el) => { el.style.transition = 'none'; el.classList.remove('on'); el.remove(); };
       const start = () => {
         if (stopped || !box.isConnected) return;
-        const r = box.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-        const need = Math.round(Math.max(r.width, r.height, 200) * dpr * 1.1);
-        const el = T.art2.video(url, () => { drop(el); if (!stopped && tries++ < 2) again = setTimeout(start, 1500); }, need);
+        const el = T.art2.video(url, () => { drop(el); if (!stopped && tries++ < 2) again = setTimeout(start, 1500); });
         v = el;
         el.className = 'mot';
         el.loop = true;

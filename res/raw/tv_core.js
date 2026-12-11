@@ -9,6 +9,35 @@
   if (window.__tv) try { window.__tv.destroy(); } catch (e) { console.log('amtv destroy', e); }
 
   const native = window.AmtvNative || { mode() {}, exit() {}, keyboard() {} };
+
+  // ---- First-start timeline (developer options): what happened when, seconds since the page started, and every
+  // moment the interface froze — to tell which step makes the first song or animated cover hang.
+  T.tl = (() => {
+    const list = [];
+    const add = (m) => {
+      list.push('+' + (performance.now() / 1000).toFixed(1) + ' s  ' + m);
+      if (list.length > 120) list.splice(0, list.length - 120);
+    };
+    add.list = list;
+    add.once = new Set();
+    add.first = (k, m) => { if (!add.once.has(k)) { add.once.add(k); add(m); } };
+    return add;
+  })();
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) if (e.duration >= 400) T.tl('UI bloqueada ' + Math.round(e.duration) + ' ms');
+    }).observe({ type: 'longtask', buffered: true });
+  } catch (e) { /* no long-task timing here */ }
+  (() => {                                                                  // frames that came late (also without longtask)
+    let last = performance.now(), frozen = 0;
+    const tick = (now) => {
+      const gap = now - last;
+      last = now;
+      if (gap > 900 && !document.hidden) { frozen++; if (frozen <= 60) T.tl('pantalla congelada ' + Math.round(gap) + ' ms'); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  })();
   const T = window.__tv = { screens: {}, native };
   const listeners = [];
 
@@ -1167,6 +1196,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   function natStart(i) {
     const list = T.nat.queue.items;
     if (!list[i]) return;
+    T.tl.first('nat-ask', 'canción (nativo): pedida');
     const x = list[i], mk = T.mk(), a = x.attributes || {};
     stopMusicKit();
     const catalogId = (a.playParams && a.playParams.catalogId) || (/^\d+$/.test(x.id) ? x.id : '');
@@ -1251,6 +1281,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     if (!ev || !T.nat.active) return;
     if (ev.type === 'state') {
       T.nat.playbackState = ev.playing ? 2 : 3;
+      if (ev.playing) T.tl.first('nat-play', 'canción (nativo): suena');
       if (ev.playing && natSeekAfter != null) { const t = natSeekAfter; natSeekAfter = null; setTimeout(() => T.nat.seekToTime(t), 150); }
       emitNat('playbackStateDidChange');
     } else if (ev.type === 'progress') {
@@ -1298,8 +1329,10 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
       mk.shuffleMode = opts.shuffle ? 1 : 0;
       const q = { [key]: x.id, startPlaying: true };
       if (opts.startWith != null) q.startWith = opts.startWith;
+      T.tl.first('mk-ask', 'canción (MusicKit): pedida');
       await mk.setQueue(q);
       if (mk.playbackState !== 2) await mk.play();
+      T.tl.first('mk-play', 'canción (MusicKit): suena');
       T.onPlay && T.onPlay(x);
     } catch (e) {
       console.log('amtv play', e);
@@ -1724,10 +1757,18 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     try { T.nextUp.init(); } catch (e) {}
     // Warm-up while nothing is happening: hls.js parsed ahead of the first animated cover, the native player's
     // codecs and DRM opened ahead of the first song or video (their first use held everything for a long while).
-    setTimeout(() => {
+    // Only while nothing plays (it must not compete with the first song or cover): tried every 10 s, a few times.
+    let warmTries = 0;
+    const warm = () => {
+      const p = T.p && T.p();
+      const busy = (T.art2 && T.art2.live) || (p && p.playbackState === 2) || (T.nat && T.nat.active);
+      if (busy) { if (++warmTries < 12) setTimeout(warm, 10000); else T.tl('precalentamiento: omitido (siempre ocupado)'); return; }
+      T.tl('precalentamiento: inicia');
       try { if (T.cfg && (T.cfg.get('anim') || T.cfg.get('motionUi')) && T.art2) T.art2.hls(); } catch (e) {}
       try { native.warmUp && native.warmUp(); } catch (e) {}
-    }, 4000);
+      setTimeout(() => { try { const r = native.warmInfo && native.warmInfo(); if (r) T.tl('precalentamiento: ' + r); } catch (e) {} }, 30000);
+    };
+    setTimeout(warm, 4000);
     try { performance.setResourceTimingBufferSize(4000); } catch (e) {}   // for diagnosing slow starts
     watchStarts(mk);
     setTimeout(warmUp, 2500);

@@ -33,6 +33,19 @@ a { color: var(--acc); }
   <p class="sub">Apple Music for Android TV &amp; Google TV — what changed in each version.</p>
   <p><a class="btn" href="https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk">Download the latest APK</a><a class="btn alt" href="https://github.com/chris-elric/apple-music-android-tv/releases">All releases</a></p>
 
+  <article id="v1.4.6">
+    <h2>1.4.6</h2>
+    <div class="date">11 December 2026</div>
+
+    <h3>Animated covers and the first-start lag</h3>
+    <ul>
+      <li><b>Quality as before 1.4.5</b>: animated covers are again chosen for the screen, not for the box they are shown in.</li>
+      <li><b>No more minutes of lag on the first cover</b>: the old streaming path only stepped down one quality level after 4 stalls in 25 seconds, level by level, while the whole app lagged — and kept the lowest level for the session, which is why everything after the first was smooth. Now the whole clip is in memory before it plays (no stalls), and if this TV drops frames at that quality it steps down <b>once, at once</b>, and only then.</li>
+      <li><b>Warm-up only while nothing plays</b>: the native player's codecs and DRM, and hls.js, are prepared when no song or cover is playing, so they never compete with the first one.</li>
+      <li><b>Developer options → Start timeline</b>: every step of the first start (hls.js, the cover's quality, download size and time, first frame, songs asked/playing, warm-up times) and every moment the interface froze, with the second it happened.</li>
+    </ul>
+  </article>
+
   <article id="v1.4.5">
     <h2>1.4.5</h2>
     <div class="date">11 December 2026</div>

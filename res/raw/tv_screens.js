@@ -691,6 +691,11 @@
         toggle(T.t('Подробная диагностика воспроизведения'), 'verboseDiag', T.t('Показывать шаги DRM, ключи и ошибки поверх плеера')),
         item(T.t('Диагностика обложек'), T.t('Что нашлось для анимированной обложки'), () => T.menu(T.t('Диагностика обложек'),
           (T.art2.diag.length ? T.art2.diag.slice(-12) : [T.t('Пока пусто — включите песню')]).map((l) => ({ label: l, run: () => {} })))),
+        item(T.t('Хронология запуска'), T.t('Шаги первого запуска и подвисания интерфейса'), () => {
+          const lines = T.tl && T.tl.list.length ? T.tl.list.slice() : [T.t('Пока пусто — включите песню')];
+          const body = h('div', 'cred', ...lines.map((l) => h('div', 'crr', h('span', null, l))));
+          T.sheet(T.t('Хронология запуска'), 'encore', body);
+        }),
         item(T.t('Журнал диагностики DRM'), T.t('Последние события Media3 / Widevine / Atmos'), () => {
           const raw = (T.native.getPlaybackDiag && T.native.getPlaybackDiag()) || '';
           const lines = raw ? raw.split('\n').slice(-18) : [T.t('Пока пусто — включите песню')];
