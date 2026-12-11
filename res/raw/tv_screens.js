@@ -949,10 +949,12 @@
     }
     return null;
   }
-  function logoUrl(art) {
+  // A logo address from Apple's template, at up to 2400 px wide (1500 was soft on the TV), with the crop code and
+  // format given: some of these keep the transparency, others come back laid on white.
+  function logoUrl(art, c, f) {
     if (!art || !art.url) return null;
-    const w = Math.min(art.width || 1500, 1500), hh = art.width && art.height ? Math.round(w * art.height / art.width) : Math.round(w * 0.4);
-    return art.url.replace('{w}', w).replace('{h}', hh).replace('{c}', 'bb').replace('{f}', 'png');
+    const w = Math.min(art.width || 2400, 2400), hh = art.width && art.height ? Math.round(w * art.height / art.width) : Math.round(w * 0.4);
+    return art.url.replace('{w}', w).replace('{h}', hh).replace('{c}', c == null ? 'bb' : c).replace('{f}', f || 'png');
   }
   // The public artist page carries the header's data (artistDetailHeader → artistLogo) in its serialized data.
   function logoFromPage(html) {
@@ -967,13 +969,13 @@
       const url = u[1].replace(/\\u002F/gi, '/').replace(/\\\//g, '/');
       if (!/^https:\/\/[a-z0-9.-]*mzstatic\.com\//.test(url)) continue;
       const w = /"width"\s*:\s*(\d+)/.exec(chunk), hh = /"height"\s*:\s*(\d+)/.exec(chunk);
-      return logoUrl({ url, width: w ? +w[1] : 0, height: hh ? +hh[1] : 0 });
+      return { url, width: w ? +w[1] : 0, height: hh ? +hh[1] : 0 };
     }
     return null;
   }
   // What the page said, per artist: a logo for 3 days, "none" for 1 day (pages are megabytes; not every visit).
   function logoMemo(id, url) {
-    const k = 'amtv.logo.' + id;
+    const k = 'amtv.logo2.' + id;
     try {
       if (url === undefined) {
         const v = JSON.parse(localStorage.getItem(k) || 'null');
@@ -985,67 +987,94 @@
     return undefined;
   }
 
-  // Apple's logo as Apple sends it: a transparent PNG (musicContentColorLogoTrimmed is already trimmed and in the
-  // artist's colours) is shown untouched. Only a picture flattened on a plain background gets that background
-  // removed, keeping the lettering's own colours. Resolves { src, note } — src null when it can't be shown.
-  function cleanLogo(url) {
-    const tagged = url + (url.includes('?') ? '&' : '?') + 'amtv=logo';
-    const plain = () => new Promise((done) => {          // not readable by a canvas: shown as it is, if it loads
-      const im = new Image();
-      im.onload = () => done({ src: url, note: 'sin analizar' });
-      im.onerror = () => done({ src: null, note: 'la imagen no cargó' });
-      im.src = url;
-    });
-    return new Promise((done) => {
+  // Apple's logo as Apple sends it. The same template can be asked for in several ways, and some come back laid on
+  // white (white lettering then vanishes: Olivia Rodrigo's "OR"). Each is looked at in a 64 px copy and the first
+  // that is still transparent is shown untouched, in its own colours. Only if all are flattened is the background
+  // removed (keeping the lettering's colours). Resolves { src, note }; src null when nothing can be shown.
+  function cleanLogo(art) {
+    const tries = [];
+    const add = (label, url) => { if (url && !tries.some((t) => t.url === url)) tries.push({ label, url }); };
+    add('png', logoUrl(art, '', 'png'));
+    add('bb.png', logoUrl(art, 'bb', 'png'));
+    add('bb.webp', logoUrl(art, 'bb', 'webp'));
+    const m = /^https:\/\/is\d-ssl\.mzstatic\.com\/image\/thumb\/(.+?\.(?:png|webp|jpe?g))\//i.exec(art.url || '');
+    if (m) {                                                   // the source file the thumbnails are made from
+      add('original', 'https://a1.mzstatic.com/r1000/0/' + m[1]);
+      add('original-us', 'https://a5.mzstatic.com/us/r1000/0/' + m[1]);
+    }
+    const log = [];
+    const load = (url) => new Promise((done) => {
       const im = new Image();
       im.crossOrigin = 'anonymous';
-      im.onerror = () => plain().then(done);
-      im.onload = () => {
-        try {
-          // A 64 px look is enough to tell transparent from flattened (the full picture froze the interface).
-          const sw = 64, sh = Math.max(1, Math.round(64 * im.naturalHeight / Math.max(1, im.naturalWidth)));
-          const t = document.createElement('canvas');
-          t.width = sw; t.height = sh;
-          const tg = t.getContext('2d');
-          tg.drawImage(im, 0, 0, sw, sh);
-          const tp = tg.getImageData(0, 0, sw, sh).data;
-          let clear = 0;
-          for (let i = 3; i < tp.length; i += 4) if (tp[i] < 245) clear++;
-          if (clear / (sw * sh) > 0.04) return done({ src: tagged, note: 'transparente, tal cual' });
-          // Flattened: the corners' colour is the background; each pixel's distance from it is its opacity, and
-          // its colour is what it was before being laid on that background.
-          const sc = Math.min(1, 800 / Math.max(1, im.naturalWidth));
-          const W = Math.max(1, Math.round(im.naturalWidth * sc)), H = Math.max(1, Math.round(im.naturalHeight * sc));
-          const c = document.createElement('canvas');
-          c.width = W; c.height = H;
-          const g = c.getContext('2d');
-          g.drawImage(im, 0, 0, W, H);
-          const d = g.getImageData(0, 0, W, H), px = d.data, n = W * H;
-          const at = (x, y) => (y * W + x) * 4;
-          const cs = [at(1, 1), at(W - 2, 1), at(1, H - 2), at(W - 2, H - 2)];
-          const bg = [0, 1, 2].map((k) => cs.reduce((sum, i) => sum + px[i + k], 0) / 4);
-          let ink = 0;
-          for (let i = 0; i < px.length; i += 4) {
-            const dist = Math.max(Math.abs(px[i] - bg[0]), Math.abs(px[i + 1] - bg[1]), Math.abs(px[i + 2] - bg[2])) / 255;
-            const al = Math.max(0, Math.min(1, (dist - 0.05) / 0.25));
-            if (al > 0.5) ink++;
-            if (al > 0) for (let k = 0; k < 3; k++) px[i + k] = Math.max(0, Math.min(255, Math.round((px[i + k] - bg[k] * (1 - al)) / al)));
-            px[i + 3] = Math.round(al * 255);
-          }
-          if (!ink) return done({ src: null, note: 'imagen vacía' });
-          if (ink / n > 0.85) return done({ src: null, note: 'parece una foto, no letras' });
-          let x0 = W, y0 = H, x1 = -1, y1 = -1;
-          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-          g.putImageData(d, 0, 0);
-          const o = document.createElement('canvas');
-          o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
-          o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
-          done({ src: o.toDataURL('image/png'), note: 'fondo quitado' });
-        } catch (e) { plain().then(done); }               // a picture the canvas may not read
-      };
-      im.src = tagged;
+      im.onload = () => done(im);
+      im.onerror = () => done(null);
+      im.src = url + (url.includes('?') ? '&' : '?') + 'amtv=logo';
     });
+    const transparent = (im) => {
+      const sw = 64, sh = Math.max(1, Math.round(64 * im.naturalHeight / Math.max(1, im.naturalWidth)));
+      const t = document.createElement('canvas');
+      t.width = sw; t.height = sh;
+      const tg = t.getContext('2d');
+      tg.drawImage(im, 0, 0, sw, sh);
+      const tp = tg.getImageData(0, 0, sw, sh).data;
+      let clear = 0;
+      for (let i = 3; i < tp.length; i += 4) if (tp[i] < 245) clear++;
+      return clear / (sw * sh) > 0.04;
+    };
+    return (async () => {
+      let flat = null, unread = null;
+      for (const t of tries) {
+        const im = await load(t.url);
+        if (!im) { log.push(t.label + ': no cargó'); continue; }
+        let tr;
+        try { tr = transparent(im); } catch (e) { log.push(t.label + ': sin analizar'); unread = unread || t; continue; }
+        if (tr) { log.push(t.label + ': transparente ✓'); return { src: im.src, note: log.join(' · ') }; }
+        log.push(t.label + ': opaco');
+        if (!flat) flat = im;
+      }
+      if (flat) {
+        const r = unflatten(flat);
+        if (r.src) return { src: r.src, note: log.join(' · ') + ' → fondo quitado' };
+        if (!unread) return { src: null, note: log.join(' · ') + ' → ' + r.note };
+      }
+      if (unread) return { src: unread.url, note: log.join(' · ') + ' → se muestra sin analizar' };
+      return { src: null, note: log.join(' · ') || 'sin direcciones' };
+    })();
   }
+  // A logo laid on a plain background: the corners' colour is the background, each pixel's distance from it its
+  // opacity, and its colour what it was before being laid on it. Up to 1600 px, so it stays sharp.
+  function unflatten(im) {
+    try {
+      const sc = Math.min(1, 1600 / Math.max(1, im.naturalWidth));
+      const W = Math.max(1, Math.round(im.naturalWidth * sc)), H = Math.max(1, Math.round(im.naturalHeight * sc));
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d');
+      g.drawImage(im, 0, 0, W, H);
+      const d = g.getImageData(0, 0, W, H), px = d.data, n = W * H;
+      const at = (x, y) => (y * W + x) * 4;
+      const cs = [at(1, 1), at(W - 2, 1), at(1, H - 2), at(W - 2, H - 2)];
+      const bg = [0, 1, 2].map((k) => cs.reduce((sum, i) => sum + px[i + k], 0) / 4);
+      let ink = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const dist = Math.max(Math.abs(px[i] - bg[0]), Math.abs(px[i + 1] - bg[1]), Math.abs(px[i + 2] - bg[2])) / 255;
+        const al = Math.max(0, Math.min(1, (dist - 0.05) / 0.25));
+        if (al > 0.5) ink++;
+        if (al > 0) for (let k = 0; k < 3; k++) px[i + k] = Math.max(0, Math.min(255, Math.round((px[i + k] - bg[k] * (1 - al)) / al)));
+        px[i + 3] = Math.round(al * 255);
+      }
+      if (!ink) return { src: null, note: 'imagen vacía (letras del mismo color que el fondo)' };
+      if (ink / n > 0.85) return { src: null, note: 'parece una foto, no letras' };
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      g.putImageData(d, 0, 0);
+      const o = document.createElement('canvas');
+      o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+      o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+      return { src: o.toDataURL('image/png'), note: 'ok' };
+    } catch (e) { return { src: null, note: 'sin analizar' }; }
+  }
+
 
   S.artist = function (s, p) {
     let x = p.item;
@@ -1118,14 +1147,14 @@
       }));
       if (T.cfg.get('artistLogo')) {
         (async () => {
-          let url = apiLogo && logoUrl(apiLogo.art), from = 'API';
-          if (!url) {
+          let art = apiLogo && apiLogo.art, from = 'API';
+          if (!art) {
             const known = logoMemo(x.id);
-            if (known !== undefined) { url = known; from = 'memoria'; }
-            else { const html = await page(); url = logoFromPage(html); from = 'página pública'; if (html) logoMemo(x.id, url || ''); }
+            if (known !== undefined) { art = known; from = 'memoria'; }
+            else { const html = await page(); art = logoFromPage(html); from = 'página pública'; if (html) logoMemo(x.id, art || ''); }
           }
-          if (!url) { T.tl && T.tl('artista ' + a.name + ': sin logotipo (' + from + ')'); return; }
-          const res = await cleanLogo(url);
+          if (!art) { T.tl && T.tl('artista ' + a.name + ': sin logotipo (' + from + ')'); return; }
+          const res = await cleanLogo(art);
           const src = res.src;
           T.tl && T.tl('artista ' + a.name + ': logotipo de ' + from + ' ' + (src ? 'mostrado (' + res.note + ')' : 'no mostrado: ' + res.note));
           if (!src || s.closed) return;
