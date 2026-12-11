@@ -2,6 +2,12 @@
 
 Newest first. Versions follow `versionName` in `AndroidManifest.xml`.
 
+## 1.4.7 — 2026-12-11
+
+### Album and playlist buttons
+- The row starts at the left again, with **Play** lined up with the song list; the focused button opens out **to the right**, moving only the buttons after it. Play grows from its left edge so it never crosses the list's line.
+- **Artist** has a person icon (the microphone looked like a voice option).
+
 ## 1.4.6 — 2026-12-11
 
 ### Animated covers and the first-start lag

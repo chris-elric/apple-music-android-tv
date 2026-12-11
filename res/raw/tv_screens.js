@@ -108,7 +108,8 @@
 .btn.fbox input { background: transparent; border: 0; outline: 0; color: inherit; font: inherit; width: 100%; min-width: 0; padding: 0; margin-left: 10px; }
 .btn.fbox .q { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; }
 /* the buttons over a list: Play with its word, the others round icons that open into their label when focused */
-.btns.acts { justify-content: center; align-items: center; gap: 8px; padding: 8px 0 10px; }
+.btns.acts { justify-content: flex-start; align-items: center; gap: 8px; padding: 8px 0 10px; }
+.btns.acts > .btn { transform-origin: left center; }
 .btns.acts > * { flex-shrink: 0; }
 .btns.acts .btn.red { padding: 10px 16px; }
 .btn.ico { height: 42px; min-width: 42px; padding: 0 13px; gap: 0; justify-content: center; box-sizing: border-box;
@@ -770,7 +771,7 @@
     return h('div', 'btns acts row',
       h('div', { class: 'btn red f', onok: () => T.play(x) }, T.icon('play'), T.t('Слушать')),
       ico('shuffle', T.t('Перемешать'), () => T.play(x, { shuffle: true })),
-      opt.artist ? ico('artists', T.t('Артист'), () => T.open('artist', { item: opt.artist })) : null,
+      opt.artist ? ico('person', T.t('Артист'), () => T.open('artist', { item: opt.artist })) : null,
       opt.list ? findButton((q) => filterRows(opt.list, q)) : null,
       opt.info && opt.info._sheet ? h('div', { class: 'btn ico f info', onok: () => opt.info._sheet() }, T.icon('info'), h('span', 'lb', T.t('Описание'))) : null,
       ico('more', T.t('Ещё'), () => T.itemMenu(x)));
