@@ -935,12 +935,54 @@
 
   // The artist's logo (a transparent picture of their name, Apple Music for Artists since iOS 27): not in the
   // documented attributes, so any editorial artwork whose key says logo / wordmark is taken.
-  function artistLogo(ea) {
-    const k = Object.keys(ea || {}).find((key) => /logo|wordmark|nameart|typography/i.test(key));
-    const art = k && ea[k];
+  // An artist's logo in the API answer: an artwork under a logo-named key (musicContentColorLogoTrimmed in
+  // editorialArtwork, or inside hero…), at any depth.
+  function findLogo(obj, depth) {
+    if (!obj || typeof obj !== 'object' || (depth || 0) > 5) return null;
+    for (const k of Object.keys(obj)) {
+      const v = obj[k];
+      if (/logo|wordmark|nameart|typography/i.test(k) && v && typeof v === 'object' && v.url) return { key: k, art: v };
+    }
+    for (const k of Object.keys(obj)) {
+      const v = obj[k];
+      if (v && typeof v === 'object') { const f = findLogo(v, (depth || 0) + 1); if (f) return f; }
+    }
+    return null;
+  }
+  function logoUrl(art) {
     if (!art || !art.url) return null;
     const w = Math.min(art.width || 1500, 1500), hh = art.width && art.height ? Math.round(w * art.height / art.width) : Math.round(w * 0.4);
     return art.url.replace('{w}', w).replace('{h}', hh).replace('{c}', 'bb').replace('{f}', 'png');
+  }
+  // The public artist page carries the header's data (artistDetailHeader → artistLogo) in its serialized data.
+  function logoFromPage(html) {
+    if (!html) return null;
+    if (!/"artistLogo/.test(html) && /&quot;artistLogo/.test(html)) html = html.replace(/&quot;/g, '"');
+    const re = /"(?:artistLogo|musicContentColorLogoTrimmed|[A-Za-z]*[Ll]ogo[A-Za-z]*)"\s*:\s*\{/g;
+    let m;
+    while ((m = re.exec(html))) {
+      const chunk = html.slice(m.index, m.index + 1500);
+      const u = /"url"\s*:\s*"([^"]+)"/.exec(chunk);
+      if (!u) continue;
+      const url = u[1].replace(/\\u002F/gi, '/').replace(/\\\//g, '/');
+      if (!/^https:\/\/[a-z0-9.-]*mzstatic\.com\//.test(url)) continue;
+      const w = /"width"\s*:\s*(\d+)/.exec(chunk), hh = /"height"\s*:\s*(\d+)/.exec(chunk);
+      return logoUrl({ url, width: w ? +w[1] : 0, height: hh ? +hh[1] : 0 });
+    }
+    return null;
+  }
+  // What the page said, per artist: a logo for 3 days, "none" for 1 day (pages are megabytes; not every visit).
+  function logoMemo(id, url) {
+    const k = 'amtv.logo.' + id;
+    try {
+      if (url === undefined) {
+        const v = JSON.parse(localStorage.getItem(k) || 'null');
+        if (!v || Date.now() - v.t > (v.u ? 3 : 1) * 864e5) return undefined;
+        return v.u || null;
+      }
+      localStorage.setItem(k, JSON.stringify({ u: url, t: Date.now() }));
+    } catch (e) { /* storage unavailable */ }
+    return undefined;
   }
 
   function cleanLogo(url) {
@@ -1003,10 +1045,16 @@
         const lib = (await T.api('/v1/me/library/artists/' + x.id, { include: 'catalog' })).data[0];
         x = rel(lib, 'catalog')[0] || x;
       }
-      const r = (await T.api('/v1/catalog/{sf}/artists/' + x.id, {
-        views: 'top-songs,top-music-videos,latest-release,full-albums,singles,featured-playlists,similar-artists',
-        extend: 'editorialArtwork,editorialVideo,artistBio,bornOrFormed,origin',
-      })).data[0];
+      const VIEWS = 'top-songs,top-music-videos,latest-release,full-albums,singles,featured-playlists,similar-artists';
+      // The same extras music.apple.com's own artist page asks for (hero, keyColor…), where artist logos can sit;
+      // if this store refuses one of them, the earlier request.
+      let r;
+      try {
+        r = (await T.api('/v1/catalog/{sf}/artists/' + x.id, { views: VIEWS,
+          extend: 'artistBio,bornOrFormed,origin,editorialArtwork,editorialVideo,extendedAssetUrls,hasBiographyContent,hero,keyColor,plainEditorialNotes' })).data[0];
+      } catch (e) {
+        r = (await T.api('/v1/catalog/{sf}/artists/' + x.id, { views: VIEWS, extend: 'editorialArtwork,editorialVideo,artistBio,bornOrFormed,origin' })).data[0];
+      }
       const a = attrs(r), v = r.views || {};
       const view = (k) => (v[k] && v[k].data) || [];
       const ea = a.editorialArtwork || {};
@@ -1047,21 +1095,37 @@
       // name — in the artist's own lettering when Settings → Artist logo is on and Apple has one.
       const media = h('div', 'media', heroImage(heroArt));
       const nameEl = h('div', 'nm', a.name);
-      const logo = artistLogo(ea);
-      T.art2 && T.art2.log('artist ' + x.id + ' editorialArtwork: ' + Object.keys(ea).join(',') + (logo ? ' → logo' : ''));
-      T.tl && T.tl('artista ' + a.name + ': logotipo ' + (logo ? 'sí (' + Object.keys(ea).find((key) => /logo|wordmark|nameart|typography/i.test(key)) + ')' : 'no lo manda Apple')
+      const apiLogo = findLogo(a);
+      T.art2 && T.art2.log('artist ' + x.id + ' editorialArtwork: ' + Object.keys(ea).join(',') + (apiLogo ? ' → logo ' + apiLogo.key : ''));
+      T.tl && T.tl('artista ' + a.name + ': logotipo en la API ' + (apiLogo ? 'sí (' + apiLogo.key + ')' : 'no')
         + ', video ' + (a.editorialVideo ? 'sí (' + Object.keys(a.editorialVideo).join(',') + ')' : 'no viene en la respuesta'));
-      if (logo && T.cfg.get('artistLogo')) {
-        cleanLogo(logo).then((src) => {
-          T.tl && T.tl('artista ' + a.name + ': logotipo ' + (src ? 'mostrado' : 'descartado (ver diagnóstico de portadas)'));
+      // The public artist page, fetched once and only when the answer lacked something (logo or motion).
+      let pageP = null;
+      const page = () => pageP || (pageP = T.net('https://music.apple.com/' + T.sf() + '/artist/' + x.id, 8000).then((html) => {
+        T.tl && T.tl('artista ' + a.name + ': página pública ' + (html ? Math.round(html.length / 1024) + ' KB' : 'sin respuesta'));
+        return html || '';
+      }));
+      if (T.cfg.get('artistLogo')) {
+        (async () => {
+          let url = apiLogo && logoUrl(apiLogo.art), from = 'API';
+          if (!url) {
+            const known = logoMemo(x.id);
+            if (known !== undefined) { url = known; from = 'memoria'; }
+            else { const html = await page(); url = logoFromPage(html); from = 'página pública'; if (html) logoMemo(x.id, url || ''); }
+          }
+          if (!url) { T.tl && T.tl('artista ' + a.name + ': sin logotipo (' + from + ')'); return; }
+          const src = await cleanLogo(url);
+          T.tl && T.tl('artista ' + a.name + ': logotipo de ' + from + ' ' + (src ? 'mostrado' : 'descartado (ver diagnóstico de portadas)'));
           if (!src || s.closed) return;
           const img = h('img', { class: 'logo', alt: a.name, src });
           img.onload = () => { nameEl.replaceChildren(img); requestAnimationFrame(() => img.classList.add('on')); };
-        });
+        })();
       }
       if (T.motionUi && T.motionUi.on()) {
-        T.motionUi.find(r, 'wide').then((url) => {
-          T.tl && T.tl('artista ' + a.name + ': ' + (url ? 'video encontrado, arranca' : 'sin video animado'));
+        T.motionUi.find(r, 'wide').then(async (url) => {
+          let from = 'API';
+          if (!url) { const m = T.art2.motionFromHtml(await page()); url = m && m.video; from = 'página pública'; }
+          T.tl && T.tl('artista ' + a.name + ': ' + (url ? 'video encontrado (' + from + '), arranca' : 'sin video animado'));
           if (url && !s.closed) s.off.push(T.motionUi.play(media, url, 'artist'));
         });
       }

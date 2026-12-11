@@ -664,6 +664,7 @@
 
   T.art2 = {
     diag: [],
+    motionFromHtml: (html) => motionFromHtml(html),
     forget() { artCache.clear(); motionCache.clear(); },
     edge: edgeMax,
     // Promise<string[]>: candidate URLs of the catalogue cover of the exact edition, sharpest first
