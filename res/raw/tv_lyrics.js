@@ -748,10 +748,12 @@
     // plus fragments, often byte ranges of one file); put back together they are an ordinary MP4. The picture size
     // is the smallest that covers the box it is shown in ([need] device pixels), H.264 only. Null when the clip
     // can't be taken this way (TS segments, HEVC only, encrypted, too big): then the streaming path plays it.
-    clip(src, need) {
+    clip(src, need, maxSize) {
       // As before 1.4.5: sized to the screen (the Now Playing pane), not to the box it is shown in.
-      need = Math.round(Math.max((window.innerWidth || 1280) * 0.62, window.innerHeight || 720) * (window.devicePixelRatio || 1));
-      const cap = this.clipCap || Infinity;                 // lowered only when this TV proved it can't keep up
+      // Sized to the screen, at most 1080 px: this is a 1080p panel, and the 2160 px rung (picked when the sum came
+      // out at ~1190) was what the TV could not decode — the old first-start lag.
+      need = Math.min(1080, Math.round(Math.max((window.innerWidth || 1280) * 0.62, window.innerHeight || 720) * (window.devicePixelRatio || 1)));
+      const cap = maxSize || Infinity;                      // lowered for one clip only, when it proved too heavy
       const key = src + '#' + need + '#' + cap;
       this._clips = this._clips || new Map();
       this._sizeOf = this._sizeOf || new Map();
@@ -851,17 +853,18 @@
       v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
       const log = (m) => { T.art2.diag.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (T.art2.diag.length > 30) T.art2.diag.shift(); };
       const native = (on) => { try { window.AmtvNative && window.AmtvNative.motion && window.AmtvNative.motion(on); } catch (e) { /* ignore */ } };
-      let dead = false, engine = null, guard = 0, triedHls = false, blobUrl = null, lowering = false;
+      let dead = false, engine = null, guard = 0, triedHls = false, blobUrl = null, lowering = false, lowered = false, playingAt = 0;
       // This TV can't keep up with the picture: one rung down at once (not minutes of stalls), kept for the session.
       const lower = (dd, tt) => {
         lowering = true;
+        lowered = true;
         const curSize = (T.art2._sizeOf && T.art2._sizeOf.get(blobUrl)) || 0;
-        if (!curSize) return kill('too many dropped frames');
-        T.art2.clipCap = curSize - 1;
-        T.tl && T.tl('portada: pierde ' + dd + '/' + tt + ' cuadros a ' + curSize + ' px → un escalón menos');
-        T.art2.clip(src, need).then((u) => {
+        if (!curSize || curSize <= 720) { T.tl && T.tl('portada: pierde cuadros a ' + curSize + ' px, se queda así'); return; }
+        T.tl && T.tl('portada: pierde ' + dd + '/' + tt + ' cuadros sostenidos a ' + curSize + ' px → un escalón menos (solo este clip)');
+        T.art2.clip(src, need, curSize - 1).then((u) => {
           if (dead) return;
-          if (!u || u === blobUrl) return kill('too many dropped frames');
+          const newSize = u && T.art2._sizeOf.get(u);
+          if (!u || u === blobUrl || (newSize && newSize < 720)) { T.tl && T.tl('portada: sin escalón ≥ 720 px, se queda en ' + curSize + ' px'); return; }
           const at = v.currentTime || 0;
           blobUrl = u;
           v.src = u;
@@ -970,6 +973,7 @@
       v.addEventListener('stalled', () => log('stalled'));
       const born = performance.now();
       v.addEventListener('playing', () => {
+        if (!playingAt) playingAt = performance.now();
         log('playing ' + v.videoWidth + 'x' + v.videoHeight);
         T.tl && T.tl.first('mot-' + src, 'portada: primer cuadro ' + v.videoWidth + 'x' + v.videoHeight + ' tras ' + ((performance.now() - born) / 1000).toFixed(1) + ' s' + (blobUrl ? '' : ' (streaming)'));
       });
@@ -978,13 +982,18 @@
         if (dead || !v.getVideoPlaybackQuality) return;
         const qy = v.getVideoPlaybackQuality(), dd = qy.droppedVideoFrames - lastDropped, tt = qy.totalVideoFrames - lastTotal;
         lastDropped = qy.droppedVideoFrames; lastTotal = qy.totalVideoFrames;
+        if (blobUrl) {
+          if (!playingAt || performance.now() - playingAt < 8000) { bad = 0; return; }     // starting up: drops are normal
+          if (tt > 20 && dd / tt > 0.4) { bad++; log('dropped ' + dd + '/' + tt); } else bad = 0;
+          if (bad >= 3 && !lowering && !lowered) lower(dd, tt);
+          return;
+        }
         if (tt > 20 && dd / tt > 0.3) { bad++; log('dropped ' + dd + '/' + tt); } else bad = 0;
-        if (bad >= 1 && blobUrl && !lowering) { lower(dd, tt); return; }
         if (bad >= 2) kill('too many dropped frames');
       }, 3000);
       // hls.js (MediaSource) whenever it loads: the WebView's own HLS goes through a platform player that loops
       // badly and can paint the whole screen black at the end of the clip.
-      T.art2.clip(src, need || Math.round(Math.max((window.innerWidth || 1280) * 0.62, window.innerHeight || 720) * (window.devicePixelRatio || 1))).then((u) => {
+      T.art2.clip(src, need).then((u) => {
         if (dead) return;
         if (u) {
           blobUrl = u;
@@ -1043,8 +1052,13 @@
       if (!box || !url) return () => {};
       let v = null, stopped = false, tries = 0, again = 0;
       const drop = (el) => { el.style.transition = 'none'; el.classList.remove('on'); el.remove(); };
+      let waited = 0;
       const start = () => {
-        if (stopped || !box.isConnected) return;
+        if (stopped) return;
+        if (!box.isConnected) {                              // the page is still being put on screen
+          if (waited++ < 100) again = setTimeout(start, 100);
+          return;
+        }
         const el = T.art2.video(url, () => { drop(el); if (!stopped && tries++ < 2) again = setTimeout(start, 1500); });
         v = el;
         el.className = 'mot';

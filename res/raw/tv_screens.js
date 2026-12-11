@@ -109,7 +109,11 @@
 .btn.fbox .q { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; }
 /* the buttons over a list: Play with its word, the others round icons that open into their label when focused */
 .btns.acts { justify-content: flex-start; align-items: center; gap: 8px; padding: 8px 0 10px; }
-.btns.acts > .btn { transform-origin: left center; }
+.btns.acts > .btn { transform-origin: left center; transition: background .18s, color .18s, padding .25s ease, height .25s ease, box-shadow .18s; }
+.btns.acts > .btn.focus { transform: none; }
+.btns.acts > .btn.red { height: 42px; }
+.btns.acts > .btn.red.focus { height: 48px; padding: 0 22px 0 18px; }
+.btns.acts > .btn.ico.focus { height: 48px; padding: 0 20px 0 16px; }
 .btns.acts > * { flex-shrink: 0; }
 .btns.acts .btn.red { padding: 10px 16px; }
 .btn.ico { height: 42px; min-width: 42px; padding: 0 13px; gap: 0; justify-content: center; box-sizing: border-box;
@@ -1031,15 +1035,21 @@
       const nameEl = h('div', 'nm', a.name);
       const logo = artistLogo(ea);
       T.art2 && T.art2.log('artist ' + x.id + ' editorialArtwork: ' + Object.keys(ea).join(',') + (logo ? ' → logo' : ''));
+      T.tl && T.tl('artista ' + a.name + ': logotipo ' + (logo ? 'sí (' + Object.keys(ea).find((key) => /logo|wordmark|nameart|typography/i.test(key)) + ')' : 'no lo manda Apple')
+        + ', video ' + (a.editorialVideo ? 'sí (' + Object.keys(a.editorialVideo).join(',') + ')' : 'no viene en la respuesta'));
       if (logo && T.cfg.get('artistLogo')) {
         cleanLogo(logo).then((src) => {
+          T.tl && T.tl('artista ' + a.name + ': logotipo ' + (src ? 'mostrado' : 'descartado (ver diagnóstico de portadas)'));
           if (!src || s.closed) return;
           const img = h('img', { class: 'logo', alt: a.name, src });
           img.onload = () => { nameEl.replaceChildren(img); requestAnimationFrame(() => img.classList.add('on')); };
         });
       }
       if (T.motionUi && T.motionUi.on()) {
-        T.motionUi.find(r, 'wide').then((url) => { if (url && !s.closed) s.off.push(T.motionUi.play(media, url)); });
+        T.motionUi.find(r, 'wide').then((url) => {
+          T.tl && T.tl('artista ' + a.name + ': ' + (url ? 'video encontrado, arranca' : 'sin video animado'));
+          if (url && !s.closed) s.off.push(T.motionUi.play(media, url));
+        });
       }
       const bioText = T.plain(a.artistBio || fullNotes(a));
       return [
