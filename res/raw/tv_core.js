@@ -786,6 +786,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
   };
 
   function drop(s) {
+    s.closed = true;
     s.el.remove();
     for (const off of s.off) off();
     s.ondrop && s.ondrop();
@@ -1205,8 +1206,17 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     if (!p || !p.nowPlayingItem) return null;
     const q = p.queue || {};
     if (p === T.nat) return { native: true, items: (q.items || []).slice(), pos: q.position || 0, t: p.currentPlaybackTime || 0 };
-    const ids = (q.items || []).map((it) => it.songId || (it.attributes && it.attributes.playParams && it.attributes.playParams.catalogId) || it.id);
-    return { native: false, ids, pos: q.position || 0, t: p.currentPlaybackTime || 0 };
+    // Catalogue ids only (MusicKit can't queue library ids this way); the position follows the items kept.
+    const items = q.items || [], at = q.position || 0, ids = [];
+    let pos = 0;
+    items.forEach((it, i) => {
+      const a = it.attributes || {}, pp = a.playParams || it.playParams || {};
+      const id = pp.catalogId || it.songId || (/^\d+$/.test(String(it.id)) ? it.id : '');
+      if (!id) return;
+      if (i <= at) pos = ids.length;
+      ids.push(String(id));
+    });
+    return { native: false, ids, pos, t: p.currentPlaybackTime || 0 };
   };
   T.restorePlayback = async function (snap) {
     if (!snap) return;
@@ -1220,8 +1230,20 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
       }
       const mk = T.mk();
       if (!snap.ids.length) return;
-      await mk.setQueue({ songs: snap.ids, startPosition: snap.pos, startPlaying: true });
-      if (snap.t > 2) setTimeout(() => { try { mk.seekToTime(snap.t); } catch (e) {} }, 900);
+      // The video's own teardown (stop, its element put back) must be over before the songs go in.
+      await new Promise((r) => setTimeout(r, 700));
+      try { mk.shuffleMode = 0; } catch (e) {}
+      const q = { songs: snap.ids, startWith: snap.pos, startPlaying: true };
+      try { await mk.setQueue(q); } catch (e) { await new Promise((r) => setTimeout(r, 900)); await mk.setQueue(q); }
+      if (mk.playbackState !== 2) { try { await mk.play(); } catch (e) {} }
+      // Back to the second it was left at, once it really plays.
+      const until = Date.now() + 8000;
+      const seek = () => {
+        if (mk.playbackState === 2 && (mk.currentPlaybackDuration || 0) > 0) { if (snap.t > 2) { try { mk.seekToTime(snap.t); } catch (e) {} } return; }
+        if (Date.now() < until) setTimeout(seek, 250);
+        else { try { mk.play(); } catch (e) {} }
+      };
+      seek();
     } catch (e) { T.toast(T.t('Не получилось включить')); }
   };
 
@@ -1700,6 +1722,12 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     T.on('authReflectionDidComplete', () => diag(Object.assign({ ev: 'session-cookies-done' }, mkState(mk))));
     T.booted = true;
     try { T.nextUp.init(); } catch (e) {}
+    // Warm-up while nothing is happening: hls.js parsed ahead of the first animated cover, the native player's
+    // codecs and DRM opened ahead of the first song or video (their first use held everything for a long while).
+    setTimeout(() => {
+      try { if (T.cfg && (T.cfg.get('anim') || T.cfg.get('motionUi')) && T.art2) T.art2.hls(); } catch (e) {}
+      try { native.warmUp && native.warmUp(); } catch (e) {}
+    }, 4000);
     try { performance.setResourceTimingBufferSize(4000); } catch (e) {}   // for diagnosing slow starts
     watchStarts(mk);
     setTimeout(warmUp, 2500);

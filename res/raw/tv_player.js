@@ -481,21 +481,33 @@
       swRow.hidden = !songInfo.video;
     }
     const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/\s*[([].*?[)\]]/g, ' ').replace(/\s+-\s+.*$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      .replace(/\s*[([].*?[)\]]/g, ' ').replace(/\s+[-–—]\s+.*$/, '').replace(/\s+-$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    // The song's own title: without "(feat. …)", "[…]" or " - Remastered"-style tails.
     async function searchVideos(title, artist) {
       const t = norm(title), ar = norm(artist);
       if (!t || !ar) return [];
-      try {
-        const r = await T.api('/v1/catalog/{sf}/search', { term: (title + ' ' + artist).slice(0, 120), types: 'music-videos', limit: 15 }, 30 * 60e3);
-        const list = (r && r.results && r.results['music-videos'] && r.results['music-videos'].data) || [];
-        const firstArtist = ar.split(/ (?:feat|ft|featuring|with|con) | & |, /)[0];
-        return list.filter((x) => {
-          const xa = x.attributes || {}, xt = norm(xa.name), xr = norm(xa.artistName);
-          const sameSong = xt === t || xt.startsWith(t + ' ') && /lyric|letra|video|official|oficial|visuali/i.test(xa.name || '');
-          const sameArtist = xr.includes(firstArtist) || ar.includes(xr);
-          return sameSong && sameArtist;
-        });
-      } catch (e) { return []; }
+      // Every artist on the song ("A & B", "A, B y C", "A feat. B"): the video may be credited to any of them.
+      const artists = ar.split(/ (?:feat|ft|featuring|with|con|and|y|e|x) | & |, /).map((x) => x.trim()).filter((x) => x.length > 1);
+      const raw = String(artist || '').split(/\s+(?:feat\.?|ft\.?|featuring|with|con)\s+|\s*&\s*|\s*,\s*/i)[0] || artist;
+      const titlesOf = (name) => {
+        // "Title (Lyric Video)", "Title - Official Video", "Artist - Title (Lyric Video)"
+        const parts = String(name || '').split(/\s+[-–—]\s+/);
+        return [norm(name), ...parts.map((p2) => norm(p2 + ' -'))].filter(Boolean);
+      };
+      const sameArtist = (xr) => artists.some((a2) => xr.includes(a2)) || ar.includes(xr);
+      const found = new Map();
+      for (const term of [title + ' ' + raw, title]) {
+        try {
+          const r = await T.api('/v1/catalog/{sf}/search', { term: term.slice(0, 120), types: 'music-videos', limit: 25 }, 30 * 60e3);
+          const list = (r && r.results && r.results['music-videos'] && r.results['music-videos'].data) || [];
+          for (const x of list) {
+            const xa = x.attributes || {};
+            if (titlesOf(xa.name).includes(t) && sameArtist(norm(xa.artistName))) found.set(x.id, x);
+          }
+        } catch (e) { /* next term */ }
+        if (found.size) break;
+      }
+      return [...found.values()];
     }
     // A song can have several videos: the official one first; a lyric video, visualizer, audio-only or live
     // version only when there is nothing else. Among equals, the one whose title is the song's own.

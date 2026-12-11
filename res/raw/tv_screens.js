@@ -46,13 +46,13 @@
 .cols2 { display: flex; gap: 12px; padding: 0 36px; }
 .cols2 .item { flex: 1; min-width: 0; }
 
-.detail .side { position: absolute; left: 56px; top: 22px; width: 330px; }
-.detail .side .cover { width: 330px; height: 330px; border-radius: 18px; overflow: hidden; background: rgba(255,255,255,.1); box-shadow: 0 18px 46px rgba(0,0,0,.45); }
+.detail .side { position: absolute; left: 56px; top: 22px; width: 300px; }
+.detail .side .cover { width: 286px; height: 286px; border-radius: 18px; overflow: hidden; background: rgba(255,255,255,.1); box-shadow: 0 18px 46px rgba(0,0,0,.45); }
 .detail .side .cover img { width: 100%; height: 100%; object-fit: cover; }
-.detail .side .nm { font-size: 26px; font-weight: 700; letter-spacing: -.4px; margin-top: 18px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.detail .side .nm { font-size: 24px; font-weight: 700; letter-spacing: -.4px; margin-top: 16px; line-height: 1.22; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .detail .side .by { font-size: 15px; color: rgba(255,255,255,.78); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .detail .side .meta { font-size: 13px; color: rgba(255,255,255,.6); margin-top: 6px; }
-.detail .side .nt { font-size: 11.5px; color: rgba(255,255,255,.55); margin-top: 10px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.detail .side .nt { font-size: 12px; color: rgba(255,255,255,.62); margin-top: 10px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .detail .side .cover { position: relative; }
 /* "More": the whole description in a sheet (the side panel can't scroll) */
 .more { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
@@ -753,7 +753,7 @@
   function sideMotion(s, side, x) {
     if (!T.motionUi || !T.motionUi.on()) return;
     T.motionUi.find(x, 'square').then((url) => {
-      if (!url || !s.el.isConnected) return;
+      if (!url || s.closed) return;
       s.off.push(T.motionUi.play(side.querySelector('.cover'), url));
     });
   }
@@ -767,7 +767,7 @@
       ico('shuffle', T.t('Перемешать'), () => T.play(x, { shuffle: true })),
       opt.artist ? ico('artists', T.t('Артист'), () => T.open('artist', { item: opt.artist })) : null,
       opt.list ? findButton((q) => filterRows(opt.list, q)) : null,
-      opt.info && opt.info._sheet ? ico('info', T.t('Описание'), () => opt.info._sheet()) : null,
+      opt.info && opt.info._sheet ? h('div', { class: 'btn ico f info', onok: () => opt.info._sheet() }, T.icon('info'), h('span', 'lb', T.t('Описание'))) : null,
       ico('more', T.t('Ещё'), () => T.itemMenu(x)));
   }
 
@@ -801,6 +801,27 @@
       side.querySelector('.meta').textContent = [String(a.releaseDate || '').slice(0, 4), (a.genreNames || [])[0], tracks.length + T.t(' песен')]
         .filter(Boolean).join(' · ');
       setNotes(side, album, a);
+      if (!fullNotes(a)) {
+        // Some answers come without the notes: asked again for them, then in the US store (English) as a last resort.
+        (async () => {
+          for (const [sf, params] of [[null, { extend: 'editorialNotes' }], ['us', {}]]) {
+            const r = await soft(T.api('/v1/catalog/' + (sf || '{sf}') + '/albums/' + album.id, params, 60 * 60e3));
+            const na = r && r.data && r.data[0] && r.data[0].attributes;
+            if (na && fullNotes(na)) {
+              if (s.closed) return;
+              setNotes(side, album, Object.assign({}, a, { editorialNotes: na.editorialNotes, description: na.description }));
+              const row = s.page.querySelector('.btns.acts');
+              if (row && side._sheet && !row.querySelector('.info')) {
+                const b = h('div', { class: 'btn ico f info', onok: () => side._sheet() }, T.icon('info'), h('span', 'lb', T.t('Описание')));
+                const more = row.lastElementChild;
+                row.insertBefore(b, more);
+              }
+              return;
+            }
+          }
+          T.art2 && T.art2.log('album ' + album.id + ': no notes (' + Object.keys(a).join(',').slice(0, 160) + ')');
+        })();
+      }
       const artist = rel(album, 'artists')[0];
       if (artist) {
         const by = side.querySelector('.by');
@@ -945,7 +966,7 @@
           done(o.toDataURL('image/png'));
         } catch (e) { T.art2 && T.art2.log('artist logo: ' + e.message); done(null); }   // a picture we may not read
       };
-      im.src = url;
+      im.src = url + (url.includes('?') ? '&' : '?') + 'amtv=logo';
     });
   }
 
@@ -1006,13 +1027,13 @@
       T.art2 && T.art2.log('artist ' + x.id + ' editorialArtwork: ' + Object.keys(ea).join(',') + (logo ? ' → logo' : ''));
       if (logo && T.cfg.get('artistLogo')) {
         cleanLogo(logo).then((src) => {
-          if (!src || !s.el.isConnected) return;
+          if (!src || s.closed) return;
           const img = h('img', { class: 'logo', alt: a.name, src });
           img.onload = () => { nameEl.replaceChildren(img); requestAnimationFrame(() => img.classList.add('on')); };
         });
       }
       if (T.motionUi && T.motionUi.on()) {
-        T.motionUi.find(r, 'wide').then((url) => { if (url && s.el.isConnected) s.off.push(T.motionUi.play(media, url)); });
+        T.motionUi.find(r, 'wide').then((url) => { if (url && !s.closed) s.off.push(T.motionUi.play(media, url)); });
       }
       const bioText = T.plain(a.artistBio || fullNotes(a));
       return [

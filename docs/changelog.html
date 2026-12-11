@@ -33,6 +33,21 @@ a { color: var(--acc); }
   <p class="sub">Apple Music for Android TV &amp; Google TV — what changed in each version.</p>
   <p><a class="btn" href="https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk">Download the latest APK</a><a class="btn alt" href="https://github.com/chris-elric/apple-music-android-tv/releases">All releases</a></p>
 
+  <article id="v1.4.4">
+    <h2>1.4.4</h2>
+    <div class="date">11 December 2026</div>
+
+    <h3>Fixes</h3>
+    <ul>
+      <li><b>Back from a music video (MusicKit)</b>: the song now comes back — same queue, same song, the second you left — as it already did with the native player.</li>
+      <li><b>Album descriptions</b>: the side panel is a little more compact so the description fits on the TV, and when Apple's first answer comes without notes they are asked for again (then from the US store as a last resort). The <b>Description</b> button appears as soon as there is one.</li>
+      <li><b>First load no longer hangs</b>: the native player's codecs, secure decoders, FFmpeg and Widevine are opened in the background shortly after start; hls.js is ready before the first animated cover; an animated cover starts after a few seconds of buffer instead of waiting for the whole clip; the Now Playing cover lookup no longer downloads Apple web pages one after another.</li>
+      <li><b>Animated covers on album pages</b>: always played with hls.js — the WebView's own HLS player painted the whole screen black at the end and did not loop.</li>
+      <li><b>Cover | Video switch</b> finds more videos: songs with featured artists ("A &amp; B", "feat.") and videos titled "Artist - Title (Lyric Video)".</li>
+      <li><b>Artist motion portraits and logos</b> no longer depend on how fast the page opened: the same artist shows them every time.</li>
+    </ul>
+  </article>
+
   <article id="v1.4.3">
     <h2>1.4.3</h2>
     <div class="date">10 December 2026</div>

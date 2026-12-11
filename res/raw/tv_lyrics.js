@@ -692,12 +692,14 @@
           const ids = albumIds(await storeSongs(r), r);
           log('albums ' + (ids.join(',') || 'none') + ' for ' + r.title);
           const FL = ['motionSquareVideo1x1', 'motionDetailSquare', 'motionTallVideo3x4', 'motionDetailTall', 'motionWideVideo21x9', 'motionMediumVideo16x9'];
-          for (const id of ids.slice(0, 4)) {
+          for (const id of ids.slice(0, 2)) {
             // 1) the catalogue API's editorialVideo
+            let answered = false;
             for (const sf of [...new Set([T.sf(), 'us'])]) {
               try {
                 const res = await T.mk().api.music('/v1/catalog/' + sf + '/albums/' + id, { extend: 'editorialVideo' });
                 const ev = res.data && res.data.data && res.data.data[0] && res.data.data[0].attributes && res.data.data[0].attributes.editorialVideo;
+                answered = true;
                 if (!ev) { log('api ' + sf + '/' + id + ': no editorialVideo'); continue; }
                 for (const f of FL) {
                   const v = ev[f] && (ev[f].video || (ev[f].url));
@@ -706,12 +708,14 @@
                 log('api ' + sf + '/' + id + ': flavors ' + Object.keys(ev).join(','));
               } catch (e) { log('api ' + sf + '/' + id + ' ' + String(e && (e.errorCode || e.message || e)).slice(0, 40)); }
             }
-            // 2) the album's web page, which carries the same flavors in its serialized data
-            for (const sf of [...new Set(['th', 'us', T.sf()])]) {
-              const html = await net('https://music.apple.com/' + sf + '/album/' + id, 20000);
-              if (!html) { log('page ' + sf + '/' + id + ': no reply'); continue; }
+            // 2) the album's web page, which carries the same flavors in its serialized data — only when the API
+            // could not answer at all (a page is megabytes; fetched one after another they held everything up)
+            if (answered) continue;
+            const pages = await Promise.all([...new Set([T.sf(), 'us'])].map((sf) => net('https://music.apple.com/' + sf + '/album/' + id, 8000)));
+            for (const html of pages) {
+              if (!html) continue;
               const m = motionFromHtml(html);
-              log('page ' + sf + '/' + id + ': ' + html.length + ' B, ' + (m ? m.flavor : 'no motion'));
+              log('page ' + id + ': ' + html.length + ' B, ' + (m ? m.flavor : 'no motion'));
               if (m) return { video: m.video, flavor: m.flavor, id };
             }
           }
@@ -784,10 +788,10 @@
           const check = () => {
             const d = isFinite(v.duration) ? v.duration : 0, be = bufEnd();
             if (d && be >= d - 0.35) go('whole clip');
-            else if (be >= 24) go('24 s');
+            else if (be >= 6) go('6 s');
           };
           engine.on(Hls.Events.FRAG_BUFFERED, check);
-          setTimeout(() => { if (!started && !dead) { if (bufEnd() >= 3) go('timeout'); else setTimeout(() => go('late'), 15000); } }, 20000);
+          setTimeout(() => { if (!started && !dead) { if (bufEnd() >= 1.5) go('timeout'); else setTimeout(() => go('late'), 6000); } }, 7000);
           let recovered = 0, stalls = 0, stallAt = [];
           engine.on(Hls.Events.ERROR, (ev, d) => {
             log('hls ' + (d && d.details));
@@ -852,10 +856,16 @@
         if (tt > 20 && dd / tt > 0.3) { bad++; log('dropped ' + dd + '/' + tt); } else bad = 0;
         if (bad >= 2) kill('too many dropped frames');
       }, 3000);
-      if (v.canPlayType('application/vnd.apple.mpegurl') || v.canPlayType('application/x-mpegURL')) {
-        v.src = src;
-        const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
-      } else useHls();
+      // hls.js (MediaSource) whenever it loads: the WebView's own HLS goes through a platform player that loops
+      // badly and can paint the whole screen black at the end of the clip.
+      T.art2.hls().then((Hls) => {
+        if (dead) return;
+        if (Hls) return useHls();
+        if (v.canPlayType('application/vnd.apple.mpegurl') || v.canPlayType('application/x-mpegURL')) {
+          v.src = src;
+          const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
+        } else kill('no HLS playback');
+      });
       return v;
     },
   };
@@ -900,11 +910,6 @@
         el.className = 'mot';
         el.loop = true;
         el.addEventListener('playing', () => el.classList.add('on'));
-        // Back to the start a moment before the end: the WebView's own loop can stop on the last frame or go black.
-        el.addEventListener('timeupdate', () => {
-          const d = el.duration;
-          if (isFinite(d) && d > 1.5 && d - el.currentTime < 0.3) { try { el.currentTime = 0.02; } catch (e) { /* ignore */ } }
-        });
         el.addEventListener('ended', () => { try { el.currentTime = 0; const p = el.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } });
         box.append(el);
       };

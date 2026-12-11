@@ -789,6 +789,10 @@ public class MainActivity extends Activity {
             return done[0];
         }
 
+        /** Codecs, secure decoders, FFmpeg and Widevine opened in the background before the first song or video. */
+        @JavascriptInterface
+        public void warmUp() { NativePlayer.warmUp(getApplicationContext()); }
+
         @JavascriptInterface
         public void loadHls() {
             try (InputStream in = getAssets().open("web/hls.min.js")) {

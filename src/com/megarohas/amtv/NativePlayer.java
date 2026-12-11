@@ -435,7 +435,56 @@ public class NativePlayer {
     public boolean isAudioActive() { return audioActive; }
     public boolean isPlaying() { return player.isPlaying(); }
 
+    // Asked on every song; walking the codec list is slow on some boxes, so it is answered once.
+    private static volatile Boolean atmosSupported = null;
+
     public static boolean isAtmosSupported() {
+        Boolean known = atmosSupported;
+        if (known != null) return known;
+        boolean yes = scanAtmos();
+        atmosSupported = yes;
+        return yes;
+    }
+
+    private static volatile boolean warmed = false;
+
+    /**
+     * The first song or video used to wait a long while (codec lists, the secure decoders, the FFmpeg library and the
+     * Widevine module all opened on first use). Done once in the background shortly after start, so they are ready.
+     */
+    public static void warmUp(final android.content.Context ctx) {
+        if (warmed) return;
+        warmed = true;
+        Thread t = new Thread(() -> {
+            long t0 = android.os.SystemClock.elapsedRealtime();
+            isAtmosSupported();
+            String[] mimes = { MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_ALAC, MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265 };
+            for (String m : mimes) {
+                for (boolean secure : new boolean[] { false, true }) {
+                    try { androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(m, secure, false); } catch (Throwable ignored) {}
+                }
+            }
+            try {
+                Class<?> ff = Class.forName("androidx.media3.decoder.ffmpeg.FfmpegLibrary");
+                ff.getMethod("isAvailable").invoke(null);
+            } catch (Throwable ignored) {}
+            android.media.MediaDrm drm = null;
+            try {
+                drm = new android.media.MediaDrm(C.WIDEVINE_UUID);
+                byte[] session = drm.openSession();
+                drm.closeSession(session);
+            } catch (Throwable ignored) {
+            } finally {
+                if (drm != null) { try { drm.release(); } catch (Throwable ignored) {} }
+            }
+            android.util.Log.i("AMTV", "warm-up done in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
+        }, "amtv-warmup");
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static boolean scanAtmos() {
         try {
             MediaCodecList list = new MediaCodecList(MediaCodecList.ALL_CODECS);
             for (MediaCodecInfo info : list.getCodecInfos()) {
