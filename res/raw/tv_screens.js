@@ -985,54 +985,65 @@
     return undefined;
   }
 
+  // Apple's logo as Apple sends it: a transparent PNG (musicContentColorLogoTrimmed is already trimmed and in the
+  // artist's colours) is shown untouched. Only a picture flattened on a plain background gets that background
+  // removed, keeping the lettering's own colours. Resolves { src, note } — src null when it can't be shown.
   function cleanLogo(url) {
+    const tagged = url + (url.includes('?') ? '&' : '?') + 'amtv=logo';
+    const plain = () => new Promise((done) => {          // not readable by a canvas: shown as it is, if it loads
+      const im = new Image();
+      im.onload = () => done({ src: url, note: 'sin analizar' });
+      im.onerror = () => done({ src: null, note: 'la imagen no cargó' });
+      im.src = url;
+    });
     return new Promise((done) => {
       const im = new Image();
       im.crossOrigin = 'anonymous';
-      im.onerror = () => { T.art2 && T.art2.log('artist logo: not loaded'); done(null); };
+      im.onerror = () => plain().then(done);
       im.onload = () => {
         try {
-          const sc = Math.min(1, 1200 / Math.max(1, im.naturalWidth));
+          // A 64 px look is enough to tell transparent from flattened (the full picture froze the interface).
+          const sw = 64, sh = Math.max(1, Math.round(64 * im.naturalHeight / Math.max(1, im.naturalWidth)));
+          const t = document.createElement('canvas');
+          t.width = sw; t.height = sh;
+          const tg = t.getContext('2d');
+          tg.drawImage(im, 0, 0, sw, sh);
+          const tp = tg.getImageData(0, 0, sw, sh).data;
+          let clear = 0;
+          for (let i = 3; i < tp.length; i += 4) if (tp[i] < 245) clear++;
+          if (clear / (sw * sh) > 0.04) return done({ src: tagged, note: 'transparente, tal cual' });
+          // Flattened: the corners' colour is the background; each pixel's distance from it is its opacity, and
+          // its colour is what it was before being laid on that background.
+          const sc = Math.min(1, 800 / Math.max(1, im.naturalWidth));
           const W = Math.max(1, Math.round(im.naturalWidth * sc)), H = Math.max(1, Math.round(im.naturalHeight * sc));
           const c = document.createElement('canvas');
           c.width = W; c.height = H;
           const g = c.getContext('2d');
           g.drawImage(im, 0, 0, W, H);
           const d = g.getImageData(0, 0, W, H), px = d.data, n = W * H;
-          let clear = 0;
-          for (let i = 3; i < px.length; i += 4) if (px[i] < 245) clear++;
-          if (clear / n > 0.04) {
-            // Real transparency: kept as it is, unless the lettering is dark (it would vanish on the page): then white.
-            let lum = 0, cnt = 0;
-            for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 128) { lum += px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11; cnt++; }
-            if (cnt && lum / cnt < 90) for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = 255; }
-          } else {
-            // Flattened: the background is the corners' colour; the farther a pixel is from it, the more it is lettering.
-            const at = (x, y) => (y * W + x) * 4;
-            const cs = [at(2, 2), at(W - 3, 2), at(2, H - 3), at(W - 3, H - 3)];
-            const bg = [0, 1, 2].map((k) => cs.reduce((t, i) => t + px[i + k], 0) / 4);
-            let ink = 0;
-            for (let i = 0; i < px.length; i += 4) {
-              const dist = Math.max(Math.abs(px[i] - bg[0]), Math.abs(px[i + 1] - bg[1]), Math.abs(px[i + 2] - bg[2])) / 255;
-              const al = Math.max(0, Math.min(1, (dist - 0.08) / 0.32));
-              if (al > 0.5) ink++;
-              px[i] = px[i + 1] = px[i + 2] = 255;
-              px[i + 3] = Math.round(al * 255);
-            }
-            if (ink / n > 0.6 || ink / n < 0.003) { T.art2 && T.art2.log('artist logo: not lettering'); return done(null); }
+          const at = (x, y) => (y * W + x) * 4;
+          const cs = [at(1, 1), at(W - 2, 1), at(1, H - 2), at(W - 2, H - 2)];
+          const bg = [0, 1, 2].map((k) => cs.reduce((sum, i) => sum + px[i + k], 0) / 4);
+          let ink = 0;
+          for (let i = 0; i < px.length; i += 4) {
+            const dist = Math.max(Math.abs(px[i] - bg[0]), Math.abs(px[i + 1] - bg[1]), Math.abs(px[i + 2] - bg[2])) / 255;
+            const al = Math.max(0, Math.min(1, (dist - 0.05) / 0.25));
+            if (al > 0.5) ink++;
+            if (al > 0) for (let k = 0; k < 3; k++) px[i + k] = Math.max(0, Math.min(255, Math.round((px[i + k] - bg[k] * (1 - al)) / al)));
+            px[i + 3] = Math.round(al * 255);
           }
-          // Trimmed to the lettering, so it sits on the same line as the facts under it.
+          if (!ink) return done({ src: null, note: 'imagen vacía' });
+          if (ink / n > 0.85) return done({ src: null, note: 'parece una foto, no letras' });
           let x0 = W, y0 = H, x1 = -1, y1 = -1;
           for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-          if (x1 < 0) return done(null);
           g.putImageData(d, 0, 0);
           const o = document.createElement('canvas');
           o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
           o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
-          done(o.toDataURL('image/png'));
-        } catch (e) { T.art2 && T.art2.log('artist logo: ' + e.message); done(null); }   // a picture we may not read
+          done({ src: o.toDataURL('image/png'), note: 'fondo quitado' });
+        } catch (e) { plain().then(done); }               // a picture the canvas may not read
       };
-      im.src = url + (url.includes('?') ? '&' : '?') + 'amtv=logo';
+      im.src = tagged;
     });
   }
 
@@ -1102,7 +1113,7 @@
       // The public artist page, fetched once and only when the answer lacked something (logo or motion).
       let pageP = null;
       const page = () => pageP || (pageP = T.net('https://music.apple.com/' + T.sf() + '/artist/' + x.id, 8000).then((html) => {
-        T.tl && T.tl('artista ' + a.name + ': página pública ' + (html ? Math.round(html.length / 1024) + ' KB' : 'sin respuesta'));
+        T.tl && T.tl('artista ' + a.name + ': página pública ' + (html ? Math.round(html.length / 1024) + ' KB, "logo" ' + ((html.match(/logo/gi) || []).length) + ' veces' : 'sin respuesta'));
         return html || '';
       }));
       if (T.cfg.get('artistLogo')) {
@@ -1114,8 +1125,9 @@
             else { const html = await page(); url = logoFromPage(html); from = 'página pública'; if (html) logoMemo(x.id, url || ''); }
           }
           if (!url) { T.tl && T.tl('artista ' + a.name + ': sin logotipo (' + from + ')'); return; }
-          const src = await cleanLogo(url);
-          T.tl && T.tl('artista ' + a.name + ': logotipo de ' + from + ' ' + (src ? 'mostrado' : 'descartado (ver diagnóstico de portadas)'));
+          const res = await cleanLogo(url);
+          const src = res.src;
+          T.tl && T.tl('artista ' + a.name + ': logotipo de ' + from + ' ' + (src ? 'mostrado (' + res.note + ')' : 'no mostrado: ' + res.note));
           if (!src || s.closed) return;
           const img = h('img', { class: 'logo', alt: a.name, src });
           img.onload = () => { nameEl.replaceChildren(img); requestAnimationFrame(() => img.classList.add('on')); };

@@ -33,6 +33,19 @@ a { color: var(--acc); }
   <p class="sub">Apple Music for Android TV &amp; Google TV — what changed in each version.</p>
   <p><a class="btn" href="https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk">Download the latest APK</a><a class="btn alt" href="https://github.com/chris-elric/apple-music-android-tv/releases">All releases</a></p>
 
+  <article id="v1.4.13">
+    <h2>1.4.13</h2>
+    <div class="date">11 December 2026</div>
+
+    <h3>Artist logos</h3>
+    <ul>
+      <li>Logos are shown <b>as Apple sends them</b>: a transparent logo (Apple's musicContentColorLogoTrimmed, already trimmed and in the artist's colours) is no longer redrawn, so it keeps its real colour (Taylor Swift's grey-blue instead of white).</li>
+      <li>Logos were being <b>thrown away</b> (Olivia Rodrigo, Ed Maverick): the redraw judged thin or script lettering "not text". Only a logo flattened on a plain background is processed now, keeping the lettering's own colours and accepting thin strokes; a logo the app can't analyse is shown as it is instead of dropped.</li>
+      <li>Opening an artist no longer <b>freezes the interface</b> for ~0.6 s: the transparency check looks at a 64 px copy, and any processing is done on a smaller picture.</li>
+      <li>The start timeline says why a logo wasn't shown, and how many times "logo" appears in an artist's public page.</li>
+    </ul>
+  </article>
+
   <article id="v1.4.12">
     <h2>1.4.12</h2>
     <div class="date">11 December 2026</div>
