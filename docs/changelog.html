@@ -33,6 +33,24 @@ a { color: var(--acc); }
   <p class="sub">Apple Music for Android TV &amp; Google TV — what changed in each version.</p>
   <p><a class="btn" href="https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk">Download the latest APK</a><a class="btn alt" href="https://github.com/chris-elric/apple-music-android-tv/releases">All releases</a></p>
 
+  <article id="v1.4.10">
+    <h2>1.4.10</h2>
+    <div class="date">11 December 2026</div>
+
+    <h3>Animation quality</h3>
+    <ul>
+      <li><b>Settings → Animation quality</b>, one setting per place, for animated covers and artist portraits only (music videos are unchanged):
+        <ul>
+          <li><b>Thumbnails (Home and lists)</b> — Automatic 720p</li>
+          <li><b>Cover on the album page</b> — Automatic 960p (720p when the cover has no 960)</li>
+          <li><b>Player</b> — Automatic 1080p</li>
+          <li><b>Artist profile video</b> — Automatic 1080p</li>
+        </ul></li>
+      <li>Each can be <b>forced</b> to 360, 480, 720, 960, 1080, 1440 or 2160p (← → or OK). Automatic takes that height if Apple has it, else the nearest below, and may step one rung down for a clip that keeps dropping frames; forced takes that height (or the nearest one there is) and never steps down.</li>
+      <li>Heights are counted in p (the shorter side), so a 16:9 artist video at 1080p is 1920×1080. The start timeline shows, for each cover, what was asked, what was used and which heights Apple had.</li>
+    </ul>
+  </article>
+
   <article id="v1.4.9">
     <h2>1.4.9</h2>
     <div class="date">11 December 2026</div>

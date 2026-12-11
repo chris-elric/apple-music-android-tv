@@ -659,6 +659,13 @@
       toggle(T.t('Показывать следующую песню'), 'nextUp'),
       toggle(T.t('Анимированные миниатюры'), 'motionUi', T.t('Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)')),
       toggle(T.t('Логотип артиста'), 'artistLogo', T.t('Имя в фирменном начертании, если артист загрузил его в Apple Music')),
+      // Animated covers only (music videos have their own quality in the player).
+      h('div', 'sethd', T.t('Качество анимаций')),
+      ...[['thumb', 'Миниатюры (главная и списки)'], ['album', 'Обложка на странице альбома'], ['player', 'Плеер'], ['artist', 'Видео в профиле артиста']].map(([place, label]) => {
+        const [key, def] = T.art2.QUALITY[place];
+        return cycle(T.t(label), key, [['auto', T.t('Автоматически') + ' (' + def + 'p)'],
+          ...['360', '480', '720', '960', '1080', '1440', '2160'].map((p) => [p, p + 'p · ' + T.t('принудительно')])]);
+      }),
       toggle(T.t('Полноэкранная обложка'), 'full'),
       toggle('Dolby Atmos', 'atmos', T.t('Пространственное аудио (E-AC-3 JOC)')),
       cycle(T.t('Качество звука'), 'audioQuality', [
@@ -764,7 +771,7 @@
     if (!T.motionUi || !T.motionUi.on()) return;
     T.motionUi.find(x, 'square').then((url) => {
       if (!url || s.closed) return;
-      s.off.push(T.motionUi.play(side.querySelector('.cover'), url));
+      s.off.push(T.motionUi.play(side.querySelector('.cover'), url, 'album'));
     });
   }
 
@@ -1048,7 +1055,7 @@
       if (T.motionUi && T.motionUi.on()) {
         T.motionUi.find(r, 'wide').then((url) => {
           T.tl && T.tl('artista ' + a.name + ': ' + (url ? 'video encontrado, arranca' : 'sin video animado'));
-          if (url && !s.closed) s.off.push(T.motionUi.play(media, url));
+          if (url && !s.closed) s.off.push(T.motionUi.play(media, url, 'artist'));
         });
       }
       const bioText = T.plain(a.artistBio || fullNotes(a));

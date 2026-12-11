@@ -1019,7 +1019,7 @@
       T.art2.motion(np).then((m) => {
         if (!m) return fallbackStill(key);
         if (itemKey !== key || vidEl || s.el.hidden) return;
-        const v = T.art2.video(m.video, () => { dropVideo(); fallbackStill(key); });
+        const v = T.art2.video(m.video, () => { dropVideo(); fallbackStill(key); }, 'player');
         v.className = 'vid';
         vidEl = v;
         if (std) cvbox.append(v); else s.el.insertBefore(v, s.page.previousSibling || s.page);

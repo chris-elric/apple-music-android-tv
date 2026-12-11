@@ -1050,7 +1050,7 @@ h2 { font-size: 20px; font-weight: 700; margin: 0 48px 2px; color: #fff; letter-
     motionT = setTimeout(async () => {
       const url = await T.motionUi.find(x, 'square');
       if (!url || cur !== el) return;
-      const stop = T.motionUi.play(el.querySelector('.art'), url);
+      const stop = T.motionUi.play(el.querySelector('.art'), url, 'thumb');
       T._unfocus = stop;
       T._unfocusEl = el;
     }, 900);

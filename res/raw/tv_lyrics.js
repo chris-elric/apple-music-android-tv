@@ -13,7 +13,8 @@
 
   // ---------------------------------------------------------------- settings
   const DEF = { mxm: '', extra: 'none', trlang: 'es', delay: 0, explicit: true, anim: true, full: true, atmos: false, audioQuality: 'aac_256', stats: false,
-    videoEngine: 'musickit', subfont: '', verboseDiag: false, videoScale: 'fit', devMenu: false, videoBars: 'black', motionUi: false, artistLogo: false, nextUp: false };
+    videoEngine: 'musickit', subfont: '', verboseDiag: false, videoScale: 'fit', devMenu: false, videoBars: 'black', motionUi: false, artistLogo: false, nextUp: false,
+    motionQThumb: 'auto', motionQAlbum: 'auto', motionQPlayer: 'auto', motionQArtist: 'auto' };
   const cfgVals = {};
   T.cfg = {
     stamp: 0,
@@ -748,13 +749,20 @@
     // plus fragments, often byte ranges of one file); put back together they are an ordinary MP4. The picture size
     // is the smallest that covers the box it is shown in ([need] device pixels), H.264 only. Null when the clip
     // can't be taken this way (TS segments, HEVC only, encrypted, too big): then the streaming path plays it.
-    clip(src, need, maxSize) {
-      // As before 1.4.5: sized to the screen (the Now Playing pane), not to the box it is shown in.
-      // Sized to the screen, at most 1080 px: this is a 1080p panel, and the 2160 px rung (picked when the sum came
-      // out at ~1190) was what the TV could not decode — the old first-start lag.
-      need = Math.min(1080, Math.round(Math.max((window.innerWidth || 1280) * 0.62, window.innerHeight || 720) * (window.devicePixelRatio || 1)));
+    // Settings → Animation quality: per place, Automatic (the defaults below) or a forced height in p.
+    // Automatic: that height if Apple has it, else the nearest below it (never heavier), else the smallest there is.
+    // Forced: that height, else the nearest one there is; never stepped down.
+    QUALITY: { thumb: ['motionQThumb', 720], album: ['motionQAlbum', 960], player: ['motionQPlayer', 1080], artist: ['motionQArtist', 1080] },
+    quality(place) {
+      const q = this.QUALITY[place] || this.QUALITY.player;
+      const v = T.cfg ? T.cfg.get(q[0]) : 'auto';
+      return v && v !== 'auto' ? { p: +v, forced: true, place } : { p: q[1], forced: false, place };
+    },
+    clip(src, want, maxSize) {
+      want = want && want.p ? want : this.quality('player');
+      const need = want.p;
       const cap = maxSize || Infinity;                      // lowered for one clip only, when it proved too heavy
-      const key = src + '#' + need + '#' + cap;
+      const key = src + '#' + need + (want.forced ? 'f' : 'a') + '#' + cap;
       this._clips = this._clips || new Map();
       this._sizeOf = this._sizeOf || new Map();
       const sizeOf = this._sizeOf;
@@ -779,12 +787,16 @@
           }
           const avc = vars.filter((v) => !v.codecs || /avc1|avc3/i.test(v.codecs));
           if (!avc.length) { log('no H.264 rung'); return null; }
-          const size = (v) => Math.max(v.w, v.h);
+          // The height in p: the shorter side (1080 for 1080×1080 and for 1920×1080).
+          const size = (v) => (v.w && v.h ? Math.min(v.w, v.h) : v.h || v.w);
           avc.sort((a, b) => size(a) - size(b) || b.bw - a.bw);
           const fits = avc.filter((x) => size(x) <= cap);
           const pool = fits.length ? fits : [avc[0]];
-          const v = pool.find((x) => size(x) >= need) || pool[pool.length - 1];
+          let v = pool.find((x) => size(x) === need);
+          if (!v && want.forced) v = pool.slice().sort((a, b) => Math.abs(size(a) - need) - Math.abs(size(b) - need) || size(a) - size(b))[0];
+          if (!v) v = pool.filter((x) => size(x) < need).pop() || pool[0];
           chosen = size(v);
+          T.tl && T.tl.first('q-' + src + need + cap, 'portada (' + want.place + '): ' + (want.forced ? 'forzada ' : 'automática ') + need + 'p → usa ' + chosen + 'p (hay ' + [...new Set(avc.map(size))].join(', ') + ')');
           url = v.uri;
           log(v.w + 'x' + v.h + ' for ' + need + ' px');
           pl = await text(url);
@@ -830,7 +842,7 @@
           bufs.push(b);
         }
         log((total / 1e6).toFixed(1) + ' MB in ' + reqs.length + ' parts');
-        T.tl && T.tl('portada: ' + (chosen || '?') + ' px, ' + (total / 1e6).toFixed(1) + ' MB descargados en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
+        T.tl && T.tl('portada: ' + (chosen || '?') + 'p, ' + (total / 1e6).toFixed(1) + ' MB descargados en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
         const u = URL.createObjectURL(new Blob(bufs, { type: 'video/mp4' }));
         sizeOf.set(u, chosen);
         return u;
@@ -847,7 +859,8 @@
     // A looping, muted video element for [src]. Played with hls.js (MediaSource) when the WebView cannot play HLS
     // itself; if it cannot play at all, or drops frames (the guard), [fail] is called once and the still stays.
     // page.js lets the motion host through while this runs.
-    video(src, fail, need) {
+    video(src, fail, place) {
+      const want = T.art2.quality(place || 'player'), need = want;
       const v = document.createElement('video');
       v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = false; v.preload = 'auto'; v.disablePictureInPicture = true;
       v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
@@ -859,12 +872,13 @@
         lowering = true;
         lowered = true;
         const curSize = (T.art2._sizeOf && T.art2._sizeOf.get(blobUrl)) || 0;
-        if (!curSize || curSize <= 720) { T.tl && T.tl('portada: pierde cuadros a ' + curSize + ' px, se queda así'); return; }
+        const floor = want.place === 'thumb' ? want.p : 720;
+        if (want.forced || !curSize || curSize <= floor) { T.tl && T.tl('portada: pierde cuadros a ' + curSize + 'p, se queda así'); return; }
         T.tl && T.tl('portada: pierde ' + dd + '/' + tt + ' cuadros sostenidos a ' + curSize + ' px → un escalón menos (solo este clip)');
         T.art2.clip(src, need, curSize - 1).then((u) => {
           if (dead) return;
           const newSize = u && T.art2._sizeOf.get(u);
-          if (!u || u === blobUrl || (newSize && newSize < 720)) { T.tl && T.tl('portada: sin escalón ≥ 720 px, se queda en ' + curSize + ' px'); return; }
+          if (!u || u === blobUrl || (newSize && newSize < floor)) { T.tl && T.tl('portada: sin escalón ≥ ' + floor + 'p, se queda en ' + curSize + 'p'); return; }
           const at = v.currentTime || 0;
           blobUrl = u;
           v.src = u;
@@ -1048,7 +1062,7 @@
     },
     // Plays [url] muted and looping over [box] (which keeps its still underneath), fading in once it moves.
     // Returns stop().
-    play(box, url) {
+    play(box, url, place) {
       if (!box || !url) return () => {};
       let v = null, stopped = false, tries = 0, again = 0;
       const drop = (el) => { el.style.transition = 'none'; el.classList.remove('on'); el.remove(); };
@@ -1059,7 +1073,7 @@
           if (waited++ < 100) again = setTimeout(start, 100);
           return;
         }
-        const el = T.art2.video(url, () => { drop(el); if (!stopped && tries++ < 2) again = setTimeout(start, 1500); });
+        const el = T.art2.video(url, () => { drop(el); if (!stopped && tries++ < 2) again = setTimeout(start, 1500); }, place);
         v = el;
         el.className = 'mot';
         el.loop = true;
