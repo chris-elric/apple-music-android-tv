@@ -33,6 +33,20 @@ a { color: var(--acc); }
   <p class="sub">Apple Music for Android TV &amp; Google TV — what changed in each version.</p>
   <p><a class="btn" href="https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk">Download the latest APK</a><a class="btn alt" href="https://github.com/chris-elric/apple-music-android-tv/releases">All releases</a></p>
 
+  <article id="v1.4.5">
+    <h2>1.4.5</h2>
+    <div class="date">11 December 2026</div>
+
+    <h3>Animated covers, done differently</h3>
+    <ul>
+      <li>An animated cover is now <b>downloaded once, whole</b>, at the size of the box it is shown in (a small tile takes a small picture; Now Playing a large one), put together into one file in memory and <b>looped by the browser</b> from there — no streaming engine running, no clip cut halfway, nothing fetched again. The same clip seen again (a tile, then its album) comes from memory.</li>
+      <li>The short <b>black flash</b> when a clip stopped is gone: the video is hidden before it is emptied.</li>
+      <li>1.4.4's "start after 6 seconds" is undone (it cut long clips in half and broke the Now Playing cover); the streaming path, used only for clips that can't be taken whole, waits for the whole clip again as before.</li>
+      <li>Album pages no longer decode a full-screen picture for a small cover, which is what made them lag.</li>
+      <li>Artist motion portraits: any animated flavour Apple gives the artist is used, not only the usual names; the names are logged in the developer diagnostics.</li>
+    </ul>
+  </article>
+
   <article id="v1.4.4">
     <h2>1.4.4</h2>
     <div class="date">11 December 2026</div>

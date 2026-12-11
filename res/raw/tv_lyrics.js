@@ -741,20 +741,108 @@
       });
       return this._hls;
     },
+    // The whole clip, downloaded once into one file in memory and looped from there by the browser: no streaming
+    // engine running, nothing cut halfway, nothing fetched again. Apple's animated covers are fMP4 HLS (an init part
+    // plus fragments, often byte ranges of one file); put back together they are an ordinary MP4. The picture size
+    // is the smallest that covers the box it is shown in ([need] device pixels), H.264 only. Null when the clip
+    // can't be taken this way (TS segments, HEVC only, encrypted, too big): then the streaming path plays it.
+    clip(src, need) {
+      need = Math.max(240, Math.min(need || 1080, 1080));
+      const key = src + '#' + need;
+      this._clips = this._clips || new Map();
+      const cache = this._clips;
+      if (cache.has(key)) { const e = cache.get(key); cache.delete(key); cache.set(key, e); return e.p; }
+      const log = (m) => this.log('clip ' + m);
+      const p = (async () => {
+        const text = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('http ' + r.status); return r.text(); };
+        const abs = (u, base) => new URL(u, base).href;
+        let url = src, pl = await text(src);
+        if (/#EXT-X-STREAM-INF/.test(pl)) {
+          const lines = pl.split(/\r?\n/), vars = [];
+          for (let i = 0; i < lines.length; i++) {
+            if (!lines[i].startsWith('#EXT-X-STREAM-INF')) continue;
+            const a = lines[i], res = /RESOLUTION=(\d+)x(\d+)/.exec(a), codecs = (/CODECS="([^"]+)"/.exec(a) || [])[1] || '';
+            const bw = +((/(?:^|[:,])BANDWIDTH=(\d+)/.exec(a) || [])[1] || 0);
+            let j = i + 1;
+            while (j < lines.length && (!lines[j].trim() || lines[j].startsWith('#'))) j++;
+            if (j < lines.length) vars.push({ w: +(res ? res[1] : 0), h: +(res ? res[2] : 0), codecs, bw, uri: abs(lines[j].trim(), src) });
+          }
+          const avc = vars.filter((v) => !v.codecs || /avc1|avc3/i.test(v.codecs));
+          if (!avc.length) { log('no H.264 rung'); return null; }
+          const size = (v) => Math.max(v.w, v.h);
+          avc.sort((a, b) => size(a) - size(b) || b.bw - a.bw);
+          const v = avc.find((x) => size(x) >= need) || avc[avc.length - 1];
+          url = v.uri;
+          log(v.w + 'x' + v.h + ' for ' + need + ' px');
+          pl = await text(url);
+        }
+        if (/#EXT-X-KEY:(?![^\n]*METHOD=NONE)/.test(pl)) { log('encrypted'); return null; }
+        const map = /#EXT-X-MAP:([^\n]+)/.exec(pl);
+        if (!map) { log('no init part (TS)'); return null; }
+        const attr = (s, k) => (new RegExp(k + '="([^"]+)"').exec(s) || [])[1];
+        const parts = [];
+        const range = (br, last) => {
+          if (!br) return null;
+          const [len, off] = br.split('@');
+          const start = off != null ? +off : last;
+          return [start, start + +len - 1];
+        };
+        parts.push({ u: abs(attr(map[1], 'URI'), url), r: range(attr(map[1], 'BYTERANGE'), 0) });
+        const lastEnd = {};
+        let br = null;
+        for (const line of pl.split(/\r?\n/)) {
+          if (line.startsWith('#EXT-X-BYTERANGE:')) { br = line.slice(17).trim(); continue; }
+          if (!line.trim() || line.startsWith('#')) continue;
+          const u = abs(line.trim(), url);
+          const r = range(br, lastEnd[u] || 0);
+          if (r) lastEnd[u] = r[1] + 1;
+          parts.push({ u, r });
+          br = null;
+        }
+        // Byte ranges of one file that run on without a gap are fetched as one request.
+        const reqs = [];
+        for (const q of parts) {
+          const prev = reqs[reqs.length - 1];
+          if (prev && prev.u === q.u && prev.r && q.r && q.r[0] === prev.r[1] + 1) prev.r = [prev.r[0], q.r[1]];
+          else reqs.push({ u: q.u, r: q.r ? q.r.slice() : null });
+        }
+        const bufs = [];
+        let total = 0;
+        for (const q of reqs) {
+          const r = await fetch(q.u, q.r ? { headers: { Range: 'bytes=' + q.r[0] + '-' + q.r[1] } } : undefined);
+          if (!r.ok) throw new Error('http ' + r.status);
+          const b = await r.arrayBuffer();
+          total += b.byteLength;
+          if (total > 90e6) { log('too big'); return null; }
+          bufs.push(b);
+        }
+        log((total / 1e6).toFixed(1) + ' MB in ' + reqs.length + ' parts');
+        return URL.createObjectURL(new Blob(bufs, { type: 'video/mp4' }));
+      })().catch((e) => { log('failed ' + (e && e.message)); cache.delete(key); return null; });
+      cache.set(key, { p });
+      // A few clips are kept; the oldest is let go a minute later (a page may still be showing it).
+      while (cache.size > 6) {
+        const [k, e] = cache.entries().next().value;
+        cache.delete(k);
+        e.p.then((u) => { if (u) setTimeout(() => URL.revokeObjectURL(u), 60000); });
+      }
+      return p;
+    },
     // A looping, muted video element for [src]. Played with hls.js (MediaSource) when the WebView cannot play HLS
     // itself; if it cannot play at all, or drops frames (the guard), [fail] is called once and the still stays.
     // page.js lets the motion host through while this runs.
-    video(src, fail) {
+    video(src, fail, need) {
       const v = document.createElement('video');
       v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = false; v.preload = 'auto'; v.disablePictureInPicture = true;
       v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
       const log = (m) => { T.art2.diag.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (T.art2.diag.length > 30) T.art2.diag.shift(); };
       const native = (on) => { try { window.AmtvNative && window.AmtvNative.motion && window.AmtvNative.motion(on); } catch (e) { /* ignore */ } };
-      let dead = false, engine = null, guard = 0, triedHls = false;
+      let dead = false, engine = null, guard = 0, triedHls = false, blobUrl = null;
       let counted = true;
       const stop = () => {
         clearInterval(guard); try { engine && engine.destroy(); } catch (e) { /* ignore */ } engine = null;
-        try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ }
+        try { v.style.visibility = 'hidden'; v.style.opacity = '0'; } catch (e) { /* ignore */ }
+        try { v.pause(); if (!blobUrl) { v.removeAttribute('src'); v.load(); } } catch (e) { /* ignore */ }
         if (counted) { counted = false; T.art2.live = Math.max(0, (T.art2.live || 1) - 1); }
         if (!T.art2.live) { window.__amtvMotion = false; native(false); }
       };
@@ -788,10 +876,10 @@
           const check = () => {
             const d = isFinite(v.duration) ? v.duration : 0, be = bufEnd();
             if (d && be >= d - 0.35) go('whole clip');
-            else if (be >= 6) go('6 s');
+            else if (be >= 24) go('24 s');
           };
           engine.on(Hls.Events.FRAG_BUFFERED, check);
-          setTimeout(() => { if (!started && !dead) { if (bufEnd() >= 1.5) go('timeout'); else setTimeout(() => go('late'), 6000); } }, 7000);
+          setTimeout(() => { if (!started && !dead) { if (bufEnd() >= 3) go('timeout'); else setTimeout(() => go('late'), 15000); } }, 20000);
           let recovered = 0, stalls = 0, stallAt = [];
           engine.on(Hls.Events.ERROR, (ev, d) => {
             log('hls ' + (d && d.details));
@@ -845,7 +933,7 @@
           engine.attachMedia(v);
         });
       };
-      v.addEventListener('error', () => { log('error ' + (v.error && v.error.code)); if (!engine) { try { v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } useHls(); } });
+      v.addEventListener('error', () => { log('error ' + (v.error && v.error.code)); if (!engine && !blobUrl) { try { v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } useHls(); } });
       v.addEventListener('stalled', () => log('stalled'));
       v.addEventListener('playing', () => log('playing ' + v.videoWidth + 'x' + v.videoHeight));
       let lastDropped = 0, lastTotal = 0, bad = 0;
@@ -858,8 +946,19 @@
       }, 3000);
       // hls.js (MediaSource) whenever it loads: the WebView's own HLS goes through a platform player that loops
       // badly and can paint the whole screen black at the end of the clip.
-      T.art2.hls().then((Hls) => {
+      T.art2.clip(src, need || Math.round(Math.max((window.innerWidth || 1280) * 0.62, window.innerHeight || 720) * (window.devicePixelRatio || 1))).then((u) => {
         if (dead) return;
+        if (u) {
+          blobUrl = u;
+          log('whole clip in memory');
+          v.addEventListener('error', () => { if (!dead) kill('clip error ' + (v.error && v.error.code)); }, { once: true });
+          v.src = u;
+          const pr = v.play(); if (pr && pr.catch) pr.catch(() => {});
+          return;
+        }
+        return T.art2.hls();
+      }).then((Hls) => {
+        if (dead || blobUrl) return;
         if (Hls) return useHls();
         if (v.canPlayType('application/vnd.apple.mpegurl') || v.canPlayType('application/x-mpegURL')) {
           v.src = src;
@@ -877,6 +976,7 @@
   const pickMotion = (ev, list) => {
     if (!ev) return null;
     for (const f of list) { const v = ev[f] && (ev[f].video || ev[f].url); if (v && /\.m3u8/.test(v)) return v; }
+    for (const f of Object.keys(ev)) { const v = ev[f] && (ev[f].video || ev[f].url); if (v && /\.m3u8/.test(v)) return v; }
     return null;
   };
   T.motionUi = {
@@ -888,12 +988,14 @@
       const list = shape === 'wide' ? WIDE : SQUARE;
       const have = pickMotion(a.editorialVideo, list);
       if (have) return have;
+      if (a.editorialVideo) T.art2.log(t + ' ' + x.id + ' motion keys: ' + Object.keys(a.editorialVideo).join(','));
       const kind = /artists/.test(t) ? 'artists' : /albums/.test(t) ? 'albums' : /playlists/.test(t) ? 'playlists' : '';
       if (!kind || /^(l|p|r|i)\./.test(x.id) && kind !== 'playlists') return null;   // library items: no motion
       if (kind === 'playlists' && !/^pl\./.test(x.id)) return null;
       try {
         const r = await T.api('/v1/catalog/{sf}/' + kind + '/' + x.id, { extend: 'editorialVideo' }, 30 * 60e3);
         const ev = r && r.data && r.data[0] && r.data[0].attributes && r.data[0].attributes.editorialVideo;
+        T.art2.log(kind + ' ' + x.id + ' motion: ' + (ev ? Object.keys(ev).join(',') : 'none'));
         return pickMotion(ev, list);
       } catch (e) { return null; }
     },
@@ -905,7 +1007,9 @@
       const drop = (el) => { el.style.transition = 'none'; el.classList.remove('on'); el.remove(); };
       const start = () => {
         if (stopped || !box.isConnected) return;
-        const el = T.art2.video(url, () => { drop(el); if (!stopped && tries++ < 2) again = setTimeout(start, 1500); });
+        const r = box.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+        const need = Math.round(Math.max(r.width, r.height, 200) * dpr * 1.1);
+        const el = T.art2.video(url, () => { drop(el); if (!stopped && tries++ < 2) again = setTimeout(start, 1500); }, need);
         v = el;
         el.className = 'mot';
         el.loop = true;
