@@ -109,7 +109,7 @@
 .btn.fbox .q { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 8px; }
 /* the buttons over a list: Play with its word, the others round icons that open into their label when focused */
 .btns.acts { justify-content: flex-start; align-items: center; gap: 8px; padding: 8px 0 10px; }
-.btns.acts > .btn { transform-origin: left center; transition: background .18s, color .18s, padding .25s ease, height .25s ease, box-shadow .18s; }
+.btns.acts > .btn { transform-origin: left center; transition: background .18s, color .18s, padding .26s cubic-bezier(.3,.7,.3,1), height .26s cubic-bezier(.3,.7,.3,1), box-shadow .18s; }
 .btns.acts > .btn.focus { transform: none; }
 .btns.acts > .btn.red { height: 42px; }
 .btns.acts > .btn.red.focus { height: 48px; padding: 0 22px 0 18px; }
@@ -119,9 +119,9 @@
 .btn.ico { height: 42px; min-width: 42px; padding: 0 13px; gap: 0; justify-content: center; box-sizing: border-box;
   transition: transform .18s, background .18s, color .18s, padding .25s ease; }
 .btn.ico .ic { font-size: 17px; }
-.btn.ico .lb { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width .28s ease, opacity .2s ease, margin .28s ease; }
+.btn.ico .lb { max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width .26s cubic-bezier(.3,.7,.3,1), opacity .2s ease, margin .26s cubic-bezier(.3,.7,.3,1); }
 .btn.ico.focus { padding: 0 18px 0 15px; }
-.btn.ico.focus .lb { max-width: 200px; opacity: 1; margin-left: 8px; }
+.btn.ico.focus .lb { max-width: var(--lbw, 120px); opacity: 1; margin-left: 8px; }
 .btns.finding > :not(.fbox) { display: none; }
 .btns.finding .fbox { flex: 0 1 300px; justify-content: flex-start; padding: 0 20px; }
 .msg.nofind { margin: 8px 48px; }
@@ -441,6 +441,13 @@
   // ---- Find in a list (album, playlist, library section): OK turns the button into a field, the TV keyboard
   // comes up, and onQuery gets the text as it is typed (accents and case ignored). Back/↑/↓ leave the field.
   const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  // A round button's label opens to exactly its own width, so the one closing and the one opening move together.
+  const fitLabel = (el) => {
+    const lb = el.querySelector('.lb, .q');
+    if (lb) el.style.setProperty('--lbw', Math.ceil(lb.scrollWidth) + 'px');
+  };
+  T.fitLabel = fitLabel;
+
   function findButton(onQuery) {
     const input = h('input', { type: 'search', enterkeyhint: 'search', autocomplete: 'off', spellcheck: 'false',
       placeholder: T.t('Найти в списке') });
@@ -448,7 +455,7 @@
       ? [T.icon('search'), h('span', 'q', input.value.trim())]
       : [T.icon('search'), h('span', 'lb', T.t('Найти'))]);
     let editing = false, timer = 0;
-    const btn = h('div', { class: 'btn ico f fbox', onok: () => {
+    const btn = h('div', { class: 'btn ico f fbox', onfocus: fitLabel, onok: () => {
       if (!editing) {
         editing = true;
         btn.replaceChildren(T.icon('search'), input);
@@ -778,13 +785,13 @@
   // opt.list: the song list to search in (adds a Find button); opt.artist: the album's artist (a button to their page).
   function actions(x, tracks, opt) {
     opt = opt || {};
-    const ico = (icon, label, run) => h('div', { class: 'btn ico f', onok: run }, T.icon(icon), h('span', 'lb', label));
+    const ico = (icon, label, run) => h('div', { class: 'btn ico f', onok: run, onfocus: fitLabel }, T.icon(icon), h('span', 'lb', label));
     return h('div', 'btns acts row',
       h('div', { class: 'btn red f', onok: () => T.play(x) }, T.icon('play'), T.t('Слушать')),
       ico('shuffle', T.t('Перемешать'), () => T.play(x, { shuffle: true })),
       opt.artist ? ico('person', T.t('Артист'), () => T.open('artist', { item: opt.artist })) : null,
       opt.list ? findButton((q) => filterRows(opt.list, q)) : null,
-      opt.info && opt.info._sheet ? h('div', { class: 'btn ico f info', onok: () => opt.info._sheet() }, T.icon('info'), h('span', 'lb', T.t('Описание'))) : null,
+      opt.info && opt.info._sheet ? h('div', { class: 'btn ico f info', onok: () => opt.info._sheet(), onfocus: fitLabel }, T.icon('info'), h('span', 'lb', T.t('Описание'))) : null,
       ico('more', T.t('Ещё'), () => T.itemMenu(x)));
   }
 
@@ -829,7 +836,7 @@
               setNotes(side, album, Object.assign({}, a, { editorialNotes: na.editorialNotes, description: na.description }));
               const row = s.page.querySelector('.btns.acts');
               if (row && side._sheet && !row.querySelector('.info')) {
-                const b = h('div', { class: 'btn ico f info', onok: () => side._sheet() }, T.icon('info'), h('span', 'lb', T.t('Описание')));
+                const b = h('div', { class: 'btn ico f info', onok: () => side._sheet(), onfocus: fitLabel }, T.icon('info'), h('span', 'lb', T.t('Описание')));
                 const more = row.lastElementChild;
                 row.insertBefore(b, more);
               }
