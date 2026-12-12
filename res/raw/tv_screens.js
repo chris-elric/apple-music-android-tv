@@ -994,15 +994,23 @@
   function cleanLogo(art) {
     const tries = [];
     const add = (label, url) => { if (url && !tries.some((t) => t.url === url)) tries.push({ label, url }); };
-    add('png', logoUrl(art, '', 'png'));
-    add('bb.png', logoUrl(art, 'bb', 'png'));
-    add('bb.webp', logoUrl(art, 'bb', 'webp'));
-    const m = /^https:\/\/is\d-ssl\.mzstatic\.com\/image\/thumb\/(.+?\.(?:png|webp|jpe?g))\//i.exec(art.url || '');
-    if (m) {                                                   // the source file the thumbnails are made from
-      add('original', 'https://a1.mzstatic.com/r1000/0/' + m[1]);
+    // Some templates come with the ending already fixed (".../{w}x{h}bb.jpg"): a JPEG has no transparency, so the
+    // last segment is rewritten here rather than through the template's {c}/{f}.
+    const base = logoUrl(art, 'bb', 'png');
+    const seg = /^(.*\/)(\d+)x(\d+)[^/]*$/.exec(base || '');
+    if (seg) {
+      const [, dir, w, hh] = seg;
+      add('png', dir + w + 'x' + hh + '.png');
+      add('bb.png', dir + w + 'x' + hh + 'bb.png');
+      add('bb.webp', dir + w + 'x' + hh + 'bb.webp');
+    } else add('png', base);
+    // The source file the thumbnails are made from (any type; one the browser can't open just fails).
+    const m = /^https:\/\/is\d-ssl\.mzstatic\.com\/image\/thumb\/(.+)\/[^/]+$/i.exec(art.url || '');
+    if (m) {
       add('original-us', 'https://a5.mzstatic.com/us/r1000/0/' + m[1]);
+      add('original', 'https://a1.mzstatic.com/r1000/0/' + m[1]);
     }
-    const log = [];
+    const log = ['plantilla …' + String(art.url || '').split('/').slice(-2).join('/').slice(-48)];
     const load = (url) => new Promise((done) => {
       const im = new Image();
       im.crossOrigin = 'anonymous';
