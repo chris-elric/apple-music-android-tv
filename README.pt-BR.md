@@ -16,7 +16,7 @@
 
 [Instale em 5 minutos](#instalação) · [Controle remoto](#usando-com-o-controle-remoto) · [Perguntas frequentes](#perguntas-frequentes) · [Como funciona](#como-funciona)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="Tela Reproduzindo do encore em uma TV">
+<img src="docs/screenshots/now_playing.jpg" width="820" alt="Tela Reproduzindo do encore em uma TV">
 
 </div>
 
@@ -40,16 +40,12 @@ O **encore** dá à sua TV um app do Apple Music de verdade:
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/browse.jpg" alt="Explorar: seleções editoriais do Apple Music em uma TV"> | <img src="docs/screenshots/radio.jpg" alt="Rádio: estações ao vivo Apple Music 1, Hits e Country"> |
-| **Explorar** — seleções editoriais da Apple, lançamentos, paradas | **Rádio** — Apple Music 1, Hits, Country e programas |
-| <img src="docs/screenshots/now_calm.jpg" alt="Reproduzindo: só capa, título e artista"> | <img src="docs/screenshots/now_lyrics.jpg" alt="Reproduzindo com a letra sincronizada palavra por palavra"> |
-| **Reproduzindo** — visual tranquilo, os controles aparecem com qualquer tecla | **Letra** — palavra por palavra, desativada por padrão |
-| <img src="docs/screenshots/album.jpg" alt="Página de álbum com a lista de faixas e os botões Reproduzir/Aleatório"> | <img src="docs/screenshots/artist.jpg" alt="Página de artista com biografia e músicas populares"> |
-| **Álbum** — faixas populares marcadas, Reproduzir / Aleatório | **Artista** — biografia, músicas populares, álbuns, artistas semelhantes |
-| <img src="docs/screenshots/search.jpg" alt="Resultados de busca de artistas e músicas"> | <img src="docs/screenshots/menu.jpg" alt="Menu ao segurar OK: Reproduzir a Seguir, Reproduzir por Último, Adicionar à Biblioteca"> |
-| **Buscar** — com o teclado na tela da TV | **Segurar OK** — Reproduzir a Seguir, Reproduzir por Último, Adicionar à Biblioteca, Estação |
-| <img src="docs/screenshots/settings.jpg" alt="Ajustes: modo site, idioma, finalizar sessão"> | <img src="docs/screenshots/splash.jpg" alt="Tela de abertura mostrando o que está carregando"> |
-| **Ajustes** — idioma, modo site, finalizar sessão | **Tela de abertura** — diz o que está fazendo |
+| <img src="docs/screenshots/home.jpg" alt="Início: ouvidos recentemente e mais ouvidos em uma TV"> | <img src="docs/screenshots/album.jpg" alt="Página de álbum com Reproduzir e botões redondos Aleatório, Artista, Buscar, Descrição e Mais"> |
+| **Início** — ouvidos recentemente e o que você mais ouve | **Álbum** — Reproduzir, Aleatório, o artista, **Buscar**, a descrição |
+| <img src="docs/screenshots/album_more.jpg" alt="Página de álbum com seus videoclipes e Mais do artista"> | <img src="docs/screenshots/artist.jpg" alt="Página de artista com o logo sobre o retrato animado"> |
+| **Mais do álbum** — vídeos, Mais de, Aparece em | **Artista** — o próprio logo e o retrato animado |
+| <img src="docs/screenshots/video.jpg" alt="Videoclipe no player integrado com Qualidade, Imagem e Legendas"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Videoclipe com legendas personalizadas"> |
+| **Videoclipes** — player integrado, qualidade e imagem | **Legendas** — no seu estilo, sobre o vídeo |
 
 *As capturas de tela mostram a interface em inglês; em uma TV configurada em português, ela aparece em português.*
 

@@ -16,7 +16,7 @@
 
 [5 分钟完成安装](#安装) · [遥控器操作](#用遥控器操作) · [常见问题](#常见问题) · [工作原理](#工作原理)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="电视上的 encore“播放中”界面">
+<img src="docs/screenshots/now_playing.jpg" width="820" alt="电视上的 encore“播放中”界面">
 
 </div>
 
@@ -40,16 +40,12 @@
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/browse.jpg" alt="新发现：电视上的 Apple Music 编辑精选"> | <img src="docs/screenshots/radio.jpg" alt="广播：Apple Music 1、Hits 和 Country 直播电台"> |
-| **新发现**：Apple 编辑精选、新音乐、排行榜 | **广播**：Apple Music 1、Hits、Country 及电台节目 |
-| <img src="docs/screenshots/now_calm.jpg" alt="播放中：只显示封面、歌名和艺人"> | <img src="docs/screenshots/now_lyrics.jpg" alt="播放中，显示逐字同步的歌词"> |
-| **播放中**：简洁画面，按任意键显示控制按钮 | **歌词**：逐字同步，默认关闭 |
-| <img src="docs/screenshots/album.jpg" alt="专辑页面，带曲目列表及“播放”/“随机播放”按钮"> | <img src="docs/screenshots/artist.jpg" alt="艺人页面，带简介和热门歌曲"> |
-| **专辑**：热门曲目有标记，可“播放”/“随机播放” | **艺人**：简介、热门歌曲、专辑、类似艺人 |
-| <img src="docs/screenshots/search.jpg" alt="艺人和歌曲的搜索结果"> | <img src="docs/screenshots/menu.jpg" alt="长按 OK 菜单：插播、最后播放、添加到资料库"> |
-| **搜索**：使用电视的屏幕键盘 | **长按 OK**：插播、最后播放、添加到资料库、创建电台 |
-| <img src="docs/screenshots/settings.jpg" alt="设置：网页模式、语言、退出登录"> | <img src="docs/screenshots/splash.jpg" alt="启动画面，显示正在载入的内容"> |
-| **设置**：语言、网页模式、退出登录 | **启动画面**：显示当前正在做什么 |
+| <img src="docs/screenshots/home.jpg" alt="主页：电视上的最近播放和最常听"> | <img src="docs/screenshots/album.jpg" alt="带“播放”和圆形“随机播放”“艺人”“查找”“简介”“更多”按钮的专辑页面"> |
+| **主页** — 最近播放和你最常听的内容 | **专辑** — 播放、随机播放、艺人、**查找**、简介 |
+| <img src="docs/screenshots/album_more.jpg" alt="带音乐视频和该艺人更多作品的专辑页面"> | <img src="docs/screenshots/artist.jpg" alt="动态人像上叠加艺人标志的艺人页面"> |
+| **专辑更多内容** — 视频、更多来自、收录于 | **艺人** — 专属标志和动态人像 |
+| <img src="docs/screenshots/video.jpg" alt="内置播放器中的音乐视频，带画质、画面和字幕选项"> | <img src="docs/screenshots/video_subtitles.jpg" alt="带自定义样式字幕的音乐视频"> |
+| **音乐视频** — 内置播放器、画质和画面 | **字幕** — 你的样式，叠加在视频上 |
 
 *截图中是英文界面；在语言设为简体中文的电视上，界面就是简体中文。*
 

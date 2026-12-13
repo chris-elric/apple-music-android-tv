@@ -16,7 +16,7 @@
 
 [Installation en 5 minutes](#installation) · [La télécommande](#utilisation-avec-la-télécommande) · [Questions fréquentes](#questions-fréquentes) · [Fonctionnement](#fonctionnement)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="L’écran Lecture en cours d’encore sur une TV">
+<img src="docs/screenshots/now_playing.jpg" width="820" alt="L’écran Lecture en cours d’encore sur une TV">
 
 </div>
 
@@ -40,16 +40,12 @@ Elle est gratuite, open source et ne contient **aucun bidouillage** : elle fait 
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/browse.jpg" alt="Explorer : les sélections éditoriales d’Apple Music sur une TV"> | <img src="docs/screenshots/radio.jpg" alt="Radio : les stations en direct Apple Music 1, Hits et Country"> |
-| **Explorer** — les sélections d’Apple, nouveautés, classements | **Radio** — Apple Music 1, Hits, Country et émissions |
-| <img src="docs/screenshots/now_calm.jpg" alt="Lecture en cours : pochette, titre et artiste seulement"> | <img src="docs/screenshots/now_lyrics.jpg" alt="Lecture en cours avec les paroles synchronisées mot à mot"> |
-| **Lecture en cours** — vue sobre, les commandes apparaissent à n’importe quelle touche | **Paroles** — mot à mot, désactivées par défaut |
-| <img src="docs/screenshots/album.jpg" alt="Page d’album avec la liste des morceaux et les boutons Lire / Aléatoire"> | <img src="docs/screenshots/artist.jpg" alt="Page d’artiste avec biographie et meilleurs morceaux"> |
-| **Album** — morceaux populaires repérés, Lire / Aléatoire | **Artiste** — biographie, meilleurs morceaux, albums, artistes similaires |
-| <img src="docs/screenshots/search.jpg" alt="Résultats de recherche d’artistes et de morceaux"> | <img src="docs/screenshots/menu.jpg" alt="Menu OK maintenu : Lire ensuite, Lire en dernier, Ajouter à la bibliothèque"> |
-| **Rechercher** — avec le clavier à l’écran de la TV | **OK maintenu** — Lire ensuite, Lire en dernier, Ajouter à la bibliothèque, Station |
-| <img src="docs/screenshots/settings.jpg" alt="Réglages : mode site web, langue, déconnexion"> | <img src="docs/screenshots/splash.jpg" alt="Écran de démarrage qui indique ce qui se charge"> |
-| **Réglages** — langue, mode site web, déconnexion | **Écran de démarrage** — indique ce qu’il fait |
+| <img src="docs/screenshots/home.jpg" alt="Accueil : écouté récemment et le plus écouté sur un téléviseur"> | <img src="docs/screenshots/album.jpg" alt="Page d’album avec Lecture et boutons ronds Aléatoire, Artiste, Rechercher, Description et Plus"> |
+| **Accueil** — écouté récemment et ce que vous écoutez le plus | **Album** — Lecture, Aléatoire, l’artiste, **Rechercher**, la description |
+| <img src="docs/screenshots/album_more.jpg" alt="Page d’album avec ses clips et Plus de l’artiste"> | <img src="docs/screenshots/artist.jpg" alt="Page d’artiste avec son logo sur le portrait animé"> |
+| **Autour de l’album** — ses clips, Plus de, Figure sur | **Artiste** — son propre logo et son portrait animé |
+| <img src="docs/screenshots/video.jpg" alt="Clip dans le lecteur intégré avec Qualité, Image et Sous-titres"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Clip avec sous-titres personnalisés"> |
+| **Clips** — lecteur intégré, qualité et image | **Sous-titres** — à votre style, sur la vidéo |
 
 *Les captures montrent l’interface en anglais ; sur une TV en français, elle est en français.*
 

@@ -16,7 +16,7 @@
 
 [Instalación en 5 minutos](#instalación) · [El control remoto](#uso-con-el-control-remoto) · [Preguntas frecuentes](#preguntas-frecuentes) · [Cómo funciona](#cómo-funciona)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="Pantalla En reproducción de encore en un televisor">
+<img src="docs/screenshots/now_playing.jpg" width="820" alt="Pantalla En reproducción de encore en un televisor">
 
 </div>
 
@@ -41,24 +41,12 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/browse.jpg" alt="Explorar: secciones editoriales de Apple Music en un televisor"> | <img src="docs/screenshots/radio.jpg" alt="Radio: estaciones en vivo Apple Music 1, Hits y Country"> |
-| **Explorar** — selecciones de los editores de Apple, música nueva, listas de éxitos | **Radio** — Apple Music 1, Hits, Country y programas |
-| <img src="docs/screenshots/now_calm.jpg" alt="En reproducción: solo portada, título y artista"> | <img src="docs/screenshots/now_lyrics.jpg" alt="En reproducción con la letra sincronizada palabra por palabra"> |
-| **En reproducción** — vista tranquila; los controles aparecen al presionar cualquier botón | **Letra** — palabra por palabra, desactivada de forma predeterminada |
-| <img src="docs/screenshots/album.jpg" alt="Página de álbum con Reproducir, Aleatorio, el artista y Buscar en la lista"> | <img src="docs/screenshots/artist.jpg" alt="Página de artista con foto a todo lo ancho, biografía y top canciones"> |
-| **Álbum** — canciones populares marcadas, Reproducir / Aleatorio | **Artista** — biografía, top canciones, álbumes, artistas similares |
-| <img src="docs/screenshots/video.jpg" alt="Video musical en el reproductor integrado con Calidad, Formato de imagen y Subtítulos"> | <img src="docs/screenshots/video_picture.jpg" alt="Menú Formato de imagen: Original, Zoom, Estirar"> |
-| **Videos musicales** — hasta 1080p, subtítulos con tu estilo | **Formato de imagen** — proporción original, zoom o estirar |
-| <img src="docs/screenshots/atmos.jpg" alt="En reproducción de una canción en Dolby Atmos con estadísticas"> | <img src="docs/screenshots/diagnostics.jpg" alt="Diagnóstico detallado de reproducción sobre un video"> |
-| **Dolby Atmos y Lossless** — con estadísticas de reproducción | **Diagnóstico** — pasos DRM y errores, cuando lo necesites |
-| <img src="docs/screenshots/search.jpg" alt="Resultados de búsqueda de artistas y canciones"> | <img src="docs/screenshots/menu.jpg" alt="Menú al mantener presionado OK: Reproducir a continuación, Reproducir al final, Agregar a la biblioteca"> |
-| **Buscar** — con el teclado en pantalla del televisor | **Mantener presionado OK** — Reproducir a continuación, Reproducir al final, Agregar a la biblioteca, Crear estación |
-| <img src="docs/screenshots/settings.jpg" alt="Configuración: modo sitio web, idioma, cerrar sesión"> | <img src="docs/screenshots/splash.jpg" alt="Pantalla de arranque con el nuevo aspecto de encore"> |
-| **Configuración** — idioma, modo sitio web, cerrar sesión | **Pantalla de arranque** — indica lo que está haciendo |
-
-<!-- CAPTURAS: album.jpg, artist.jpg, video.jpg, video_picture.jpg, atmos.jpg, diagnostics.jpg y splash.jpg son maquetas
-     hechas con la interfaz (tools/mock_screens.py) y títulos inventados; reemplázalas por capturas reales del televisor
-     (JPEG 1920×1080, mismos nombres de archivo). -->
+| <img src="docs/screenshots/home.jpg" alt="Inicio: escuchado recientemente y lo que más escuchas en un televisor"> | <img src="docs/screenshots/album.jpg" alt="Página de álbum con Reproducir y los botones redondos Aleatorio, Artista, Buscar, Descripción y Más"> |
+| **Inicio** — lo escuchado recientemente y lo que más escuchas | **Álbum** — Reproducir, Aleatorio, el artista, **Buscar**, la descripción |
+| <img src="docs/screenshots/album_more.jpg" alt="Página de álbum con sus videos musicales y Más del artista"> | <img src="docs/screenshots/artist.jpg" alt="Página de artista con su logotipo sobre el retrato animado"> |
+| **Más del álbum** — sus videos, Más de, Aparece en | **Artista** — su propio logotipo y su retrato animado |
+| <img src="docs/screenshots/video.jpg" alt="Video musical en el reproductor integrado con Calidad, Imagen y Subtítulos"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Video musical con subtítulos personalizados"> |
+| **Videos musicales** — reproductor integrado, calidad e imagen | **Subtítulos** — con tu estilo, sobre el video |
 
 *Las capturas muestran la interfaz en inglés; en un televisor configurado en español, la interfaz aparece en español.*
 

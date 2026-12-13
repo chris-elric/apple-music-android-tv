@@ -16,7 +16,7 @@
 
 [Installation in 5 Minuten](#installation) · [Fernbedienung](#bedienung-mit-der-fernbedienung) · [Häufige Fragen](#häufige-fragen) · [So funktioniert es](#so-funktioniert-es)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="Encore-Bildschirm „Jetzt läuft“ auf einem Fernseher">
+<img src="docs/screenshots/now_playing.jpg" width="820" alt="Encore-Bildschirm „Jetzt läuft“ auf einem Fernseher">
 
 </div>
 
@@ -40,16 +40,12 @@ encore ist kostenlos, Open Source und enthält **keine Hacks**: Unter der Haube 
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/browse.jpg" alt="Entdecken: redaktionelle Rubriken von Apple Music auf einem Fernseher"> | <img src="docs/screenshots/radio.jpg" alt="Radio: die Live-Sender Apple Music 1, Hits und Country"> |
-| **Entdecken** – Apples redaktionelle Auswahl, neue Musik, Charts | **Radio** – Apple Music 1, Hits, Country und Sendungen |
-| <img src="docs/screenshots/now_calm.jpg" alt="Jetzt läuft: nur Cover, Titel und Künstler"> | <img src="docs/screenshots/now_lyrics.jpg" alt="Jetzt läuft mit wortgenau synchronisierten Liedtexten"> |
-| **Jetzt läuft** – ruhige Ansicht, die Steuerelemente erscheinen bei jedem Tastendruck | **Liedtexte** – Wort für Wort, standardmäßig aus |
-| <img src="docs/screenshots/album.jpg" alt="Albumseite mit Titelliste und den Buttons Wiedergeben/Zufällig"> | <img src="docs/screenshots/artist.jpg" alt="Künstlerseite mit Biografie und Top-Titeln"> |
-| **Album** – beliebte Titel markiert, Wiedergeben / Zufällig | **Künstler** – Biografie, Top-Titel, Alben, ähnliche Künstler:innen |
-| <img src="docs/screenshots/search.jpg" alt="Suchergebnisse für Künstler und Titel"> | <img src="docs/screenshots/menu.jpg" alt="Menü bei gedrückt gehaltenem OK: Nächster Titel, Zuletzt wiedergeben, Zur Mediathek hinzufügen"> |
-| **Suchen** – mit der Bildschirmtastatur des Fernsehers | **OK gedrückt halten** – Nächster Titel, Zuletzt wiedergeben, Zur Mediathek hinzufügen, Sender erstellen |
-| <img src="docs/screenshots/settings.jpg" alt="Einstellungen: Website-Modus, Sprache, Abmelden"> | <img src="docs/screenshots/splash.jpg" alt="Ladebildschirm, der zeigt, was gerade geladen wird"> |
-| **Einstellungen** – Sprache, Website-Modus, Abmelden | **Ladebildschirm** – zeigt, was gerade passiert |
+| <img src="docs/screenshots/home.jpg" alt="Start: zuletzt gehört und meistgehört auf einem Fernseher"> | <img src="docs/screenshots/album.jpg" alt="Albumseite mit Wiedergabe und runden Tasten für Zufall, Künstler, Suchen, Beschreibung und Mehr"> |
+| **Start** — zuletzt gehört und was du am meisten hörst | **Album** — Wiedergabe, Zufall, Künstler, **Suchen**, Beschreibung |
+| <img src="docs/screenshots/album_more.jpg" alt="Albumseite mit Musikvideos und Mehr vom Künstler"> | <img src="docs/screenshots/artist.jpg" alt="Künstlerseite mit Logo über dem bewegten Porträt"> |
+| **Mehr zum Album** — Videos, Mehr von, Enthalten in | **Künstler** — eigenes Logo und bewegtes Porträt |
+| <img src="docs/screenshots/video.jpg" alt="Musikvideo im integrierten Player mit Qualität, Bild und Untertiteln"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Musikvideo mit gestalteten Untertiteln"> |
+| **Musikvideos** — integrierter Player, Qualität und Bild | **Untertitel** — in deinem Stil, über dem Video |
 
 *Die Screenshots zeigen die englische Oberfläche; auf einem Fernseher mit deutscher Systemsprache ist sie auf Deutsch.*
 

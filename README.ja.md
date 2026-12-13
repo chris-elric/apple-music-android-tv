@@ -16,7 +16,7 @@
 
 [5 分でインストール](#インストール) · [リモコン操作](#リモコンでの操作) · [よくある質問](#よくある質問) · [しくみ](#しくみ)
 
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="テレビに表示された encore の「再生中」画面">
+<img src="docs/screenshots/now_playing.jpg" width="820" alt="テレビに表示された encore の「再生中」画面">
 
 </div>
 
@@ -40,16 +40,12 @@
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/browse.jpg" alt="「見つける」：テレビに表示された Apple Music 編集部のおすすめ"> | <img src="docs/screenshots/radio.jpg" alt="「ラジオ」：Apple Music 1、Hits、Country のライブラジオ"> |
-| **見つける** — Apple 編集部のおすすめ、新着ミュージック、チャート | **ラジオ** — Apple Music 1、Hits、Country とラジオ番組 |
-| <img src="docs/screenshots/now_calm.jpg" alt="「再生中」：アートワーク、曲名、アーティスト名だけの表示"> | <img src="docs/screenshots/now_lyrics.jpg" alt="単語単位で同期する歌詞を表示した「再生中」画面"> |
-| **再生中** — 落ち着いた表示。どのキーを押してもコントロールが現れます | **歌詞** — 単語単位で同期、初期設定ではオフ |
-| <img src="docs/screenshots/album.jpg" alt="曲リストと「再生」「シャッフル」ボタンのあるアルバムページ"> | <img src="docs/screenshots/artist.jpg" alt="バイオグラフィとトップソングのあるアーティストページ"> |
-| **アルバム** — 人気の曲に印、「再生」/「シャッフル」 | **アーティスト** — バイオグラフィ、トップソング、アルバム、同じタイプのアーティスト |
-| <img src="docs/screenshots/search.jpg" alt="アーティストと曲の検索結果"> | <img src="docs/screenshots/menu.jpg" alt="OK 長押しメニュー：「次に再生」「最後に再生」「ライブラリに追加」"> |
-| **検索** — テレビの画面キーボードで入力 | **OK 長押し** — 次に再生、最後に再生、ライブラリに追加、ステーション |
-| <img src="docs/screenshots/settings.jpg" alt="「設定」：Webサイトモード、言語、サインアウト"> | <img src="docs/screenshots/splash.jpg" alt="読み込み中の内容を表示する起動画面"> |
-| **設定** — 言語、Webサイトモード、サインアウト | **起動画面** — いま何をしているかを表示 |
+| <img src="docs/screenshots/home.jpg" alt="ホーム：テレビに表示された最近再生した項目とよく聴く項目"> | <img src="docs/screenshots/album.jpg" alt="「再生」と丸い「シャッフル」「アーティスト」「検索」「説明」「その他」ボタンのあるアルバムページ"> |
+| **ホーム** — 最近再生した項目とよく聴く項目 | **アルバム** — 再生、シャッフル、アーティスト、**検索**、説明 |
+| <img src="docs/screenshots/album_more.jpg" alt="ミュージックビデオとアーティストのその他の作品が並ぶアルバムページ"> | <img src="docs/screenshots/artist.jpg" alt="動くポートレートの上にロゴを表示したアーティストページ"> |
+| **アルバムをもっと** — ビデオ、その他の作品、収録作品 | **アーティスト** — 独自のロゴと動くポートレート |
+| <img src="docs/screenshots/video.jpg" alt="画質・画面・字幕を選べる内蔵プレーヤーのミュージックビデオ"> | <img src="docs/screenshots/video_subtitles.jpg" alt="スタイルを設定した字幕付きのミュージックビデオ"> |
+| **ミュージックビデオ** — 内蔵プレーヤー、画質と画面 | **字幕** — 好みのスタイルで映像の上に |
 
 *スクリーンショットは英語のインターフェイスです。テレビの言語が日本語なら、インターフェイスも日本語で表示されます。*
 

@@ -16,8 +16,7 @@
 
 [Install in 5 minutes](#install) · [Changelog](https://chris-elric.github.io/apple-music-android-tv/changelog.html) · [Remote controls](#using-it-with-the-remote) · [FAQ](#faq) · [How it works](#how-it-works)
 
-<!-- SCREENSHOT: hero image (Now Playing with controls) — docs/screenshots/now_controls.jpg -->
-<img src="docs/screenshots/now_controls.jpg" width="820" alt="encore Now Playing screen on a TV">
+<img src="docs/screenshots/now_playing.jpg" width="820" alt="encore Now Playing screen on a TV">
 
 </div>
 
@@ -42,24 +41,12 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/browse.jpg" alt="Browse: Apple Music editorial shelves on a TV"> | <img src="docs/screenshots/radio.jpg" alt="Radio: Apple Music 1, Hits and Country live stations"> |
-| **Browse** — Apple's editorial picks, new music, charts | **Radio** — Apple Music 1, Hits, Country and shows |
-| <img src="docs/screenshots/now_calm.jpg" alt="Now Playing: cover, title and artist only"> | <img src="docs/screenshots/now_lyrics.jpg" alt="Now Playing with word-synced lyrics"> |
-| **Now Playing** — calm view, controls appear on any key | **Lyrics** — word-by-word, off by default |
-| <img src="docs/screenshots/album.jpg" alt="Album page with Play, Shuffle, the artist and Find in this list"> | <img src="docs/screenshots/artist.jpg" alt="Artist page with a full-width photo, bio and top songs"> |
-| **Album** — Play / Shuffle, the artist, **Find** in the list | **Artist** — full-width photo, bio, top songs, albums |
-| <img src="docs/screenshots/video.jpg" alt="Music video in the built-in player with Quality, Picture and Subtitles"> | <img src="docs/screenshots/video_picture.jpg" alt="Picture menu: Original, Zoom, Stretch"> |
-| **Music videos** — up to 1080p, your subtitle style | **Picture** — original proportions, zoom or stretch |
-| <img src="docs/screenshots/atmos.jpg" alt="Now Playing a Dolby Atmos song with playback statistics"> | <img src="docs/screenshots/diagnostics.jpg" alt="Detailed playback diagnostics over a video"> |
-| **Dolby Atmos & Lossless** — with playback statistics | **Diagnostics** — DRM steps and errors, on demand |
-| <img src="docs/screenshots/search.jpg" alt="Search results for artists and songs"> | <img src="docs/screenshots/menu.jpg" alt="Hold OK menu: Play Next, Play Last, Add to Library"> |
-| **Search** — with the TV's on-screen keyboard | **Hold OK** — Play Next, Play Last, Add to Library, Station |
-| <img src="docs/screenshots/settings.jpg" alt="Settings: website mode, language, sign out"> | <img src="docs/screenshots/splash.jpg" alt="Start screen showing what is loading"> |
-| **Settings** — language, website mode, sign out | **Start screen** — the new encore look |
-
-<!-- SCREENSHOTS: album.jpg, artist.jpg, video.jpg, video_picture.jpg, atmos.jpg, diagnostics.jpg and splash.jpg are mock-ups
-     built from the interface (tools/mock_screens.py) with invented titles; replace them with real captures from the TV
-     (1920×1080 JPEG, same file names). -->
+| <img src="docs/screenshots/home.jpg" alt="Home: recently played and most played on a TV"> | <img src="docs/screenshots/album.jpg" alt="Album page with Play and round Shuffle, Artist, Find, Description and More buttons"> |
+| **Home** — recently played and what you play most | **Album** — Play, Shuffle, the artist, **Find**, the description |
+| <img src="docs/screenshots/album_more.jpg" alt="Album page with its music videos and More by the artist"> | <img src="docs/screenshots/artist.jpg" alt="Artist page with the artist logo over the motion portrait"> |
+| **More on the album** — its videos, More by, Appears on | **Artist** — the artist's own logo and motion portrait |
+| <img src="docs/screenshots/video.jpg" alt="Music video in the built-in player with Quality, Picture and Subtitles"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Music video with styled subtitles"> |
+| **Music videos** — built-in player, quality and picture | **Subtitles** — in your style, over the video |
 
 ## Features
 
