@@ -44,8 +44,10 @@ Elle est gratuite, open source et ne contient **aucun bidouillage** : elle fait 
 | **Accueil** — écouté récemment et ce que vous écoutez le plus | **Album** — Lecture, Aléatoire, l’artiste, **Rechercher**, la description |
 | <img src="docs/screenshots/album_more.jpg" alt="Page d’album avec ses clips et Plus de l’artiste"> | <img src="docs/screenshots/artist.jpg" alt="Page d’artiste avec son logo sur le portrait animé"> |
 | **Autour de l’album** — ses clips, Plus de, Figure sur | **Artiste** — son propre logo et son portrait animé |
-| <img src="docs/screenshots/video.jpg" alt="Clip dans le lecteur intégré avec Qualité, Image et Sous-titres"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Clip avec sous-titres personnalisés"> |
-| **Clips** — lecteur intégré, qualité et image | **Sous-titres** — à votre style, sur la vidéo |
+| <img src="docs/screenshots/now_controls.jpg" alt="À l’écoute avec les commandes, le sélecteur Pochette &#124; Vidéo et les paroles traduites"> | <img src="docs/screenshots/video.jpg" alt="Clip dans le lecteur intégré avec Qualité, Image et Sous-titres"> |
+| **À l’écoute** — commandes, Pochette \| Vidéo, paroles traduites | **Clips** — lecteur intégré, qualité et image |
+| <img src="docs/screenshots/video_subtitles.jpg" alt="Clip avec sous-titres personnalisés"> | |
+| **Sous-titres** — à votre style, sur la vidéo | |
 
 *Les captures montrent l’interface en anglais ; sur une TV en français, elle est en français.*
 

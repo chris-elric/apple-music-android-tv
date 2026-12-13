@@ -44,8 +44,10 @@ O **encore** dá à sua TV um app do Apple Music de verdade:
 | **Início** — ouvidos recentemente e o que você mais ouve | **Álbum** — Reproduzir, Aleatório, o artista, **Buscar**, a descrição |
 | <img src="docs/screenshots/album_more.jpg" alt="Página de álbum com seus videoclipes e Mais do artista"> | <img src="docs/screenshots/artist.jpg" alt="Página de artista com o logo sobre o retrato animado"> |
 | **Mais do álbum** — vídeos, Mais de, Aparece em | **Artista** — o próprio logo e o retrato animado |
-| <img src="docs/screenshots/video.jpg" alt="Videoclipe no player integrado com Qualidade, Imagem e Legendas"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Videoclipe com legendas personalizadas"> |
-| **Videoclipes** — player integrado, qualidade e imagem | **Legendas** — no seu estilo, sobre o vídeo |
+| <img src="docs/screenshots/now_controls.jpg" alt="Reproduzindo com controles, a chave Capa &#124; Vídeo e a letra traduzida"> | <img src="docs/screenshots/video.jpg" alt="Videoclipe no player integrado com Qualidade, Imagem e Legendas"> |
+| **Reproduzindo** — controles, Capa \| Vídeo, letra traduzida | **Videoclipes** — player integrado, qualidade e imagem |
+| <img src="docs/screenshots/video_subtitles.jpg" alt="Videoclipe com legendas personalizadas"> | |
+| **Legendas** — no seu estilo, sobre o vídeo | |
 
 *As capturas de tela mostram a interface em inglês; em uma TV configurada em português, ela aparece em português.*
 

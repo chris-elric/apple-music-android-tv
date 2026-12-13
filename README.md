@@ -45,8 +45,10 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 | **Home** — recently played and what you play most | **Album** — Play, Shuffle, the artist, **Find**, the description |
 | <img src="docs/screenshots/album_more.jpg" alt="Album page with its music videos and More by the artist"> | <img src="docs/screenshots/artist.jpg" alt="Artist page with the artist logo over the motion portrait"> |
 | **More on the album** — its videos, More by, Appears on | **Artist** — the artist's own logo and motion portrait |
-| <img src="docs/screenshots/video.jpg" alt="Music video in the built-in player with Quality, Picture and Subtitles"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Music video with styled subtitles"> |
-| **Music videos** — built-in player, quality and picture | **Subtitles** — in your style, over the video |
+| <img src="docs/screenshots/now_controls.jpg" alt="Now Playing with controls, the Cover &#124; Video switch and translated lyrics"> | <img src="docs/screenshots/video.jpg" alt="Music video in the built-in player with Quality, Picture and Subtitles"> |
+| **Now Playing** — controls, Cover \| Video, translated lyrics | **Music videos** — built-in player, quality and picture |
+| <img src="docs/screenshots/video_subtitles.jpg" alt="Music video with styled subtitles"> | |
+| **Subtitles** — in your style, over the video | |
 
 ## Features
 

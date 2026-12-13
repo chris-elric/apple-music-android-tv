@@ -44,8 +44,10 @@ encore ist kostenlos, Open Source und enthält **keine Hacks**: Unter der Haube 
 | **Start** — zuletzt gehört und was du am meisten hörst | **Album** — Wiedergabe, Zufall, Künstler, **Suchen**, Beschreibung |
 | <img src="docs/screenshots/album_more.jpg" alt="Albumseite mit Musikvideos und Mehr vom Künstler"> | <img src="docs/screenshots/artist.jpg" alt="Künstlerseite mit Logo über dem bewegten Porträt"> |
 | **Mehr zum Album** — Videos, Mehr von, Enthalten in | **Künstler** — eigenes Logo und bewegtes Porträt |
-| <img src="docs/screenshots/video.jpg" alt="Musikvideo im integrierten Player mit Qualität, Bild und Untertiteln"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Musikvideo mit gestalteten Untertiteln"> |
-| **Musikvideos** — integrierter Player, Qualität und Bild | **Untertitel** — in deinem Stil, über dem Video |
+| <img src="docs/screenshots/now_controls.jpg" alt="Wiedergabe mit Steuerung, dem Schalter Cover &#124; Video und übersetztem Songtext"> | <img src="docs/screenshots/video.jpg" alt="Musikvideo im integrierten Player mit Qualität, Bild und Untertiteln"> |
+| **Wiedergabe** — Steuerung, Cover \| Video, übersetzter Text | **Musikvideos** — integrierter Player, Qualität und Bild |
+| <img src="docs/screenshots/video_subtitles.jpg" alt="Musikvideo mit gestalteten Untertiteln"> | |
+| **Untertitel** — in deinem Stil, über dem Video | |
 
 *Die Screenshots zeigen die englische Oberfläche; auf einem Fernseher mit deutscher Systemsprache ist sie auf Deutsch.*
 

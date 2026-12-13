@@ -45,8 +45,10 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 | **Inicio** — lo escuchado recientemente y lo que más escuchas | **Álbum** — Reproducir, Aleatorio, el artista, **Buscar**, la descripción |
 | <img src="docs/screenshots/album_more.jpg" alt="Página de álbum con sus videos musicales y Más del artista"> | <img src="docs/screenshots/artist.jpg" alt="Página de artista con su logotipo sobre el retrato animado"> |
 | **Más del álbum** — sus videos, Más de, Aparece en | **Artista** — su propio logotipo y su retrato animado |
-| <img src="docs/screenshots/video.jpg" alt="Video musical en el reproductor integrado con Calidad, Imagen y Subtítulos"> | <img src="docs/screenshots/video_subtitles.jpg" alt="Video musical con subtítulos personalizados"> |
-| **Videos musicales** — reproductor integrado, calidad e imagen | **Subtítulos** — con tu estilo, sobre el video |
+| <img src="docs/screenshots/now_controls.jpg" alt="En reproducción con controles, el interruptor Portada &#124; Video y la letra traducida"> | <img src="docs/screenshots/video.jpg" alt="Video musical en el reproductor integrado con Calidad, Imagen y Subtítulos"> |
+| **En reproducción** — controles, Portada \| Video, letra traducida | **Videos musicales** — reproductor integrado, calidad e imagen |
+| <img src="docs/screenshots/video_subtitles.jpg" alt="Video musical con subtítulos personalizados"> | |
+| **Subtítulos** — con tu estilo, sobre el video | |
 
 *Las capturas muestran la interfaz en inglés; en un televisor configurado en español, la interfaz aparece en español.*
 

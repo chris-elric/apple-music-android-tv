@@ -44,8 +44,10 @@
 | **主页** — 最近播放和你最常听的内容 | **专辑** — 播放、随机播放、艺人、**查找**、简介 |
 | <img src="docs/screenshots/album_more.jpg" alt="带音乐视频和该艺人更多作品的专辑页面"> | <img src="docs/screenshots/artist.jpg" alt="动态人像上叠加艺人标志的艺人页面"> |
 | **专辑更多内容** — 视频、更多来自、收录于 | **艺人** — 专属标志和动态人像 |
-| <img src="docs/screenshots/video.jpg" alt="内置播放器中的音乐视频，带画质、画面和字幕选项"> | <img src="docs/screenshots/video_subtitles.jpg" alt="带自定义样式字幕的音乐视频"> |
-| **音乐视频** — 内置播放器、画质和画面 | **字幕** — 你的样式，叠加在视频上 |
+| <img src="docs/screenshots/now_controls.jpg" alt="带控制按钮、“封面 &#124; 视频”切换和歌词翻译的“播放中”界面"> | <img src="docs/screenshots/video.jpg" alt="内置播放器中的音乐视频，带画质、画面和字幕选项"> |
+| **播放中** — 控制按钮、封面 \| 视频、歌词翻译 | **音乐视频** — 内置播放器、画质和画面 |
+| <img src="docs/screenshots/video_subtitles.jpg" alt="带自定义样式字幕的音乐视频"> | |
+| **字幕** — 你的样式，叠加在视频上 | |
 
 *截图中是英文界面；在语言设为简体中文的电视上，界面就是简体中文。*
 
