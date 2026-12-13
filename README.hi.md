@@ -9,6 +9,8 @@
 [![APK डाउनलोड करें](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=APK%20%E0%A4%A1%E0%A4%BE%E0%A4%89%E0%A4%A8%E0%A4%B2%E0%A5%8B%E0%A4%A1%20%E0%A4%95%E0%A4%B0%E0%A5%87%E0%A4%82&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![लाइसेंस: MIT](https://img.shields.io/badge/license-MIT-333?style=for-the-badge)](LICENSE)
+&nbsp;
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-%E0%A4%B8%E0%A4%AE%E0%A4%B0%E0%A5%8D%E0%A4%A5%E0%A4%A8-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/chriz_elric)
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) · **हिन्दी** · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
@@ -280,6 +282,10 @@ node tools/cdp.mjs shot screen.png             # या chrome://inspect मे�
 ## क़ानूनी जानकारी
 
 encore एक स्वतंत्र ओपन-सोर्स प्रोजेक्ट है, **जो Apple Inc. से संबद्ध नहीं है, और न ही Apple Inc. द्वारा अधिकृत या समर्थित है।** Apple, Apple Music और Apple ID, Apple Inc. के ट्रेडमार्क हैं, जिनका इस्तेमाल यहाँ सिर्फ़ यह बताने के लिए किया गया है कि ऐप किसके साथ काम करता है। encore में Apple के फ़ॉन्ट, आइकन या लोगो शामिल नहीं हैं, यह DRM में न तो बदलाव करता है और न ही उसे बायपास करता है, और इसके लिए एक वैध Apple Music सब्सक्रिप्शन ज़रूरी है। स्क्रीनशॉट में दिखाया गया ऐल्बम आर्टवर्क उसके मालिकों का है और सिर्फ़ उदाहरण के तौर पर दिखाया गया है।
+
+## प्रोजेक्ट का समर्थन करें
+
+अगर encore आपके काम का है, तो आप मुझे यहाँ एक कॉफ़ी दे सकते हैं: [Ko-fi](https://ko-fi.com/chriz_elric) ☕
 
 ## लाइसेंस
 

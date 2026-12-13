@@ -9,6 +9,8 @@
 [![下载 APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=%E4%B8%8B%E8%BD%BD%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![许可证：MIT](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-333?style=for-the-badge)](LICENSE)
+&nbsp;
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-%E6%94%AF%E6%8C%81-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/chriz_elric)
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [日本語](README.ja.md) · **简体中文**
 
@@ -280,6 +282,10 @@ node tools/cdp.mjs shot screen.png             # 或在 chrome://inspect 中调�
 ## 法律声明
 
 encore 是一个独立的开源项目，**与 Apple Inc. 没有关联，也未经 Apple Inc. 授权或认可。** Apple、Apple Music 和 Apple ID 是 Apple Inc. 的商标，此处仅用于说明本应用的适用对象。encore 不包含 Apple 的字体、图标或标志，不修改也不规避 DRM，并且需要有效的 Apple Music 订阅。截图中的专辑封面归其所有者所有，仅用于示意。
+
+## 支持本项目
+
+如果 encore 对你有帮助，可以在这里请我喝杯咖啡： [Ko-fi](https://ko-fi.com/chriz_elric) ☕
 
 ## 许可证
 

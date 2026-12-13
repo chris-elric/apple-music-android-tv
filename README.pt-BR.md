@@ -9,6 +9,8 @@
 [![Baixar APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=Baixar%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-333?style=for-the-badge)](LICENSE)
+&nbsp;
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Apoiar-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/chriz_elric)
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · **Português** · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
@@ -280,6 +282,10 @@ Mantenha os textos mais ou menos do tamanho dos em inglês: a barra superior e o
 ## Aviso legal
 
 O encore é um projeto independente de código aberto, **não afiliado à Apple Inc. nem autorizado ou endossado por ela.** Apple, Apple Music e Apple ID são marcas comerciais da Apple Inc., usadas aqui apenas para descrever com o que o app funciona. O encore não inclui fontes, ícones nem logotipos da Apple, não modifica nem contorna DRM e exige uma assinatura válida do Apple Music. As capas de álbuns nas capturas de tela pertencem aos seus proprietários e são mostradas a título de ilustração.
+
+## Apoie o projeto
+
+Se o encore é útil para você, pode me pagar um café no [Ko-fi](https://ko-fi.com/chriz_elric) ☕
 
 ## Licença
 

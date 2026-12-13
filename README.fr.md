@@ -9,6 +9,8 @@
 [![Télécharger l’APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=T%C3%A9l%C3%A9charger%20l%E2%80%99APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![Licence : MIT](https://img.shields.io/badge/licence-MIT-333?style=for-the-badge)](LICENSE)
+&nbsp;
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Soutenir-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/chriz_elric)
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Français** · [Português](README.pt-BR.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
@@ -280,6 +282,10 @@ Gardez des textes à peu près aussi longs que l’anglais : la barre du haut et
 ## Mentions légales
 
 encore est un projet open source indépendant, **ni affilié à Apple Inc., ni autorisé, ni approuvé par Apple Inc.** Apple, Apple Music et Apple ID sont des marques d’Apple Inc., citées ici seulement pour décrire ce avec quoi l’appli fonctionne. encore n’inclut ni les polices, ni les icônes, ni les logos d’Apple, ne modifie ni ne contourne les DRM, et demande un abonnement Apple Music valide. Les pochettes d’albums des captures d’écran appartiennent à leurs propriétaires et servent d’illustration.
+
+## Soutenir le projet
+
+Si encore vous est utile, vous pouvez m’offrir un café sur [Ko-fi](https://ko-fi.com/chriz_elric) ☕
 
 ## Licence
 

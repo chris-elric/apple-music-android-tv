@@ -9,6 +9,8 @@
 [![APK をダウンロード](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=APK%20%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
 [![ライセンス：MIT](https://img.shields.io/badge/%E3%83%A9%E3%82%A4%E3%82%BB%E3%83%B3%E3%82%B9-MIT-333?style=for-the-badge)](LICENSE)
+&nbsp;
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-%E6%94%AF%E6%8F%B4%E3%81%99%E3%82%8B-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/chriz_elric)
 
 [English](README.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · **日本語** · [简体中文](README.zh-CN.md)
 
@@ -280,6 +282,10 @@ node tools/cdp.mjs shot screen.png             # または chrome://inspect で�
 ## 法的事項
 
 encore は独立したオープンソースプロジェクトであり、**Apple Inc. と提携しておらず、Apple Inc. から許可も承認も受けていません。** Apple、Apple Music、Apple ID は Apple Inc. の商標であり、ここではこのアプリが何と連携して動作するかを説明するためにのみ使用しています。encore は Apple のフォント、アイコン、ロゴを含まず、DRM を改変したり回避したりせず、有効な Apple Music のサブスクリプションを必要とします。スクリーンショット内のアルバムアートワークはそれぞれの所有者に帰属し、説明のために表示しています。
+
+## プロジェクトを支援
+
+encore が役に立ったら、こちらでコーヒーをおごってください: [Ko-fi](https://ko-fi.com/chriz_elric) ☕
 
 ## ライセンス
 
