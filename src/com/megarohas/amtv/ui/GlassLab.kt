@@ -56,6 +56,16 @@ object GlassLab {
             cornerRadius = dp(36f); setStroke(1, Theme.white(.2f))
         }, dp(36f), ShadowSpec.css(17f, 53f, .36f), null)
         lab.addView(foot, FrameLayout.LayoutParams(dp(600f).toInt(), dp(150f).toInt(), Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(40f).toInt(); bottomMargin = dp(40f).toInt() })
+        // probes: the recorded picture and its blurred copy drawn small at the bottom left (are they there at all?)
+        fun probe(which: Int) = object : View(a) {
+            override fun onDraw(c: android.graphics.Canvas) {
+                val n = when (which) { 0 -> Gpu.content; 1 -> Gpu.light; else -> Gpu.heavy } ?: return
+                if (c !is android.graphics.RecordingCanvas) return
+                c.save(); c.scale(width / n.width.toFloat(), height / n.height.toFloat()); c.drawRenderNode(n); c.restore()
+                postInvalidateDelayed(200)
+            }
+        }
+        for (k in 0..2) lab.addView(probe(k), FrameLayout.LayoutParams(dp(150f).toInt(), dp(84f).toInt(), Gravity.BOTTOM).apply { leftMargin = dp(10f + k * 160f).toInt(); bottomMargin = dp(10f).toInt() })
         Tv.root.addView(lab, FrameLayout.LayoutParams(-1, -1))
         // whatever the app puts on top later (splash, sign-in) goes under the bench
         for (ms in listOf(500L, 1500L, 3000L, 5000L)) lab.postDelayed({ lab.bringToFront(); lab.elevation = 1000f }, ms)

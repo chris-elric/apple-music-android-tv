@@ -209,7 +209,8 @@ internal object Gpu {
     private var lastRec = 0L
     private var trailing = false
     private val vis = Rect()
-    private var content: android.graphics.RenderNode? = null
+    var content: android.graphics.RenderNode? = null
+        private set
     var light: android.graphics.RenderNode? = null
         private set
     var heavy: android.graphics.RenderNode? = null
