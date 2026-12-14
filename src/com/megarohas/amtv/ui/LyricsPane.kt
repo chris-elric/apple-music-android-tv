@@ -297,6 +297,7 @@ class LyricsPane(
                 if (l.words.isNotEmpty() && l.words.all { it.s >= 0 }) main.text = words(l.words, false)
                 else main.text = l.body
                 addView(main, LayoutParams(-1, -2))
+                alignCjk(main)
                 fillExtras()
             }
             paint()
@@ -347,6 +348,23 @@ class LyricsPane(
                 if (b.tr.isNotEmpty()) xl(b.tr, s * .6f * .78f, .18f)
             }
             paint()
+        }
+
+        /**
+         * A line that starts with a Japanese, Chinese or Korean character: such glyphs sit further in from the left
+         * of their box than Latin ones, so the line looked indented against its romanization and translation. The
+         * line is moved left by the difference (measured on the glyph itself).
+         */
+        private fun alignCjk(tv: TextView) {
+            if (l.duet) return
+            val txt = tv.text?.toString().orEmpty().trimStart()
+            if (txt.isEmpty() || txt.codePointAt(0) < 0x2E80) return
+            val b = android.graphics.Rect()
+            val n = Character.charCount(txt.codePointAt(0))
+            tv.paint.getTextBounds(txt, 0, n, b)
+            val latin = tv.textSize * .036f                      // SF Pro's own left bearing, what the other lines show
+            val off = b.left - latin
+            if (off > 1f) tv.translationX = -off
         }
 
         fun dimColor(bg: Boolean): Int = when {

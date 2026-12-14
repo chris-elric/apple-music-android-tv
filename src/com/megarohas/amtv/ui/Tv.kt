@@ -312,27 +312,73 @@ object Tv {
         return s
     }
 
+    /**
+     * How a screen arrives. Tabs slide sideways the way the tab bar is read (left/right), a page opened from a
+     * card comes forward (scales up from 96.5 %, rises a little) while the one behind recedes, Back does the
+     * reverse, Now Playing settles from a slight zoom, a video fades in over black; a rebuild just appears.
+     */
+    enum class Tr { NONE, TAB_LEFT, TAB_RIGHT, PUSH, POP, NOW, FADE }
+    private val TAB_ORDER = listOf("now", "home", "browse", "radio", "library", "search", "settings")
+    private val ease = android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)
+    private val easeOut = android.view.animation.PathInterpolator(.4f, 0f, 1f, 1f)
+
+    private fun rest(v: View) { v.animate().cancel(); v.alpha = 1f; v.translationX = 0f; v.translationY = 0f; v.scaleX = 1f; v.scaleY = 1f }
+
+    private fun animateIn(v: View, tr: Tr): Long {
+        rest(v)
+        val d = Theme.dp(1f)
+        val a = v.animate().alpha(1f).translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setInterpolator(ease)
+        val ms = when (tr) {
+            Tr.TAB_LEFT, Tr.TAB_RIGHT -> { v.alpha = 0f; v.translationX = (if (tr == Tr.TAB_RIGHT) 44f else -44f) * d; 340L }
+            Tr.PUSH -> { v.alpha = 0f; v.scaleX = .965f; v.scaleY = .965f; v.translationY = 18f * d; 360L }
+            Tr.POP -> { v.alpha = 0f; v.scaleX = 1.025f; v.scaleY = 1.025f; 320L }
+            Tr.NOW -> { v.alpha = 0f; v.scaleX = 1.035f; v.scaleY = 1.035f; 380L }
+            Tr.FADE -> { v.alpha = 0f; 420L }
+            Tr.NONE -> 0L
+        }
+        if (ms > 0) a.setDuration(ms).withLayer().start() else a.cancel()
+        return ms
+    }
+
+    private fun animateOut(v: View, tr: Tr): Long {
+        v.animate().cancel()
+        val d = Theme.dp(1f)
+        val a = v.animate().alpha(0f).setInterpolator(easeOut)
+        val ms = when (tr) {
+            Tr.TAB_LEFT, Tr.TAB_RIGHT -> { a.translationX((if (tr == Tr.TAB_RIGHT) -28f else 28f) * d); 240L }
+            Tr.PUSH -> { a.scaleX(1.02f).scaleY(1.02f); 260L }
+            Tr.POP -> { a.scaleX(.965f).scaleY(.965f).translationY(18f * d); 260L }
+            Tr.NOW -> { a.scaleX(.985f).scaleY(.985f); 260L }
+            Tr.FADE -> 300L
+            Tr.NONE -> 0L
+        }
+        if (ms > 0) a.setDuration(ms).withLayer().start() else { a.cancel(); v.alpha = 0f }
+        return ms
+    }
+
     private var fadeT: Runnable? = null
-    private fun show(s: Screen, focusIt: Boolean) {
+    private fun show(s: Screen, focusIt: Boolean, tr: Tr = Tr.FADE) {
         val prev = shownScreen?.takeIf { it !== s && it.el.parent != null && it.el.visibility == View.VISIBLE }
         prev?.onHide?.invoke()
         shownScreen = s
         Async.cancel(fadeT)
         for (i in 0 until stage.childCount) {
             val v = stage.getChildAt(i)
-            v.animate().cancel()
-            if (v !== s.el && v !== prev?.el) v.visibility = View.GONE
+            if (v !== s.el && v !== prev?.el) { rest(v); v.visibility = View.GONE }
         }
         s.el.visibility = View.VISIBLE
-        s.el.alpha = 1f
+        rest(s.el)
         backdropVisible(s.name != "video")
         tint(s.tint ?: s.focusEl?.tint ?: "#2c3048")
-        if (prev != null) {
-            s.el.bringToFront()
-            s.el.alpha = 0f
-            s.el.animate().alpha(1f).setDuration(250).setInterpolator(DecelerateInterpolator()).start()
+        if (prev != null && tr != Tr.NONE) {
+            // Back: the page leaving stays on top while it recedes; otherwise the new one comes in over the old
+            if (tr == Tr.POP) prev.el.bringToFront() else s.el.bringToFront()
+            val inMs = animateIn(s.el, tr)
+            val outMs = animateOut(prev.el, tr)
             val p = prev
-            fadeT = Async.later(270) { if (shownScreen !== p) p.el.visibility = View.GONE }
+            fadeT = Async.later(max(inMs, outMs) + 30) { if (shownScreen !== p) { p.el.visibility = View.GONE; rest(p.el) } }
+        } else if (prev != null) {
+            prev.el.visibility = View.GONE
         }
         nav.bringToFront(); toastView.bringToFront(); layer.bringToFront(); busyView.bringToFront()
         Overlays.front()
@@ -357,6 +403,7 @@ object Tv {
 
     fun tab(id: String, focusContent: Boolean = false) {
         cancelOpen()
+        val t0 = tab
         if (id == "now") nav.showNow(true)
         if (id != tab) {
             val t = tab
@@ -365,7 +412,13 @@ object Tv {
             if (stacks[id] == null) stacks[id] = mutableListOf(make(id, emptyMap()))
             nav.select(id)
         }
-        show(active()!!, focusContent || !inNav())
+        val tr = when {
+            t0 == null || t0 == id -> Tr.FADE
+            id == "now" || t0 == "now" -> Tr.NOW
+            TAB_ORDER.indexOf(id) > TAB_ORDER.indexOf(t0) -> Tr.TAB_RIGHT
+            else -> Tr.TAB_LEFT
+        }
+        show(active()!!, focusContent || !inNav(), tr)
     }
 
     fun rebuildTab(id: String) {
@@ -407,7 +460,7 @@ object Tv {
             if (tab == home && !s.shown && !s.closed) {
                 s.shown = true
                 stacks[tab!!]!!.add(s)
-                show(s, true)
+                show(s, true, if (name == "video") Tr.FADE else Tr.PUSH)
             }
         }
         if (s.readyEarly) { reveal(); return s }
@@ -433,8 +486,8 @@ object Tv {
         val st = tab?.let { stacks[it] }
         if (st != null && st.size > 1) {
             val old = st.removeAt(st.size - 1)
-            show(active()!!, true)
-            Async.later(300) { drop(old) }
+            show(active()!!, true, if (old.name == "video") Tr.FADE else Tr.POP)
+            Async.later(360) { drop(old) }
             return true
         }
         if (inNav() && tab == "home") return false

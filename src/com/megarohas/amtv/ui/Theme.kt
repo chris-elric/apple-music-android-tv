@@ -47,7 +47,12 @@ object Theme {
          */
         fun withFallback(name: String, weight: Int, ask: Int): Typeface? = if (android.os.Build.VERSION.SDK_INT < 29) null else try {
             val f = android.graphics.fonts.Font.Builder(c.assets, "fonts/SF-Pro-Display-$name.otf").setWeight(weight).build()
+            // Japanese: Apple's own SF Pro JP at the same weight (what Apple Music shows lyrics in); then the system
+            val jp = try {
+                android.graphics.fonts.FontFamily.Builder(android.graphics.fonts.Font.Builder(c.assets, "fonts/SF-Pro-JP-$name.otf").setWeight(weight).build()).build()
+            } catch (e: Throwable) { null }
             Typeface.CustomFallbackBuilder(android.graphics.fonts.FontFamily.Builder(f).build())
+                .apply { if (jp != null) addCustomFallback(jp) }
                 .setSystemFallback("sans-serif")
                 .setStyle(android.graphics.fonts.FontStyle(ask, android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT))
                 .build()
