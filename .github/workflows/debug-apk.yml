@@ -55,7 +55,7 @@ jobs:
             unzip -q "$RUNNER_TEMP/kotlinc.zip" -d "$HOME"
           fi
           echo "$HOME/kotlinc/bin" >> "$GITHUB_PATH"
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/js" esbuild@0.24.0
           echo "ESBUILD=$RUNNER_TEMP/js/node_modules/esbuild" >> "$GITHUB_ENV"
           echo "NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
@@ -82,8 +82,11 @@ jobs:
             && cp "$RUNNER_TEMP/hls.min.js" assets/web/hls.min.js \
             && echo "hls.js 1.5.17 in use" || echo "keeping the bundled hls.js"
 
-      - name: Create temporary Android debug keystore
+      - name: Signing key (the repository's own key if set, so test builds install over each other)
+        env:
+          KS_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/debug.keystore"; echo "using the repository key"; exit 0; fi
           keytool -genkeypair -v \
             -keystore "$RUNNER_TEMP/debug.keystore" \
             -storepass android \

@@ -43,7 +43,8 @@ NDK       ?= $(firstword $(ANDROID_NDK_LATEST_HOME) $(ANDROID_NDK_HOME) $(ANDROI
 NDK_BIN   := $(NDK)/toolchains/llvm/prebuilt/$(shell uname -s | tr A-Z a-z)-x86_64/bin
 RUST_ABIS := arm64-v8a:aarch64-linux-android:aarch64-linux-android29-clang \
              armeabi-v7a:armv7-linux-androideabi:armv7a-linux-androideabi29-clang \
-             x86_64:x86_64-linux-android:x86_64-linux-android29-clang
+             x86_64:x86_64-linux-android:x86_64-linux-android29-clang \
+             x86:i686-linux-android:i686-linux-android29-clang
 
 MEDIA3_VER := 1.5.1
 LIBS_DIR   := libs

@@ -41,7 +41,7 @@ jobs:
             unzip -q "$RUNNER_TEMP/kotlinc.zip" -d "$HOME"
           fi
           echo "$HOME/kotlinc/bin" >> "$GITHUB_PATH"
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/js" esbuild@0.24.0
           echo "ESBUILD=$RUNNER_TEMP/js/node_modules/esbuild" >> "$GITHUB_ENV"
           echo "NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
