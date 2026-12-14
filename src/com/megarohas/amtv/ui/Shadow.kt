@@ -48,6 +48,7 @@ object Shadows {
         val r = if (radius < 0) -1f else min(radius, min(w, h) / 2f)
         val key = "$w:$h:${(r * 2).roundToInt()}:${(blur * 2).roundToInt()}"
         cache.get(key)?.let { return it }
+        val t0 = System.nanoTime()
         return try {
             val b = Bitmap.createBitmap(w + 2 * p, h + 2 * p, Bitmap.Config.ALPHA_8)
             val cv = Canvas(b)
@@ -57,6 +58,7 @@ object Shadows {
             val rf = RectF(p.toFloat(), p.toFloat(), (p + w).toFloat(), (p + h).toFloat())
             if (r < 0) cv.drawOval(rf, maskP) else cv.drawRoundRect(rf, r, r, maskP)
             cache.put(key, b)
+            if (Gpu.perfLog) android.util.Log.i("amtv.glass", "shadow ${w}x$h blur ${blur.toInt()}: %.1f ms".format((System.nanoTime() - t0) / 1e6))
             b
         } catch (e: Throwable) { null }
     }

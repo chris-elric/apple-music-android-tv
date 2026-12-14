@@ -111,6 +111,8 @@ object GlassLab {
         var mv: MotionView? = null
         fun screen() {
             n++
+            val tb = System.nanoTime()
+            holder.post { android.util.Log.i("amtv.glass", "screen build %.1f ms".format((System.nanoTime() - tb) / 1e6)) }
             // a moving cover under the tab bar, replaced with each screen (as an artist page's portrait is)
             mv?.let { it.stop(); lab.removeView(it) }
             mv = MotionView(a, dp(20f)).also { m ->
