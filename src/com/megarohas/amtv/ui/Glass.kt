@@ -37,11 +37,7 @@ object Glass {
     /** The two strengths, in CSS px: a surface takes the one nearest its own blur. */
     const val LIGHT_CSS = 20f
     const val HEAVY_CSS = 38f
-    /**
-     * How strong the page's blur(N px) really looked on the TV: its WebView drew the backdrop far less blurred than
-     * N px (through the tab bar the buildings of a video stayed recognisable, through the player's panel the
-     * lyrics stayed readable) — about a tenth. That light blur over the moving picture is what read as liquid glass.
-     */
+    /** The page's blur(N px) as it is (checked on an emulator against Chrome drawing the same CSS). */
     const val STRENGTH = 1f
 
     @Volatile var light: Bitmap? = null
@@ -204,7 +200,7 @@ object Glass {
  */
 internal object Gpu {
     val ok = android.os.Build.VERSION.SDK_INT >= 31
-    const val K = 2f                                            // the picture at half size (the blur is light: no less)
+    const val K = 4f                                            // the picture at a quarter size: blurred this much, no loss
     private const val MIN_GAP = 50L                             // at most 20 new pictures a second
     private var lastRec = 0L
     private var trailing = false
@@ -366,7 +362,6 @@ class GlassDrawable(
         c.save()
         c.clipPath(clip)
         val node = if (Gpu.ok && c is android.graphics.RecordingCanvas) (if (heavy) Gpu.heavy else Gpu.light) ?: Gpu.light else null
-        if (Gpu.drawLog++ < 6) android.util.Log.i("amtv.glass", "draw rc=${c is android.graphics.RecordingCanvas} hw=${c.isHardwareAccelerated} node=${node != null} cls=${c.javaClass.name}")
         if (node != null) {
             // the live picture, placed where this surface is on screen (its own scale and every parent's move undone)
             toGlobal.reset(); host.transformMatrixToGlobal(toGlobal)    // it multiplies into the matrix given: reset first
