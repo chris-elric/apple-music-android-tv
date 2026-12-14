@@ -150,7 +150,7 @@ object Artist {
             val views = ArrayList<View?>()
             views.add(hero)
             if (bio.isNotEmpty()) views.add(label(bio, 12.5f, 400, Theme.white(.7f), 2).apply {
-                setLineSpacing(0f, 1.5f)
+                Theme.lineHeight(this, 1.5f)
                 ellipsize = TextUtils.TruncateAt.END
                 maxWidth = dp(760)
                 setPadding(dp(48), 0, dp(48), dp(16))
@@ -233,7 +233,7 @@ object Artist {
         val nameBox = FrameLayout(c)
         val nameView = label(name, 54f, 700, Color.WHITE, 2).apply {
             letterSpacing = -1f / 54f
-            setLineSpacing(0f, 1.04f)
+            Theme.lineHeight(this, 1.04f)
             ellipsize = TextUtils.TruncateAt.END
             setShadowLayer(Theme.dp(18f), 0f, Theme.dp(2f), Theme.black(.45f))
         }

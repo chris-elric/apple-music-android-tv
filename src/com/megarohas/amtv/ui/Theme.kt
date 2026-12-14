@@ -63,6 +63,24 @@ object Theme {
     const val BASE = 0xFF0C0C0E.toInt()
     const val FOCUS_ROW = 0xF5FFFAF2.toInt()        // rgba(255,250,242,.96)
 
+    /**
+     * CSS `line-height: <mult>`: lines [mult] × the font size apart. Android's own multiplier scales the font's
+     * line height instead (SF Pro's is 1.19× its size), which spread every wrapped text a fifth of a line further
+     * than the page. Set after the size and typeface (and again if the size changes).
+     */
+    fun lineHeight(tv: TextView, mult: Float) {
+        val px = Math.round(tv.textSize * mult)
+        if (android.os.Build.VERSION.SDK_INT >= 28) tv.setLineHeight(px)
+        else { val fm = tv.paint.fontMetricsInt; tv.setLineSpacing((px - (fm.descent - fm.ascent)).toFloat(), 1f) }
+    }
+
+    /** A single line whose CSS box is [boxPx] tall (its line-height), plus the CSS padding [top]/[bottom]. */
+    fun lineBox(tv: TextView, boxPx: Float, top: Float = 0f, bottom: Float = 0f) {
+        val fm = tv.paint.fontMetrics
+        val half = maxOf(0f, (boxPx - (fm.descent - fm.ascent)) / 2f)
+        tv.setPadding(tv.paddingLeft, Math.round(top + half), tv.paddingRight, Math.round(bottom + half))
+    }
+
     /** Text set the way the CSS does: px size, weight, colour, one line with an ellipsis unless asked otherwise. */
     fun text(tv: TextView, sizeCss: Float, weight: Int, color: Int, tracking: Float = -0.003f) {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, dp(sizeCss))

@@ -33,10 +33,10 @@ object Detail {
     /** The side panel: cover, name, by-line, meta, notes (four lines); "Описание" opens all of the notes. */
     class Side(s: Screen, x: Res, by: String?) {
         val cover = ArtView(Tv.act, 18f)
-        val name = label(x.title, 24f, 700, Theme.TEXT, 2).apply { letterSpacing = -0.4f / 24f; setLineSpacing(0f, 1.22f) }
+        val name = label(x.title, 24f, 700, Theme.TEXT, 2).apply { letterSpacing = -0.4f / 24f; Theme.lineHeight(this, 1.22f) }
         val byView = label(by ?: "", 15f, 400, Theme.white(.78f))
         val meta = label("", 13f, 400, Theme.white(.6f))
-        val notes: TextView = label("", 12f, 400, Theme.white(.62f), 4).apply { setLineSpacing(0f, 1.45f); ellipsize = TextUtils.TruncateAt.END }
+        val notes: TextView = label("", 12f, 400, Theme.white(.62f), 4).apply { Theme.lineHeight(this, 1.45f); ellipsize = TextUtils.TruncateAt.END }
         var sheet: (() -> Unit)? = null
 
         init {

@@ -43,7 +43,7 @@ object Stats {
     }
 
     private fun mono(size: Float, color: Int) = TextView(Tv.act).apply {
-        typeface = Typeface.MONOSPACE; setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Theme.dp(size)); setTextColor(color); setLineSpacing(0f, 1.45f)
+        typeface = Typeface.MONOSPACE; setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Theme.dp(size)); setTextColor(color); Theme.lineHeight(this, 1.45f)
     }
 
     private fun panel(): LinearLayout = box ?: LinearLayout(Tv.act).apply {

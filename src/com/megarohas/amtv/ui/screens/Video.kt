@@ -193,7 +193,8 @@ object Video {
     /** A subtitle line that can draw an outline under its letters. */
     class SubText(c: Context) : TextView(c) {
         var edge = "shadow"
-        init { gravity = Gravity.CENTER; setLineSpacing(0f, 1.32f) }
+        init { gravity = Gravity.CENTER; Theme.lineHeight(this, 1.32f) }
+        override fun setTextSize(unit: Int, size: Float) { super.setTextSize(unit, size); Theme.lineHeight(this, 1.32f) }
         override fun onDraw(canvas: Canvas) {
             if (edge != "outline") { super.onDraw(canvas); return }
             val col = currentTextColor
@@ -282,7 +283,7 @@ object Video {
         }
         val loader = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         val spin = BusySpinner(c, 44, false).apply { background = null; show(true) }
-        val loadText = label(t("Загрузка видео…"), 15f, 400, Theme.white(.85f), 4).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.5f); maxWidth = (Theme.screenW * .8f).toInt() }
+        val loadText = label(t("Загрузка видео…"), 15f, 400, Theme.white(.85f), 4).apply { gravity = Gravity.CENTER; Theme.lineHeight(this, 1.5f); maxWidth = (Theme.screenW * .8f).toInt() }
         loader.addView(spin, LinearLayout.LayoutParams(dp(44), dp(44)))
         loader.addView(loadText, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18) })
         s.el.addView(loader, 2, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))

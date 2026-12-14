@@ -163,7 +163,7 @@ class SheetView(title: String, sub: String?, art: JSONObject?, body: View) : FRo
             for (p in text.split(Regex("\n{2,}|\n")).map { it.trim() }.filter { it.isNotEmpty() }) {
                 col.addView(TextView(Tv.act).apply {
                     Theme.text(this, 15f, 400, Theme.white(.86f))
-                    setLineSpacing(0f, 1.6f)
+                    Theme.lineHeight(this, 1.6f)
                     this.text = p
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Theme.dp(12) })
             }

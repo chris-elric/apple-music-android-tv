@@ -478,8 +478,9 @@ object NowPlaying {
         s.el.addView(scrimB, if (std) 4 else 5, FrameLayout.LayoutParams(-1, (H * .36f).roundToInt(), Gravity.BOTTOM))
 
         // head: title, artist, Dolby Atmos
-        val ti = text(if (std) 36f else 39f, 700, Color.WHITE).apply { setShadowLayer(u(14f), 0f, 2f, Theme.black(.35f)); letterSpacing = -0.01f; setPadding(0, 2, 0, ui(6f)) }
+        val ti = text(if (std) 36f else 39f, 700, Color.WHITE).apply { setShadowLayer(u(14f), 0f, 2f, Theme.black(.35f)); letterSpacing = -0.01f; Theme.lineBox(this, u(if (std) 44f else 46f), 2f, u(6f)) }
         val ar = text(if (std) 30f else 26f, 500, if (std) Theme.white(.66f) else Theme.white(.82f))
+        Theme.lineBox(ar, u(if (std) 38f else 34f), 1f, 3f)           // `.ar`: line-height 34u (38u classic), padding 1px 0 3px
         val atmos = ImageView(c).apply { setImageDrawable(AtmosLogo(Theme.white(.78f))); visibility = View.GONE }
         val head = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setLayerType(View.LAYER_TYPE_HARDWARE, null) }
         if (std) { ti.gravity = Gravity.CENTER_HORIZONTAL; ar.gravity = Gravity.CENTER_HORIZONTAL }
@@ -771,7 +772,7 @@ object NowPlaying {
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui(24f) })
             for (it in next) {
                 val qi = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui(14f), 0, ui(14f)) }
-                qi.addView(text(36f, 700, Theme.white(.92f)).apply { text = it.title })
+                qi.addView(text(36f, 700, Theme.white(.92f)).apply { text = it.title; Theme.lineBox(this, u(36f) * 1.25f) })
                 qi.addView(text(26f, 500, Theme.white(.58f)).apply { text = it.s("artistName") }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2 })
                 col.addView(qi)
             }

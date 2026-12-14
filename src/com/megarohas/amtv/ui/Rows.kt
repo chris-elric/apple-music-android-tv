@@ -172,7 +172,7 @@ class SpotCard(c: Context) : FItem(c) {
 
     fun setBlurb(text: String) {
         val b = label(text, 10.5f, 400, Color.WHITE, 2)
-        b.setLineSpacing(0f, 1.35f)
+        Theme.lineHeight(b, 1.35f)
         val rr = Theme.dp(16f)
         b.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0, Theme.black(.8f))).apply {
             cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, rr, rr, rr, rr)       // the art's own bottom corners
