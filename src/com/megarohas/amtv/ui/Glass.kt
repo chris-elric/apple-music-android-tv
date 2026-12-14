@@ -351,7 +351,7 @@ class GlassDrawable(
     /** Has the surface moved on screen since it last drew (its part of the picture moved with it)? */
     fun movedSinceDrawn(): Boolean {
         if (!drawnOnce) return false
-        host.transformMatrixToGlobal(toGlobal)
+        toGlobal.reset(); host.transformMatrixToGlobal(toGlobal)    // it multiplies into the matrix given: reset first
         return toGlobal != lastGlobal
     }
 
@@ -369,7 +369,7 @@ class GlassDrawable(
         if (Gpu.drawLog++ < 6) android.util.Log.i("amtv.glass", "draw rc=${c is android.graphics.RecordingCanvas} hw=${c.isHardwareAccelerated} node=${node != null} cls=${c.javaClass.name}")
         if (node != null) {
             // the live picture, placed where this surface is on screen (its own scale and every parent's move undone)
-            host.transformMatrixToGlobal(toGlobal)
+            toGlobal.reset(); host.transformMatrixToGlobal(toGlobal)    // it multiplies into the matrix given: reset first
             lastGlobal.set(toGlobal); drawnOnce = true
             if (toGlobal.invert(inv)) {
                 if (sat != 1f) c.saveLayer(dst, satP)
