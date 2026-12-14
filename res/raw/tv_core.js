@@ -45,7 +45,14 @@
   // Interface language: the one picked in Settings, else the system's when there is a table for it,
   // else English. Strings are written in Russian in the code; tv_i18n.js maps them to each language.
   const I18N = window.__amtvI18n || { LANGS: [['en', 'English'], ['ru', 'Русский']], en: {} };
-  const known = (l) => l === 'ru' || !!I18N[l];
+  // The app gives the page English, the chosen language and the system's; any other table is asked for when needed.
+  const known = (l) => l === 'ru' || !!I18N[l] || (I18N.LANGS || []).some((x) => x[0] === l);
+  const tableOf = (l) => {
+    if (I18N[l] == null && l !== 'ru') {
+      try { I18N[l] = JSON.parse((native.i18n && native.i18n(l)) || '{}'); } catch (e) { I18N[l] = {}; }
+    }
+    return I18N[l] || {};
+  };
   function systemLang() {
     const nl = String(navigator.language || '').toLowerCase(), l = nl.split(/[-_]/)[0];
     if (l === 'zh') return !/hant|-tw|-hk|-mo/.test(nl) && known('zh') ? 'zh' : 'en';   // Simplified only
@@ -59,7 +66,7 @@
   T.lang = lang;
   T.LANGS = I18N.LANGS.filter(([id]) => known(id));                    // each under its own name
   T.t = (ru, ...args) => {
-    const table = I18N[lang] || {}, en = I18N.en || {};
+    const table = tableOf(lang), en = I18N.en || {};
     let out = lang === 'ru' ? ru : (table[ru] != null ? table[ru] : (en[ru] != null ? en[ru] : ru));
     for (const a of args) out = out.replace('%s', a);
     return out;
@@ -255,9 +262,10 @@
 
   // SF Pro Display for the whole app: every weight the interface asks for lands on one of the three files
   // (light → Regular, 500 → Medium, 600 and up → Bold), so no weight is ever faked by the browser.
+  let sfproEl = null;
   (function () {
     if (document.getElementById('amtv-sfpro')) return;
-    const st = document.createElement('style');
+    const st = sfproEl = document.createElement('style');
     st.id = 'amtv-sfpro';
     st.textContent = [['Regular', '100 400'], ['Medium', '500'], ['Bold', '600 900']].map((f) => '@font-face{font-family:"SF Pro Display";src:url(/amtv/SF-Pro-Display-'
       + f[0] + '.otf) format("opentype");font-weight:' + f[1] + ';font-display:swap}').join('');
@@ -290,6 +298,13 @@
   const root = host.attachShadow({ mode: 'open' });
   document.body.append(host);
   T.root = root;
+  // The app injects the interface while the site is still starting: if the site's start-up replaces <head> or
+  // <body> children, ours are put back (checked for the first minute only).
+  (function keep(n) {
+    if (!host.isConnected && document.body) document.body.append(host);
+    for (const el of [hostCss, modeCss, sfproEl]) if (el && !el.isConnected && document.head) document.head.append(el);
+    if (n > 0) setTimeout(() => keep(n - 1), 500);
+  })(120);
 
   const style = h('style');
   root.append(style);

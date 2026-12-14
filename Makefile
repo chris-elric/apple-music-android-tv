@@ -26,19 +26,34 @@ else
 B    := build
 APK  := $(B)/amtv.apk
 endif
-SRC := $(shell find src -name '*.java')
+KT_SRC := $(shell find src -name '*.kt')
+JAVA_SRC := $(shell find src -name '*.java')
+SRC := $(KT_SRC) $(JAVA_SRC)
 RES := $(shell find res -type f)
 ASSETS := $(shell find assets -type f)
+RUST_SRC := $(shell find rust -name '*.rs' -o -name 'Cargo.toml')
+
+# Kotlin: a kotlinc on the PATH (CI unpacks the official compiler); KOTLIN_STDLIB is the runtime that goes into the APK.
+KOTLINC       ?= kotlinc
+KOTLIN_HOME   ?= $(abspath $(dir $(shell command -v $(KOTLINC)))/..)
+KOTLIN_STDLIB ?= $(KOTLIN_HOME)/lib/kotlin-stdlib.jar
+
+# Rust (rust/encore-jni → libencore.so) for each ABI, linked with the NDK's clang (API 29, the app's minimum).
+NDK       ?= $(firstword $(ANDROID_NDK_LATEST_HOME) $(ANDROID_NDK_HOME) $(ANDROID_NDK_ROOT))
+NDK_BIN   := $(NDK)/toolchains/llvm/prebuilt/$(shell uname -s | tr A-Z a-z)-x86_64/bin
+RUST_ABIS := arm64-v8a:aarch64-linux-android:aarch64-linux-android29-clang \
+             armeabi-v7a:armv7-linux-androideabi:armv7a-linux-androideabi29-clang \
+             x86_64:x86_64-linux-android:x86_64-linux-android29-clang
 
 MEDIA3_VER := 1.5.1
 LIBS_DIR   := libs
 DEPS_DIR   := $(LIBS_DIR)/extracted
 
-.PHONY: all deps install start stop devtools log clean dev dev-install dev-start dev-devtools
+.PHONY: all deps rust rust-test install start stop devtools log clean dev dev-install dev-start dev-devtools
 
 all: $(APK)
 
-# No Gradle: aapt2 → javac → d8 → zipalign → apksigner, a few seconds end to end.
+# No Gradle: build-js → aapt2 → kotlinc/javac → d8 (+ cargo for libencore.so) → zipalign → apksigner.
 # javac -parameters: JDK 21 leaves inner classes' mandated parameter unnamed, and d8 from build-tools 34
 # crashes on that (NullPointerException); with names everywhere any d8 is fine.
 
@@ -69,22 +84,49 @@ $(DEPS_DIR)/.done: Makefile $(wildcard $(LIBS_DIR)/*.aar) $(wildcard $(LIBS_DIR)
 	done
 	touch $@
 
-$(APK): $(DEPS_DIR)/.done AndroidManifest.xml $(SRC) $(RES) $(ASSETS)
+# libencore.so per ABI into rust/out/<abi>/ (cargo keeps its own cache in rust/target).
+rust: rust/out/.done
+rust/out/.done: $(RUST_SRC)
+	@test -d "$(NDK_BIN)" || { echo "NDK not found (set NDK=…): $(NDK_BIN)"; exit 1; }
+	set -e; for spec in $(RUST_ABIS); do \
+	  abi=$${spec%%:*}; rest=$${spec#*:}; triple=$${rest%%:*}; cc=$${rest#*:}; \
+	  var=CARGO_TARGET_$$(echo $$triple | tr a-z- A-Z_)_LINKER; \
+	  env "$$var=$(NDK_BIN)/$$cc" cargo build --release --target $$triple \
+	    --manifest-path rust/encore-jni/Cargo.toml --target-dir rust/target; \
+	  mkdir -p rust/out/$$abi && cp rust/target/$$triple/release/libencore.so rust/out/$$abi/; \
+	done
+	touch $@
+
+rust-test:
+	cargo test --manifest-path rust/encore-core/Cargo.toml
+
+$(APK): $(DEPS_DIR)/.done rust/out/.done AndroidManifest.xml $(SRC) $(RES) $(ASSETS) tools/build-js.mjs
 	rm -rf $(B) && mkdir -p $(B)/classes
-	$(BT)/aapt2 compile --dir res -o $(B)/res.zip
+	# The scripts minified and the translations split per language (tools/build-js.mjs), then the resources.
+	cp -R res $(B)/res && rm -rf $(B)/res/raw && node tools/build-js.mjs res/raw $(B)/res/raw
+	$(BT)/aapt2 compile --dir $(B)/res -o $(B)/res.zip
 	sed $(if $(DEV),'s|android:label="@string/app_name"|android:label="$(DEV_LABEL)"|','') AndroidManifest.xml > $(B)/AndroidManifest.xml
 	$(BT)/aapt2 link -I $(PLATFORM) --manifest $(B)/AndroidManifest.xml --rename-manifest-package $(PKG) \
 		-A assets -o $(B)/app.unsigned.apk $(B)/res.zip
+	# Kotlin (with any Java beside it), then javac for the Java files against the Kotlin classes, then d8.
 	set -e; JARS=$$(find $(DEPS_DIR) -maxdepth 1 -name '*.jar' | tr '\n' ' '); \
 	CP=$$(echo "$$JARS" | tr ' ' ':' | sed 's/:$$//'); \
-	javac -source 8 -target 8 -parameters -Xlint:-options -encoding UTF-8 \
-		-bootclasspath $(PLATFORM):$(BT)/core-lambda-stubs.jar -classpath "$$CP" -d $(B)/classes $(SRC); \
-	$(BT)/d8 --release --min-api 29 --lib $(PLATFORM) --output $(B) $$(find $(B)/classes -name '*.class') $$JARS
+	if [ -n "$(strip $(KT_SRC))" ]; then \
+	  $(KOTLINC) -no-jdk -no-stdlib -no-reflect -jvm-target 1.8 -nowarn -Xjsr305=ignore \
+	    -classpath "$(PLATFORM):$(KOTLIN_STDLIB):$$CP" -d $(B)/classes $(KT_SRC) $(JAVA_SRC); \
+	fi; \
+	if [ -n "$(strip $(JAVA_SRC))" ]; then \
+	  javac -source 8 -target 8 -parameters -Xlint:-options -encoding UTF-8 \
+	    -bootclasspath $(PLATFORM):$(BT)/core-lambda-stubs.jar -classpath "$$CP:$(KOTLIN_STDLIB):$(B)/classes" -d $(B)/classes $(JAVA_SRC); \
+	fi; \
+	$(BT)/d8 --release --min-api 29 --lib $(PLATFORM) --output $(B) $$(find $(B)/classes -name '*.class') $$JARS \
+	  $(if $(strip $(KT_SRC)),$(KOTLIN_STDLIB))
 	cd $(B) && zip -q app.unsigned.apk classes*.dex
-	@if [ -d "$(DEPS_DIR)/jni" ] && [ -n "$$(find $(DEPS_DIR)/jni -name '*.so' 2>/dev/null)" ]; then \
-		mkdir -p $(B)/lib && cp -r $(DEPS_DIR)/jni/* $(B)/lib/ && \
-		(cd $(B) && zip -qr0 app.unsigned.apk lib); \
-	fi
+	# Native libraries: FFmpeg (from the decoder AAR) and libencore.so (Rust), stored uncompressed.
+	mkdir -p $(B)/lib
+	@if [ -d "$(DEPS_DIR)/jni" ]; then cp -r $(DEPS_DIR)/jni/* $(B)/lib/ 2>/dev/null || true; fi
+	cp -r rust/out/* $(B)/lib/
+	cd $(B) && zip -qr0 app.unsigned.apk lib
 	$(BT)/zipalign -f -p 4 $(B)/app.unsigned.apk $(B)/app.aligned.apk
 	$(BT)/apksigner sign --ks $(KEYSTORE) --ks-pass pass:android --ks-key-alias androiddebugkey \
 		--key-pass pass:android --out $@ $(B)/app.aligned.apk

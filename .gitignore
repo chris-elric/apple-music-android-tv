@@ -4,3 +4,5 @@ shots/
 local.mk
 .DS_Store
 libs/
+rust/target/
+rust/out/

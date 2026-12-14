@@ -1,0 +1,23 @@
+[package]
+name = "encore-jni"
+version = "0.1.0"
+edition = "2021"
+description = "JNI entry points of libencore.so (com.megarohas.amtv.Core)"
+license = "MIT"
+publish = false
+
+[lib]
+name = "encore"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+encore-core = { path = "../encore-core" }
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"   # a panic is caught at the JNI boundary and becomes "no answer", never a crash

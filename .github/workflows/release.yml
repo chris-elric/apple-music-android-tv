@@ -32,6 +32,33 @@ jobs:
 
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Kotlin compiler, Rust Android targets and esbuild
+        run: |
+          set -e
+          KV=2.0.21
+          if [ ! -x "$HOME/kotlinc/bin/kotlinc" ]; then
+            curl -fsSL --retry 3 "https://github.com/JetBrains/kotlin/releases/download/v$KV/kotlin-compiler-$KV.zip" -o "$RUNNER_TEMP/kotlinc.zip"
+            unzip -q "$RUNNER_TEMP/kotlinc.zip" -d "$HOME"
+          fi
+          echo "$HOME/kotlinc/bin" >> "$GITHUB_PATH"
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/js" esbuild@0.24.0
+          echo "ESBUILD=$RUNNER_TEMP/js/node_modules/esbuild" >> "$GITHUB_ENV"
+          echo "NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/kotlinc
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: kotlin-2.0.21-rust-${{ hashFiles('rust/**/Cargo.toml', 'rust/**/*.rs') }}
+          restore-keys: kotlin-2.0.21-rust-
+
+      - name: Test the native core (Rust)
+        run: cargo test --manifest-path rust/encore-core/Cargo.toml
+
       - name: Use a current hls.js for animated covers
         run: |
           curl -fsSL --retry 3 https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js -o "$RUNNER_TEMP/hls.min.js" \
@@ -70,6 +97,7 @@ jobs:
           grep -q "package: name='com.chriselric.encore'" build/apk-metadata.txt
           unzip -l build/amtv.apk | grep -q "lib/arm64-v8a/libffmpegJNI.so"
           unzip -l build/amtv.apk | grep -q "lib/armeabi-v7a/libffmpegJNI.so"
+          for abi in arm64-v8a armeabi-v7a; do unzip -l build/amtv.apk | grep -q "lib/$abi/libencore.so"; done
           VN=$(grep -o "versionName='[^']*'" build/apk-metadata.txt | cut -d"'" -f2)
           echo "TAG=v$VN" >> "$GITHUB_ENV"; echo "VER=$VN" >> "$GITHUB_ENV"
           case "$GITHUB_REF" in refs/tags/*) [ "v$VN" = "$GITHUB_REF_NAME" ] || { echo "tag does not match versionName $VN"; exit 1; };; esac

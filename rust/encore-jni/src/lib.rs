@@ -1,0 +1,239 @@
+//! JNI entry points for `com.megarohas.amtv.Core` (Kotlin `object Core`, `@JvmStatic external fun`).
+//! Every call is wrapped so that a panic or a JNI error answers "nothing" (null, 0, false or an empty string)
+//! instead of taking the app down; the Kotlin side treats that as "could not do it".
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+use encore_core::{cenc, clip, hls, logo};
+use jni::objects::{JByteArray, JClass, JString};
+use jni::sys::{jboolean, jbyteArray, jfloat, jint, jstring, JNI_FALSE, JNI_TRUE};
+use jni::JNIEnv;
+
+fn guard<T>(fallback: T, f: impl FnOnce() -> Option<T>) -> T {
+    catch_unwind(AssertUnwindSafe(f)).ok().flatten().unwrap_or(fallback)
+}
+
+fn bytes(env: &JNIEnv, a: &JByteArray) -> Option<Vec<u8>> {
+    if a.is_null() {
+        return None;
+    }
+    env.convert_byte_array(a).ok()
+}
+
+fn kid16(v: &[u8]) -> Option<cenc::Kid> {
+    v.get(..16).map(|s| {
+        let mut k = [0u8; 16];
+        k.copy_from_slice(s);
+        k
+    })
+}
+
+fn write_back(env: &JNIEnv, a: &JByteArray, data: &[u8]) -> Option<()> {
+    // SAFETY: u8 and i8 have the same size and alignment.
+    let signed = unsafe { std::slice::from_raw_parts(data.as_ptr() as *const i8, data.len()) };
+    env.set_byte_array_region(a, 0, signed).ok()
+}
+
+fn new_bytes(env: &JNIEnv, data: &[u8]) -> Option<jbyteArray> {
+    env.byte_array_from_slice(data).ok().map(|a| a.into_raw())
+}
+
+fn string(env: &mut JNIEnv, s: &JString) -> Option<String> {
+    if s.is_null() {
+        return None;
+    }
+    env.get_string(s).ok().map(|j| j.into())
+}
+
+fn new_string(env: &mut JNIEnv, s: &str) -> Option<jstring> {
+    env.new_string(s).ok().map(|j| j.into_raw())
+}
+
+/// Rewrites every `tenc` key ID of a segment in place (FixAtmosKeyId). `keyMap` is n×16 bytes, `mapped` 16 bytes
+/// or null. Answers a short log ("" when the segment had no tenc box).
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_fixTenc<'l>(
+    mut env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    data: JByteArray<'l>,
+    key_map: JByteArray<'l>,
+    mapped: JByteArray<'l>,
+    default: JByteArray<'l>,
+) -> jstring {
+    let none = std::ptr::null_mut();
+    guard(none, || {
+        let mut d = bytes(&env, &data)?;
+        let map: Vec<cenc::Kid> = bytes(&env, &key_map)?.chunks_exact(16).filter_map(kid16).collect();
+        let mapped = bytes(&env, &mapped).as_deref().and_then(kid16);
+        let def = kid16(&bytes(&env, &default)?)?;
+        let changes = cenc::fix_tenc(&mut d, &map, mapped.as_ref(), &def);
+        if !changes.is_empty() {
+            write_back(&env, &data, &d)?;
+        }
+        let log = changes
+            .iter()
+            .map(|c| format!("#{}/{} {}->{}", c.index, changes.len(), &cenc::hex(&c.before)[..12], &cenc::hex(&c.after)[..12]))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let log = if changes.is_empty() { log } else { format!("{log}{}", if mapped.is_some() { " (mapped)" } else { " (seq)" }) };
+        new_string(&mut env, &log)
+    })
+}
+
+/// All-zero `tenc` key IDs of an init segment get [kid], in place. Answers how many were fixed.
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_patchZeroTenc<'l>(
+    env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    data: JByteArray<'l>,
+    kid: JByteArray<'l>,
+) -> jint {
+    guard(0, || {
+        let mut d = bytes(&env, &data)?;
+        let k = kid16(&bytes(&env, &kid)?)?;
+        let n = cenc::patch_zero_tenc(&mut d, &k);
+        if n > 0 {
+            write_back(&env, &data, &d)?;
+        }
+        Some(n as jint)
+    })
+}
+
+/// Every key ID of a PSSH (box, bare data or bare key ID), n×16 bytes.
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_kidsFromPssh<'l>(env: JNIEnv<'l>, _c: JClass<'l>, raw: JByteArray<'l>) -> jbyteArray {
+    guard(std::ptr::null_mut(), || {
+        let flat: Vec<u8> = cenc::kids_from_pssh(&bytes(&env, &raw)?).concat();
+        new_bytes(&env, &flat)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_widevinePssh<'l>(env: JNIEnv<'l>, _c: JClass<'l>, kid: JByteArray<'l>) -> jbyteArray {
+    guard(std::ptr::null_mut(), || new_bytes(&env, &cenc::widevine_pssh(&bytes(&env, &kid)?)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_challengeMatches<'l>(
+    env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    challenge: JByteArray<'l>,
+    key: JByteArray<'l>,
+) -> jboolean {
+    guard(JNI_FALSE, || {
+        let yes = cenc::challenge_matches(&bytes(&env, &challenge)?, &bytes(&env, &key)?);
+        Some(if yes { JNI_TRUE } else { JNI_FALSE })
+    })
+}
+
+/// Apple's playlist made readable for Media3. Answers "<kept> <dropped>\n<playlist>".
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_rewritePlaylist<'l>(
+    mut env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    text: JString<'l>,
+    filter_avc: jboolean,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let t = string(&mut env, &text)?;
+        let r = hls::rewrite_playlist(&t, filter_avc != JNI_FALSE);
+        new_string(&mut env, &format!("{} {}\n{}", r.kept, r.dropped, r.text))
+    })
+}
+
+/// The animated cover's rung: "<size>\t<uri>\t<sizes, comma-separated>", or "" when there is no H.264 one.
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_clipPick<'l>(
+    mut env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    master: JString<'l>,
+    base: JString<'l>,
+    need: jint,
+    forced: jboolean,
+    cap: jint,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let m = string(&mut env, &master)?;
+        let b = string(&mut env, &base)?;
+        let out = match clip::pick(&m, &b, need.max(0) as u32, forced != JNI_FALSE, cap.max(0) as u32) {
+            Some(p) => format!(
+                "{}\t{}\t{}",
+                p.variant.size(),
+                p.variant.uri,
+                p.sizes.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
+            ),
+            None => String::new(),
+        };
+        new_string(&mut env, &out)
+    })
+}
+
+/// The requests that rebuild a clip: one per line, "<url>\t<start>\t<end>" (-1 -1 for the whole file), or
+/// "!encrypted" / "!noinit".
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_clipPlan<'l>(
+    mut env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    media: JString<'l>,
+    url: JString<'l>,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let m = string(&mut env, &media)?;
+        let u = string(&mut env, &url)?;
+        let out = match clip::plan(&m, &u) {
+            Ok(reqs) => reqs
+                .iter()
+                .map(|r| match r.range {
+                    Some((s, e)) => format!("{}\t{s}\t{e}", r.url),
+                    None => format!("{}\t-1\t-1", r.url),
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            Err(clip::PlanError::Encrypted) => "!encrypted".into(),
+            Err(clip::PlanError::NoInitPart) => "!noinit".into(),
+        };
+        new_string(&mut env, &out)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_logoClearRatio<'l>(env: JNIEnv<'l>, _c: JClass<'l>, rgba: JByteArray<'l>) -> jfloat {
+    guard(-1.0, || Some(logo::clear_ratio(&bytes(&env, &rgba)?)))
+}
+
+/// The background taken out of a flattened logo. Answers [0, w(4 BE), h(4 BE), premultiplied RGBA…], [1] when
+/// nothing would be left, [2] when it looks like a photo; null on failure.
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_logoUnflatten<'l>(
+    env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    rgba: JByteArray<'l>,
+    w: jint,
+    h: jint,
+) -> jbyteArray {
+    guard(std::ptr::null_mut(), || {
+        if w <= 0 || h <= 0 {
+            return None;
+        }
+        let px = bytes(&env, &rgba)?;
+        let out = match logo::unflatten(&px, w as u32, h as u32) {
+            logo::Unflatten::Logo { w, h, rgba } => {
+                let mut o = Vec::with_capacity(9 + rgba.len());
+                o.push(0);
+                o.extend_from_slice(&w.to_be_bytes());
+                o.extend_from_slice(&h.to_be_bytes());
+                o.extend_from_slice(&rgba);
+                o
+            }
+            logo::Unflatten::Empty => vec![1],
+            logo::Unflatten::Photo => vec![2],
+        };
+        new_bytes(&env, &out)
+    })
+}
+
+/// So the Kotlin side can tell the library loaded and which build it is.
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_version<'l>(mut env: JNIEnv<'l>, _c: JClass<'l>) -> jstring {
+    guard(std::ptr::null_mut(), || new_string(&mut env, concat!("encore-core ", env!("CARGO_PKG_VERSION"))))
+}

@@ -5,6 +5,7 @@ on:
     branches:
       - now-playing-airplay-style
       - video-atmos-alac
+      - kotlin-rust
     paths:
       - '.github/workflows/debug-apk.yml'
       - 'AndroidManifest.xml'
@@ -13,6 +14,8 @@ on:
       - 'res/**'
       - 'assets/**'
       - 'tools/build-ffmpeg-aar.sh'
+      - 'tools/build-js.mjs'
+      - 'rust/**'
   workflow_dispatch:
 
 permissions:
@@ -42,6 +45,35 @@ jobs:
 
       - name: Install Android platform and build tools
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Kotlin compiler, Rust Android targets and esbuild
+        run: |
+          set -e
+          KV=2.0.21
+          if [ ! -x "$HOME/kotlinc/bin/kotlinc" ]; then
+            curl -fsSL --retry 3 "https://github.com/JetBrains/kotlin/releases/download/v$KV/kotlin-compiler-$KV.zip" -o "$RUNNER_TEMP/kotlinc.zip"
+            unzip -q "$RUNNER_TEMP/kotlinc.zip" -d "$HOME"
+          fi
+          echo "$HOME/kotlinc/bin" >> "$GITHUB_PATH"
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/js" esbuild@0.24.0
+          echo "ESBUILD=$RUNNER_TEMP/js/node_modules/esbuild" >> "$GITHUB_ENV"
+          echo "NDK=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo "NDK: $ANDROID_NDK_LATEST_HOME"
+
+      - name: Cache Kotlin compiler and Rust builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/kotlinc
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: kotlin-2.0.21-rust-${{ hashFiles('rust/**/Cargo.toml', 'rust/**/*.rs') }}
+          restore-keys: kotlin-2.0.21-rust-
+
+      - name: Test the native core (Rust)
+        run: cargo test --manifest-path rust/encore-core/Cargo.toml
 
       - name: Use a current hls.js for animated covers (the repository carries an older fallback)
         run: |
@@ -75,7 +107,11 @@ jobs:
 
       - name: Build APK using repository Makefile
         run: |
-          if [ "$GITHUB_REF_NAME" = "video-atmos-alac" ]; then
+          if [ "$GITHUB_REF_NAME" = "kotlin-rust" ]; then
+            # Side-by-side test install of the Kotlin + Rust rewrite: "encore dev", next to the everyday app.
+            make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" DEV=1 DEV_PKG=com.chriselric.encore.dev DEV_LABEL="encore dev" all
+            cp build-dev/amtv-dev.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.chriselric.encore.dev" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF_NAME" = "video-atmos-alac" ]; then
             # Side-by-side test install: its own package and name next to the everyday app.
             make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" DEV=1 DEV_PKG=com.chriselric.encore.video DEV_LABEL="encore video" all
             cp build-dev/amtv-dev.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.chriselric.encore.video" >> "$GITHUB_ENV"
@@ -92,6 +128,8 @@ jobs:
           grep -q "package: name='$APK_PKG'" build/apk-metadata.txt
           unzip -l build/amtv.apk | grep -q "lib/arm64-v8a/libffmpegJNI.so"
           unzip -l build/amtv.apk | grep -q "lib/armeabi-v7a/libffmpegJNI.so"
+          if [ -d rust ]; then for abi in arm64-v8a armeabi-v7a; do unzip -l build/amtv.apk | grep -q "lib/$abi/libencore.so"; done; fi
+          unzip -l build/amtv.apk | grep -E "lib/|classes|raw/" | awk '{print $1, $4}'
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

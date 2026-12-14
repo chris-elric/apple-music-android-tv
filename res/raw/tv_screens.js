@@ -1010,6 +1010,18 @@
       add('original-us', 'https://a5.mzstatic.com/us/r1000/0/' + m[1]);
       add('original', 'https://a1.mzstatic.com/r1000/0/' + m[1]);
     }
+    // The app looks at them (native, see Logos): no canvas work in the page, and the answer is kept on disk, so an
+    // artist seen before shows the logo at once. Without the app's side, the page does it itself as before.
+    const nat = window.AmtvNative;
+    if (nat && nat.logo) {
+      return new Promise((done) => {
+        const wait = cleanLogo.wait = cleanLogo.wait || new Map();
+        const id = cleanLogo.n = (cleanLogo.n || 0) + 1;
+        wait.set(id, done);
+        if (!window.__amtvLogo) window.__amtvLogo = (i, r) => { const w = wait.get(i); if (w) { wait.delete(i); w(r); } };
+        try { nat.logo(id, String(art.url || ''), JSON.stringify(tries)); } catch (e) { wait.delete(id); done(null); }
+      }).then((r) => r || { src: null, note: 'sin respuesta de la app' });
+    }
     const log = ['plantilla …' + String(art.url || '').split('/').slice(-2).join('/').slice(-48)];
     const load = (url) => new Promise((done) => {
       const im = new Image();

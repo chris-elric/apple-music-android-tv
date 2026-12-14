@@ -1,0 +1,13 @@
+[package]
+name = "encore-core"
+version = "0.1.0"
+edition = "2021"
+description = "encore's byte and text work: CENC key IDs, Apple HLS playlists, animated-cover clips, artist logos"
+license = "MIT"
+publish = false
+
+# No dependencies: it builds and its tests run anywhere, offline.
+[dependencies]
+
+[lib]
+path = "src/lib.rs"

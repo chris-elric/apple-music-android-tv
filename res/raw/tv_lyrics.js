@@ -772,7 +772,27 @@
       const cache = this._clips;
       if (cache.has(key)) { const e = cache.get(key); cache.delete(key); cache.set(key, e); return e.p; }
       const log = (m) => this.log('clip ' + m);
-      const p = (async () => {
+      // The app downloads the clip into a file on disk (native, see MotionClips) and the page just plays it from
+      // there: tens of megabytes no longer pass through the page, and a cover seen before starts without the network.
+      // Without the app's side (an older build, or its core did not load) the page does it itself, as before.
+      const nat = window.AmtvNative;
+      const viaApp = () => new Promise((done) => {
+        const wait = this._nwait = this._nwait || new Map();
+        const id = this._nid = (this._nid || 0) + 1;
+        wait.set(id, done);
+        if (!window.__amtvClip) window.__amtvClip = (i, r) => { const w = wait.get(i); if (w) { wait.delete(i); w(r); } };
+        try { nat.clip(id, src, need, !!want.forced, isFinite(cap) ? Math.floor(cap) : 0); } catch (e) { wait.delete(id); done(null); }
+      }).then((r) => {
+        if (!r) { log('app: no answer → page'); return viaPage(); }
+        if (!r.url) { log('app: ' + r.error); return null; }
+        chosen = r.size || 0;
+        if (r.sizes) T.tl && T.tl.first('q-' + src + need + cap, 'portada (' + want.place + '): ' + (want.forced ? 'forzada ' : 'automática ') + need + 'p → usa ' + chosen + 'p (hay ' + String(r.sizes).split(',').join(', ') + ')');
+        log((chosen || '?') + 'p ' + (+r.mb).toFixed(1) + ' MB ' + (r.cached ? 'from disk' : 'in ' + r.parts + ' parts'));
+        T.tl && T.tl('portada: ' + (chosen || '?') + 'p, ' + (+r.mb).toFixed(1) + ' MB ' + (r.cached ? 'desde el disco en ' + r.ms + ' ms' : 'descargados por la app en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s'));
+        sizeOf.set(r.url, chosen);
+        return r.url;
+      });
+      const viaPage = async () => {
         const text = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('http ' + r.status); return r.text(); };
         const abs = (u, base) => new URL(u, base).href;
         let url = src, pl = await text(src);
@@ -847,13 +867,14 @@
         const u = URL.createObjectURL(new Blob(bufs, { type: 'video/mp4' }));
         sizeOf.set(u, chosen);
         return u;
-      })().catch((e) => { log('failed ' + (e && e.message)); cache.delete(key); return null; });
+      };
+      const p = (nat && nat.clip ? viaApp() : viaPage()).catch((e) => { log('failed ' + (e && e.message)); cache.delete(key); return null; });
       cache.set(key, { p });
       // A few clips are kept; the oldest is let go a minute later (a page may still be showing it).
       while (cache.size > 6) {
         const [k, e] = cache.entries().next().value;
         cache.delete(k);
-        e.p.then((u) => { if (u) setTimeout(() => URL.revokeObjectURL(u), 60000); });
+        e.p.then((u) => { if (u && u.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(u), 60000); });
       }
       return p;
     },
