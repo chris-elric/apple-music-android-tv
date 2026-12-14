@@ -458,6 +458,13 @@ object NowPlaying {
         }
         anchor()
 
+        // ---- lyrics (switched on by default; the button swaps them with Up next)
+        val rightTop = if (std) H * .30f else u(228f)
+        val lyr = LyricsPane(c, std, { pos() }, { P.state == 2 }, { H * (if (std) .47f else .38f) - rightTop })
+        right.addView(lyr, FrameLayout.LayoutParams(-1, -2))
+        var showLyr = com.megarohas.amtv.data.Prefs.raw().getString("lyricsPane", "1") != "0"
+        var lyrSeq = 0
+
         pr.onKey = key@{ k ->
             if (k != "left" && k != "right") return@key false
             val dur = P.duration
@@ -476,6 +483,7 @@ object NowPlaying {
                 anchor(tt * 1000); shownPos = -1.0
                 P.seekTo(tt)
                 lastFill = -1f; paintProgress()
+                lyr.resync()
             }
             true
         }
@@ -532,9 +540,17 @@ object NowPlaying {
                 Tv.toast(if (on) t("Добавлено в избранное") else t("Убрано из избранного"))
             }.catch { e -> Tv.toast(t("Не получилось: ") + Res.plain(e.toString())) }
         }
-        bLyr.on = true
-        bLyr.onOk = { Tv.toast(t("Текст")) }                    // lyrics: stage 4
-        bQueue.onOk = { bLyr.on = false; bQueue.on = true; col.visibility = View.VISIBLE }
+        var reload: () -> Unit = {}
+        fun setLyr(on: Boolean) {
+            showLyr = on
+            com.megarohas.amtv.data.Prefs.raw().edit().putString("lyricsPane", if (on) "1" else "0").apply()
+            bLyr.on = on; bQueue.on = !on
+            reload()
+        }
+        bLyr.on = showLyr
+        bQueue.on = !showLyr
+        bLyr.onOk = { if (std) setLyr(true) else setLyr(!showLyr) }
+        bQueue.onOk = { setLyr(false) }
 
         // ---- the catalogue's view of the song playing (for "•••")
         var songInfo: Triple<Res?, Res?, List<Res>>? = null
@@ -553,6 +569,8 @@ object NowPlaying {
         }
 
         fun upNext() {
+            lyr.clear()
+            col.visibility = View.VISIBLE
             col.removeAllViews()
             val next = P.items.drop(P.position + 1).take(6)
             if (next.isEmpty()) return
@@ -590,12 +608,30 @@ object NowPlaying {
             val mx = rgb.max() / 255f
             tintRgb = if (mx >= .52f) rgb else IntArray(3) { min(255, (rgb[it] * (.52f / max(mx, .1f))).roundToInt()) }
             accRgb = IntArray(3) { (tintRgb[it] + (255 - tintRgb[it]) * .6f).roundToInt() }
+            lyr.acc = accRgb
             side.invalidate(); footBg()
             val url = Res.art(art, 1080, 1080)
             if (url.isEmpty() || url == artFor) return
             artFor = url
             Images.load(url).then { b -> if (artFor == url) showImg(b) }
         }
+
+        fun loadLyrics() {
+            val mine = ++lyrSeq
+            lyr.clear()
+            val np = P.item ?: return
+            if (!showLyr) { upNext(); return }
+            col.visibility = View.GONE
+            com.megarohas.amtv.data.Lyrics.load(np) { res -> if (mine == lyrSeq) lyr.refresh(res.lines) }.then { res ->
+                if (mine != lyrSeq || !showLyr || s.closed) return@then
+                if (res != null && res.lines.isNotEmpty()) {
+                    col.visibility = View.GONE
+                    lyr.show(res, res.writers, np.s("composerName"))
+                } else upNext()
+            }.catch { if (mine == lyrSeq) upNext() }
+        }
+
+        reload = { loadLyrics() }
 
         fun onItem() {
             val x = P.item
@@ -608,7 +644,7 @@ object NowPlaying {
             ar.text = x.s("artistName")
             anchor(0.0); shownPos = -1.0
             paintArtwork(x)
-            upNext()
+            loadLyrics()
             favId = x.catalogId
             bFav.on = false
             if (favId.isNotEmpty()) Actions.isFavorite(favId).then { on -> if (itemKey == key) bFav.on = on }
@@ -621,14 +657,18 @@ object NowPlaying {
         }
 
         s.off.add(P.on(Playback.Ev.ITEM) { onItem() })
-        s.off.add(P.on(Playback.Ev.QUEUE) { upNext() })
-        s.off.add(P.on(Playback.Ev.STATE) { anchor(); sync() })
+        s.off.add(P.on(Playback.Ev.QUEUE) { if (col.visibility == View.VISIBLE) upNext() })
+        s.off.add(P.on(Playback.Ev.STATE) { anchor(); sync(); lyr.tick() })
         s.off.add(P.on(Playback.Ev.TIME) {
             val t0 = P.time * 1000
             val sk = seekingTo
             if (sk != null) {
-                if (abs(t0 - sk * 1000) < 1500 || SystemClock.uptimeMillis() > seekUntil) { seekingTo = null; anchor() }
-            } else anchor()
+                if (abs(t0 - sk * 1000) < 1500 || SystemClock.uptimeMillis() > seekUntil) { seekingTo = null; anchor(); lyr.resync() }
+            } else {
+                val off = abs(pos() - t0)
+                anchor()
+                if (off > 1000) { shownPos = -1.0; lyr.resync() }
+            }
         })
 
         // ---- clock, drift (burn-in care) and the field's pose, ten steps a second
@@ -656,6 +696,7 @@ object NowPlaying {
         s.onShow = {
             clockTick()
             driftStep()
+            lyr.tick()
             if (calmNext) {
                 calmNext = false
                 Async.cancel(idleTimer)
@@ -667,8 +708,8 @@ object NowPlaying {
             } else wake()
             if (!FocusPath.inside(s.el)) { if (Tv.inNav()) s.focusEl = bPlay else Tv.focus(bPlay) }
         }
-        s.onHide = { Async.cancel(driftTimer) }
-        s.onDrop = { Async.cancel(idleTimer); Async.cancel(clockTimer); Async.cancel(driftTimer); Async.cancel(scrubTimer) }
+        s.onHide = { Async.cancel(driftTimer); lyr.stop() }
+        s.onDrop = { lyr.stop(); Async.cancel(idleTimer); Async.cancel(clockTimer); Async.cancel(driftTimer); Async.cancel(scrubTimer) }
         onItem()
         s.focusEl = bPlay
         Tv.ready(s)

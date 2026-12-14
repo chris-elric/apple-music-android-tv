@@ -46,7 +46,18 @@ object Basic {
             sync()
         }
 
+        private var editV: View? = null
+        /** A field in place of the value line while typing (null: back to the value). */
+        fun editLine(e: View?) {
+            editV?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+            editV = e
+            val tx = a.parent as LinearLayout
+            if (e != null) { b.visibility = View.GONE; tx.addView(e, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }) }
+            else b.visibility = View.VISIBLE
+        }
+
         fun sync() {
+            if (editV != null) return
             b.text = value()
             b.visibility = if (b.text.isEmpty()) View.GONE else View.VISIBLE
             ck.visibility = if (check?.invoke() == true) View.VISIBLE else View.INVISIBLE
@@ -77,6 +88,56 @@ object Basic {
             r.onKey = { k -> if (k == "left" || k == "right") { flip(); true } else false }
             list.addView(r)
         }
+        // lyrics: the extra line, translation language, Musixmatch token, delay, explicit edits
+        fun cycle(label: String, key: String, opts: List<Pair<String, String>>, after: (() -> Unit)? = null) {
+            val r = SetRow(label, { (opts.firstOrNull { it.first == Prefs.str(key) } ?: opts[0]).second })
+            fun step(d: Int) {
+                val i = maxOf(0, opts.indexOfFirst { it.first == Prefs.str(key) })
+                Prefs.set(key, opts[(i + d + opts.size) % opts.size].first); r.sync(); after?.invoke()
+            }
+            r.onOk = { step(1) }
+            r.onKey = { k -> if (k == "left" || k == "right") { step(if (k == "right") 1 else -1); true } else false }
+            list.addView(r)
+        }
+        fun typed(label: String, key: String, secret: Boolean, shown: () -> String) {
+            val r = SetRow(label, shown)
+            val edit = com.megarohas.amtv.ui.Keyboard.field(Tv.act, "", 13f, Color.BLACK)
+            if (secret) edit.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            var editing = false
+            fun done(save: Boolean) {
+                if (!editing) return
+                editing = false
+                com.megarohas.amtv.ui.Keyboard.close(edit)
+                if (save) { Prefs.set(key, edit.text.toString().trim()); com.megarohas.amtv.data.Lyrics.forget() }
+                r.editLine(null)
+                r.sync()
+            }
+            com.megarohas.amtv.ui.Keyboard.watch(edit, 100000, {}) { done(true) }
+            r.onOk = {
+                if (!editing) {
+                    editing = true
+                    edit.setText(if (secret) "" else Prefs.str(key))
+                    r.editLine(edit)
+                }
+                com.megarohas.amtv.ui.Keyboard.open(edit)
+            }
+            r.onKey = { k ->
+                when {
+                    k == "back" && editing -> { done(false); true }
+                    (k == "up" || k == "down") && editing -> { done(true); false }
+                    else -> false
+                }
+            }
+            list.addView(r)
+        }
+        typed(t("Токен Musixmatch"), "mxm", true) { if (Prefs.str("mxm").isNotEmpty()) t("Задан") else t("Не задан — для перевода, если его нет у Apple") }
+        cycle(t("Дополнительная строка"), "extra", listOf("none" to t("Нет"), "translation" to t("Перевод"), "romanization" to t("Романизация"),
+            "both" to t("Романизация и перевод"))) { com.megarohas.amtv.data.Lyrics.forget() }
+        typed(t("Язык перевода"), "trlang", false) { Prefs.str("trlang") }
+        val delay = SetRow(t("Задержка текста"), { (if (Prefs.int("delay") > 0) "+" else "") + Prefs.int("delay") + " " + t("мс") + "  ‹ ›" })
+        delay.onKey = { k -> if (k == "left" || k == "right") { Prefs.set("delay", Prefs.int("delay") + (if (k == "right") 50 else -50)); delay.sync(); true } else false }
+        list.addView(delay)
+        toggle(t("Предпочитать версии Explicit"), "explicit") { com.megarohas.amtv.data.Lyrics.forget() }
         toggle(t("Показывать следующую песню"), "nextUp")
         toggle(t("Логотип артиста"), "artistLogo", t("Имя в фирменном начертании, если артист загрузил его в Apple Music"))
         toggle(t("Полноэкранная обложка"), "full") { Tv.rebuildTab("now") }
