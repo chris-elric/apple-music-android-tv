@@ -303,7 +303,10 @@ internal object Gpu {
             rc.drawColor(Theme.BASE)
             recording = true
             depth = 0
+            val tw0 = System.nanoTime()
             walk(root, rc, true)
+            val tw = (System.nanoTime() - tw0) / 1e6
+            if (perfLog && tw > 30) android.util.Log.i("amtv.glass", "slow walk %.1f ms".format(tw))
         } catch (e: Throwable) {
             if (logged++ < 5) android.util.Log.w("amtv.glass", "record failed", e)
         } finally {
@@ -348,7 +351,9 @@ internal object Gpu {
             if (v.alpha < 1f) rc.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
         }
         if (v is MotionView) {
-            v.glassFrame()?.let { b -> rc.drawBitmap(b, null, RectF(0f, 0f, v.width.toFloat(), v.height.toFloat()), framePaint) }
+            // the moving cover's own texture, drawn a second time by reference: live, and nothing copied back from
+            // the GPU (a copy 4 times a second stalled the video and every frame around it)
+            v.draw(rc)
         } else if (v is android.view.ViewGroup && (isRoot || v in inside || walkInto(v))) {
             val mask = v as? GlassMask
             if (mask != null) rc.saveLayer(0f, 0f, v.width.toFloat(), v.height.toFloat(), null)
