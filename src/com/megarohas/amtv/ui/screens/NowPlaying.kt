@@ -555,6 +555,7 @@ object NowPlaying {
         var itemKey = ""
         var favId = ""
         var idle = false
+        var video: Res? = null
         var idleTimer: Runnable? = null
 
         fun sync() {
@@ -689,7 +690,6 @@ object NowPlaying {
 
         // ---- the catalogue's view of the song playing (for "•••")
         var songInfo: Triple<Res?, Res?, List<Res>>? = null
-        var video: Res? = null
         sw.onOk = ok@{
             val v = video ?: return@ok
             val snap = P.snapshot()
