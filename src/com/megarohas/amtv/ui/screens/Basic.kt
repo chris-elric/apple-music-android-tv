@@ -72,7 +72,7 @@ object Basic {
         })
         fun toggle(label: String, key: String, hint: String? = null, after: (() -> Unit)? = null) {
             val r = SetRow(label, { onoff(Prefs.bool(key)) + (hint?.let { " · $it" } ?: "") }, { Prefs.bool(key) })
-            val flip = { Prefs.toggle(key); r.sync(); after?.invoke() }
+            val flip: () -> Unit = { Prefs.toggle(key); r.sync(); after?.invoke() }
             r.onOk = flip
             r.onKey = { k -> if (k == "left" || k == "right") { flip(); true } else false }
             list.addView(r)
