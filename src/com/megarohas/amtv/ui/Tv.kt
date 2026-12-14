@@ -185,7 +185,7 @@ object Tv {
             val last = tr.getChildAt(tr.childCount - 1)
             val mx = max(0f, last.right + pad - W)
             val left = FocusTree.leftIn(el, tr)
-            var x = tr.x
+            var x = tr.pos
             if (left - x < pad) x = left - pad
             else if (left + el.width - x > W - pad - peek) x = left + el.width - (W - pad - peek)
             tr.slideTo(x.coerceIn(0f, mx))

@@ -69,7 +69,7 @@ open class FRow(c: Context) : FItem(c), Row {
 /** The strip of a shelf: cards side by side, slid with translationX (.22 s ease-out) so the focused one shows. */
 class Track(c: Context, val padDp: Int = 48, val gapDp: Int = 14) : LinearLayout(c) {
     private var anim: ValueAnimator? = null
-    var x = 0f
+    var pos = 0f
         private set
 
     init {
@@ -85,8 +85,8 @@ class Track(c: Context, val padDp: Int = 48, val gapDp: Int = 14) : LinearLayout
     }
 
     fun slideTo(nx: Float, animate: Boolean = true) {
-        if (nx == x) return
-        x = nx
+        if (nx == pos) return
+        pos = nx
         anim?.cancel()
         if (!animate) { translationX = -nx; return }
         anim = ValueAnimator.ofFloat(translationX, -nx).apply {

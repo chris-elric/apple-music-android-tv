@@ -189,12 +189,12 @@ class SpotCard(c: Context) : FItem(c) {
  * A song row (`.item`): popularity dot, number, art, title (+ explicit) with "artist — album" under it, duration.
  * Focus: warm white, black text. The playing song is marked with a dot and bold title.
  */
-class SongRow(c: Context, val x: Res, i: Int, num: Boolean = false, art: Boolean = false, subLine: Boolean = true,
+class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Boolean = false, subLine: Boolean = true,
               album: Boolean = false, pop: Boolean? = null) : FRow(c) {
-    private val title = label(x.title, 14f, 400, Theme.TEXT)
-    private val sub = label(listOfNotNull(x.s("artistName").ifEmpty { null }, if (album) x.s("albumName").ifEmpty { null } else null).joinToString(" — "), 11.5f, 400, Theme.white(.6f))
-    private val n = label((x.a.optInt("trackNumber", 0).takeIf { it > 0 } ?: (i + 1)).toString(), 13f, 400, Theme.white(.5f))
-    private val d = label(x.a.optLong("durationInMillis", 0).let { if (it > 0) Res.dur(it) else "" }, 12f, 400, Theme.white(.6f))
+    private val title = label(item.title, 14f, 400, Theme.TEXT)
+    private val sub = label(listOfNotNull(item.s("artistName").ifEmpty { null }, if (album) item.s("albumName").ifEmpty { null } else null).joinToString(" — "), 11.5f, 400, Theme.white(.6f))
+    private val n = label((item.a.optInt("trackNumber", 0).takeIf { it > 0 } ?: (i + 1)).toString(), 13f, 400, Theme.white(.5f))
+    private val d = label(item.a.optLong("durationInMillis", 0).let { if (it > 0) Res.dur(it) else "" }, 12f, 400, Theme.white(.6f))
     private val dot = View(c)
     private val popDot = View(c)
     private var now = false
@@ -207,7 +207,7 @@ class SongRow(c: Context, val x: Res, i: Int, num: Boolean = false, art: Boolean
             row.addView(popDot, LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(6) })
         }
         if (num) { n.gravity = Gravity.END; row.addView(n, LinearLayout.LayoutParams(dp(24), -2).apply { marginEnd = dp(14) }) }
-        if (art) row.addView(ArtView(c, 8f).apply { set(this@SongRow.x.artwork, 80, 80) }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
+        if (art) row.addView(ArtView(c, 8f).apply { set(this@SongRow.item.artwork, 80, 80) }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
         val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         val tl = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
         dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Theme.TEXT) }
@@ -220,7 +220,7 @@ class SongRow(c: Context, val x: Res, i: Int, num: Boolean = false, art: Boolean
         row.addView(d)
         addView(row, FrameLayout.LayoutParams(-1, -2))
         background = round(0, 14f)
-        songId = x.id; songCatalogId = x.catalogId
+        songId = item.id; songCatalogId = item.catalogId
     }
 
     fun markNow(on: Boolean) {
