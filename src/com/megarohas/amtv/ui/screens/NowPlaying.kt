@@ -488,6 +488,10 @@ object NowPlaying {
         head.addView(ti, LinearLayout.LayoutParams(-1, -2))
         val sub = LinearLayout(c).apply { gravity = if (std) Gravity.CENTER else Gravity.CENTER_VERTICAL }
         sub.addView(ar, LinearLayout.LayoutParams(-2, -2, 0f))
+        // `.ar { flex: 0 1 auto; min-width: 0 }`: a long artist name gives way (ellipsis) so the logo stays beside it
+        val headW = if (std) cs.toFloat() else W - W * .585f - u(70f)
+        val arRoom = (headW - u(26f) * AtmosLogo.RATIO - u(if (std) 16f else 20f)).roundToInt()
+        ar.maxWidth = headW.roundToInt()
         sub.addView(atmos, LinearLayout.LayoutParams((u(26f) * AtmosLogo.RATIO).roundToInt(), ui(26f)).apply { marginStart = ui(if (std) 16f else 20f) })
         head.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(2f) })
 
@@ -613,6 +617,7 @@ object NowPlaying {
             // the song itself has Atmos (its traits, or the best-matching catalogue edit), and the player has not
             // gone over to AAC for it
             atmos.visibility = if (P.item != null && hasAtmos && !P.noAtmos) View.VISIBLE else View.GONE
+            ar.maxWidth = if (atmos.visibility == View.VISIBLE) arRoom else headW.roundToInt()
         }
 
         // ---- playback clock: anchored to the player, interpolated between its updates; never steps back by a correction
