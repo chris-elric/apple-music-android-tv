@@ -47,7 +47,7 @@ object Actions {
     fun play(x: Res, startWith: Int? = null, shuffle: Boolean = false, el: FItem? = Tv.cur) {
         if (x.isVideo) { Tv.open("video", mapOf("item" to x)); return }
         if (QUEUE_KEY[x.type] == null) { Tv.toast(t("Не умею играть ") + x.type); return }
-        if (x.isStation) { Tv.toast(t("Не умею играть ") + x.type); return }        // stage 3: station queues
+        if (x.isStation) { playStation(x, el); return }
         Tv.busy(true, el)
         Task.run { songsOf(x) }.then { songs ->
             Tv.busy(false, el)
@@ -58,6 +58,26 @@ object Actions {
         }.catch { e ->
             Tv.busy(false, el)
             Tv.toast(t("Не получилось включить: ") + Res.plain(e.toString()))
+        }
+    }
+
+    /**
+     * A station: its first songs from Apple, then more as the queue runs low (Playback.refill). Live radio (Apple Music 1
+     * and the like) is a broadcast stream, not songs: not playable here yet.
+     */
+    fun playStation(x: Res, el: FItem? = Tv.cur) {
+        if (x.a.optBoolean("isLive")) { Tv.toast(t("Прямой эфир пока не поддерживается")); return }
+        Tv.busy(true, el)
+        Task.run { Playback.stationTracks(x.id) }.then { songs ->
+            Tv.busy(false, el)
+            if (songs.isEmpty()) { Tv.toast(t("Не получилось включить")); return@then }
+            Playback.shuffle = 0
+            if (Playback.repeat == 1) Playback.repeat = 0
+            Playback.playQueue(songs, 0, x)
+        }.catch { e ->
+            Tv.busy(false, el)
+            val live = (e as? com.megarohas.amtv.data.ApiError)?.status in listOf(400, 404, 422)
+            Tv.toast(if (live) t("Прямой эфир пока не поддерживается") else t("Не получилось включить: ") + Res.plain(e.toString()))
         }
     }
 

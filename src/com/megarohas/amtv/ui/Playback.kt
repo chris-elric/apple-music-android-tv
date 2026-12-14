@@ -5,6 +5,7 @@ import com.megarohas.amtv.data.Async
 import com.megarohas.amtv.data.Prefs
 import com.megarohas.amtv.data.Res
 import com.megarohas.amtv.data.Session
+import com.megarohas.amtv.data.Task
 import com.megarohas.amtv.data.t
 import com.megarohas.amtv.player.NativePlayer
 import org.json.JSONObject
@@ -71,10 +72,19 @@ object Playback {
             emit(Ev.QUEUE)
         }
 
+    /** The station playing (its songs come a few at a time from Apple), else null. */
+    var station: Res? = null
+        private set
+    private var refilling = false
+    private var stationSeq = 0
+
     /** A new queue starting with items[index]; with shuffle on, that song first and the rest shuffled. */
-    fun playQueue(list0: List<Res>, index: Int) {
+    fun playQueue(list0: List<Res>, index: Int, from: Res? = null) {
         val list = list0.filter { it.hasAttrs || it.id.isNotEmpty() }
         if (list.isEmpty()) return
+        station = from
+        stationSeq++
+        refilling = false
         val i = index.coerceIn(0, list.size - 1)
         orig = list.toList()
         if (shuffleOn == 1) { items = listOf(list[i]) + list.filterIndexed { k, _ -> k != i }.shuffled(); position = 0 }
@@ -105,6 +115,31 @@ object Playback {
         player.playAudio(req.toString())
         emit(Ev.ITEM); emit(Ev.QUEUE); emit(Ev.STATE)
         onPlay?.invoke(x)
+        if (station != null && position >= items.size - 3) refill()
+    }
+
+    /** A station's next songs (POST /v1/me/stations/next-tracks/<id>, as MusicKit asks for them). */
+    fun stationTracks(id: String): List<Res> =
+        Res.data(Api.request("POST", "/v1/me/stations/next-tracks/$id", mapOf("limit" to 10)))
+            .filter { it.isSong || it.type == "songs" }
+
+    /** More songs for the station playing, added at the end of the queue (then [then], e.g. play the next one). */
+    private fun refill(then: (() -> Unit)? = null) {
+        val st = station ?: return
+        if (refilling) return
+        refilling = true
+        val seq = stationSeq
+        Task.run { stationTracks(st.id) }.then { more ->
+            if (seq != stationSeq) return@then
+            refilling = false
+            val known = items.map { it.id }.toHashSet()
+            val add = more.filter { it.id !in known }
+            if (add.isNotEmpty()) { items = items + add; orig = orig + add; emit(Ev.QUEUE) }
+            then?.invoke()
+        }.catch { e ->
+            if (seq == stationSeq) refilling = false
+            android.util.Log.w("amtv.ui", "station refill: $e")
+        }
     }
 
     fun play() { if (active) player.play() }
@@ -123,6 +158,7 @@ object Playback {
         var n = position + 1
         if (ended && repeat == 1) n = position
         else if (n >= items.size) {
+            if (station != null) { refill { if (position + 1 < items.size) start(position + 1) }; return }
             if (repeat != 2) {
                 if (ended) { state = 3; emit(Ev.STATE) }
                 return

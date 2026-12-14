@@ -128,7 +128,7 @@ object NowPlaying {
     }
 
     /** The soft cover of the field (Rust: encore-core field.rs), from a 192 px wide copy of the cover. */
-    private fun soft(img: Bitmap): Bitmap? {
+    private fun soft(img: Bitmap, classic: Boolean): Bitmap? {
         if (!Core.loaded) return null
         val w = 192
         val h = (img.height * w / max(1, img.width).toFloat()).roundToInt().coerceIn(48, 384)
@@ -136,7 +136,7 @@ object NowPlaying {
         val buf = java.nio.ByteBuffer.allocate(w * h * 4)
         small.copyPixelsToBuffer(buf)
         if (small !== img) small.recycle()
-        val out = Core.softField(buf.array(), w, h, false, (Math.random() * Int.MAX_VALUE).toInt()) ?: return null
+        val out = Core.softField(buf.array(), w, h, classic, (Math.random() * Int.MAX_VALUE).toInt()) ?: return null
         val b = Bitmap.createBitmap(576, 324, Bitmap.Config.ARGB_8888)
         b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(out))
         return b
@@ -162,14 +162,24 @@ object NowPlaying {
         return b
     }
 
+    /** Classic: the cover as a square, centre-cropped, at most 1100 px (27.5% of the width). */
+    private fun square(img: Bitmap): Bitmap {
+        val side = min(1100, (Theme.screenW * .275f).roundToInt())
+        val m = min(img.width, img.height)
+        val src = Rect((img.width - m) / 2, (img.height - m) / 2, (img.width + m) / 2, (img.height + m) / 2)
+        val b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        Canvas(b).drawBitmap(img, src, Rect(0, 0, side, side), Paint(Paint.FILTER_BITMAP_FLAG))
+        return b
+    }
+
     // ---------------------------------------------------------------- pieces
 
     /** A round control (`.tb`): 84 u (big 108, small 70); "on" lighter; focus white, dark glyph, scale 1.14. */
-    class Tb(c: Context, iconName: String, val size: String) : FItem(c) {
-        private val px = ui(if (size == "big") 108f else if (size == "sm") 70f else 84f)
-        private val ip = ui(if (size == "big") 56f else if (size == "sm") 34f else 42f)
+    class Tb(c: Context, iconName: String, val size: String, private val std: Boolean = false) : FItem(c) {
+        private val px = ui(if (std) (if (size == "big") 84f else 68f) else if (size == "big") 108f else if (size == "sm") 70f else 84f)
+        private val ip = ui(if (std) (if (size == "big") 44f else 34f) else if (size == "big") 56f else if (size == "sm") 34f else 42f)
         private val iv = ImageView(c)
-        private val base = if (size == "sm") Theme.white(.72f) else Theme.white(.92f)
+        private val base = if (std) (if (size == "big") 0xFF17131F.toInt() else Theme.white(.92f)) else if (size == "sm") Theme.white(.72f) else Theme.white(.92f)
         var on = false
             set(v) { field = v; paint() }
 
@@ -183,6 +193,13 @@ object NowPlaying {
         fun setIcon(name: String) { iv.setImageDrawable(Icons.drawable(name, ip, base)) }
 
         private fun paint() {
+            if (std) {
+                // the classic layout: flat discs, the big one white
+                val bg = when { focused -> Theme.white(.98f); size == "big" -> Theme.white(.96f); on -> Theme.white(.34f); else -> Theme.white(.16f) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg) }
+                (iv.drawable as? IconDrawable)?.color = if (focused || size == "big") 0xFF17131F.toInt() else if (on) Color.WHITE else base
+                return
+            }
             val bg = when { focused -> Theme.white(.95f); on -> Theme.white(.27f); else -> Theme.white(.13f) }
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg); if (!focused) setStroke(1, if (on) Theme.white(.32f) else Theme.white(.14f)) }
             (iv.drawable as? IconDrawable)?.color = if (focused) 0xFF0B0C10.toInt() else if (on) Color.WHITE else base
@@ -235,40 +252,76 @@ object NowPlaying {
         val W = Theme.screenW.toFloat()
         val c = Tv.act
 
-        // layers, bottom to top: field, shade, cover panes, side tint, page
+        // The layout: full (the cover owns the left of the screen) or classic (Apple TV's lyrics screen: a rounded
+        // cover on the left with title and artist under it, the controls bottom right without glass).
+        val std = !com.megarohas.amtv.data.Prefs.bool("full")
+        val H = Theme.screenH.toFloat()
+        val cs = (W * .275f).roundToInt(); val cl = (W * .095f).roundToInt(); val ct = (H * .205f).roundToInt()
+
+        // layers, bottom to top: field, shade, cover panes (classic: the cover box), side tint, scrim, page
         val field = Field(c)
         s.el.addView(field, 0, FrameLayout.LayoutParams(-1, -1))
         val shadeP = Paint()
         val shadeV = object : View(c) {
             override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-                shadeP.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(Theme.black(.16f), 0, 0, Theme.black(.2f)), floatArrayOf(0f, .22f, .78f, 1f), Shader.TileMode.CLAMP)
+                shadeP.shader = if (std) LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(Theme.black(.12f), 0, Theme.black(.05f), Theme.black(.2f)), floatArrayOf(0f, .3f, .7f, 1f), Shader.TileMode.CLAMP)
+                else LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(Theme.black(.16f), 0, 0, Theme.black(.2f)), floatArrayOf(0f, .22f, .78f, 1f), Shader.TileMode.CLAMP)
             }
             override fun onDraw(cv: Canvas) { cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shadeP) }
         }
         s.el.addView(shadeV, 1, FrameLayout.LayoutParams(-1, -1))
-        val paneA = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_XY; alpha = 0f }
-        val paneB = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_XY; alpha = 0f }
-        s.el.addView(paneA, 2, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
-        s.el.addView(paneB, 3, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+        fun rounded(v: View) {
+            v.clipToOutline = true
+            v.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, view.width, view.height, u(16f)) }
+            }
+        }
+        val paneA = ImageView(c).apply { scaleType = if (std) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_XY; alpha = 0f }
+        val paneB = ImageView(c).apply { scaleType = if (std) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_XY; alpha = 0f }
+        val coverBox = FrameLayout(c)
+        if (std) {
+            rounded(paneA); rounded(paneB)
+            coverBox.addView(paneA, FrameLayout.LayoutParams(-1, -1))
+            coverBox.addView(paneB, FrameLayout.LayoutParams(-1, -1))
+            // the shadow under the cover (0 30 90 u black 50%) and a hairline
+            coverBox.background = GradientDrawable().apply { cornerRadius = u(16f); setColor(0xFF1B1C21.toInt()); setStroke(1, Theme.white(.06f)) }
+            coverBox.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, view.width, view.height, u(16f)) }
+            }
+            coverBox.elevation = u(30f)
+            s.el.addView(coverBox, 2, FrameLayout.LayoutParams(cs, cs).apply { leftMargin = cl; topMargin = ct })
+        } else {
+            s.el.addView(paneA, 2, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+            s.el.addView(paneB, 3, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+        }
         val sideP = Paint()
         var tintRgb = intArrayOf(22, 24, 44)
+        var accRgb = intArrayOf(255, 255, 255)
         val side = object : View(c) {
             override fun onDraw(cv: Canvas) {
                 sideP.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, intArrayOf(0, 0, Color.argb(31, tintRgb[0], tintRgb[1], tintRgb[2])), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
                 cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), sideP)
             }
         }
-        s.el.addView(side, 4, FrameLayout.LayoutParams(-1, -1))
+        if (std) side.visibility = View.GONE
+        s.el.addView(side, if (std) 3 else 4, FrameLayout.LayoutParams(-1, -1))
+        // classic: a darker band at the bottom while the controls show
+        val scrimB = View(c).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0, Theme.black(.4f)))
+            visibility = if (std) View.VISIBLE else View.GONE
+        }
+        s.el.addView(scrimB, if (std) 4 else 5, FrameLayout.LayoutParams(-1, (H * .36f).roundToInt(), Gravity.BOTTOM))
 
         // head: title, artist, Dolby Atmos
-        val ti = text(39f, 700, Color.WHITE).apply { setShadowLayer(u(14f), 0f, 2f, Theme.black(.35f)); letterSpacing = -0.01f; setPadding(0, 2, 0, ui(6f)) }
-        val ar = text(26f, 500, Theme.white(.82f))
+        val ti = text(if (std) 36f else 39f, 700, Color.WHITE).apply { setShadowLayer(u(14f), 0f, 2f, Theme.black(.35f)); letterSpacing = -0.01f; setPadding(0, 2, 0, ui(6f)) }
+        val ar = text(if (std) 30f else 26f, 500, if (std) Theme.white(.66f) else Theme.white(.82f))
         val atmos = ImageView(c).apply { setImageDrawable(AtmosLogo(Theme.white(.78f))); visibility = View.GONE }
         val head = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        head.addView(ti)
-        val sub = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+        if (std) { ti.gravity = Gravity.CENTER_HORIZONTAL; ar.gravity = Gravity.CENTER_HORIZONTAL }
+        head.addView(ti, LinearLayout.LayoutParams(-1, -2))
+        val sub = LinearLayout(c).apply { gravity = if (std) Gravity.CENTER else Gravity.CENTER_VERTICAL }
         sub.addView(ar, LinearLayout.LayoutParams(-2, -2, 0f))
-        sub.addView(atmos, LinearLayout.LayoutParams((u(26f) * AtmosLogo.RATIO).roundToInt(), ui(26f)).apply { marginStart = ui(20f) })
+        sub.addView(atmos, LinearLayout.LayoutParams((u(26f) * AtmosLogo.RATIO).roundToInt(), ui(26f)).apply { marginStart = ui(if (std) 16f else 20f) })
         head.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(2f) })
 
         // the right-hand column: Up next (lyrics come in stage 4)
@@ -277,24 +330,37 @@ object NowPlaying {
         right.addView(col, FrameLayout.LayoutParams(-1, -2))
 
         // controls
-        val bFav = Tb(c, "favorite", "sm")
-        val bShuffle = Tb(c, "shuffle", "sm")
-        val bPrev = Tb(c, "prev", "")
-        val bPlay = Tb(c, "pause", "big")
-        val bNext = Tb(c, "next", "")
-        val bRepeat = Tb(c, "repeat", "sm")
-        val bLyr = Tb(c, "lyrics", "sm")
-        val bMore = Tb(c, "more", "sm")
-        val tr = Spread(c)
-        for (b in listOf(bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr, bMore)) tr.addView(b)
+        val bFav = Tb(c, "favorite", "sm", std)
+        val bShuffle = Tb(c, "shuffle", "sm", std)
+        val bPrev = Tb(c, "prev", "", std)
+        val bPlay = Tb(c, "pause", "big", std)
+        val bNext = Tb(c, "next", "", std)
+        val bRepeat = Tb(c, "repeat", "sm", std)
+        val bLyr = Tb(c, "lyrics", "sm", std)
+        val bQueue = Tb(c, "queue", "sm", std)
+        val bMore = Tb(c, "more", "sm", std)
+        val tr: RowLayout = if (std) RowLayout(c).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL } else Spread(c)
+        val tr2 = RowLayout(c).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+        fun put(row: RowLayout, b: Tb) {
+            val lp = b.layoutParams as LinearLayout.LayoutParams
+            if (std && row.childCount > 0) lp.marginStart = ui(28f)
+            row.addView(b, lp)
+        }
+        if (std) {
+            for (b in listOf(bFav, bShuffle, bPrev, bPlay, bNext, bRepeat)) put(tr, b)
+            for (b in listOf(bLyr, bQueue, bMore)) put(tr2, b)
+        } else for (b in listOf(bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr, bMore)) put(tr, b)
         val fill = View(c).apply { background = GradientDrawable().apply { setColor(Theme.white(.96f)); cornerRadius = 999f }; pivotX = 0f; scaleX = 0f }
-        val bar = FrameLayout(c).apply { background = GradientDrawable().apply { setColor(Theme.white(.28f)); cornerRadius = 999f }; clipToOutline = true }
+        val bar = FrameLayout(c).apply { background = GradientDrawable().apply { setColor(if (std) Theme.white(.22f) else Theme.white(.28f)); cornerRadius = 999f }; clipToOutline = true }
         bar.addView(fill, FrameLayout.LayoutParams(-1, -1))
-        val tNow = text(22f, 500, Theme.white(.72f)).apply { fontFeatureSettings = "tnum"; text = "0:00" }
-        val tDur = text(22f, 500, Theme.white(.72f)).apply { fontFeatureSettings = "tnum"; text = "0:00"; gravity = Gravity.END }
+        val tSize = if (std) 26f else 22f
+        val tColor = if (std) Theme.white(.66f) else Theme.white(.72f)
+        val tNow = text(tSize, 500, tColor).apply { fontFeatureSettings = "tnum"; text = "0:00" }
+        val tDur = text(tSize, 500, tColor).apply { fontFeatureSettings = "tnum"; text = "0:00"; gravity = Gravity.END }
         val pr = FRow(c)
         val prCol = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui(10f), 0, ui(10f)) }
-        val barH = max(3, ui(7f))
+        val barH = max(3, ui(if (std) 9f else 7f))
+        val barHf = max(3, ui(if (std) 14f else 13f))
         prCol.addView(bar, LinearLayout.LayoutParams(-1, barH))
         val tm = LinearLayout(c)
         tm.addView(tNow, LinearLayout.LayoutParams(0, -2, 1f)); tm.addView(tDur, LinearLayout.LayoutParams(0, -2, 1f))
@@ -302,30 +368,52 @@ object NowPlaying {
         pr.addView(prCol, FrameLayout.LayoutParams(-1, -2))
         val foot = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ui(40f), ui(34f), ui(40f), ui(26f))
-            elevation = u(26f)
+            if (!std) { setPadding(ui(40f), ui(34f), ui(40f), ui(26f)); elevation = u(26f) }
         }
         fun footBg() {
+            if (std) {
+                // the fill runs from the accent colour to white
+                fill.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(
+                    Color.argb(250, accRgb[0], accRgb[1], accRgb[2]), Theme.white(.96f))).apply { cornerRadius = 999f }
+                return
+            }
             val glass = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Theme.white(.17f), Theme.white(.07f))).apply { cornerRadius = u(54f); setStroke(1, Theme.white(.2f)) }
             val tint = GradientDrawable().apply { cornerRadius = u(54f); setColor(Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2])) }
             foot.background = LayerDrawable(arrayOf(tint, glass))
         }
         footBg()
-        foot.addView(tr, LinearLayout.LayoutParams(-1, ui(108f)))
-        foot.addView(pr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(26f) })
+        if (std) {
+            foot.addView(tr, LinearLayout.LayoutParams(-1, ui(84f)))
+            foot.addView(pr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(14f) })
+            foot.addView(tr2, LinearLayout.LayoutParams(-1, ui(68f)).apply { topMargin = ui(10f) })
+        } else {
+            foot.addView(tr, LinearLayout.LayoutParams(-1, ui(108f)))
+            foot.addView(pr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(26f) })
+        }
 
         val clock = text(30f, 500, Theme.white(.8f))
+        if (std) clock.visibility = View.GONE
         val empty = text(36f, 400, Theme.white(.5f)).apply { text = t("Сейчас ничего не играет"); gravity = Gravity.CENTER }
 
         val page = FrameLayout(c)
-        page.addView(head, FrameLayout.LayoutParams((W - W * .585f - u(70f)).roundToInt(), -2).apply { leftMargin = (W * .585f).roundToInt(); topMargin = ui(112f) })
-        page.addView(right, FrameLayout.LayoutParams((W - (W * .585f - u(70f)) - (W * .039f - u(40f))).roundToInt(), -1).apply {
-            leftMargin = (W * .585f - u(70f)).roundToInt(); topMargin = ui(228f)
-        })
-        page.addView(foot, FrameLayout.LayoutParams((W - (W * .585f - u(40f)) - (W * .039f - u(40f))).roundToInt(), -2, Gravity.BOTTOM).apply {
-            leftMargin = (W * .585f - u(40f)).roundToInt(); bottomMargin = ui(48f)
-        })
-        page.addView(clock, FrameLayout.LayoutParams(-2, -2, Gravity.END).apply { rightMargin = ui(56f); topMargin = ui(48f) })
+        if (std) {
+            page.addView(head, FrameLayout.LayoutParams(cs, -2).apply { leftMargin = cl; topMargin = ct + cs + ui(30f) })
+            page.addView(right, FrameLayout.LayoutParams((W - (W * .437f - u(70f)) - (W * .045f - u(40f))).roundToInt(), (H * (1 - .30f - .03f)).roundToInt()).apply {
+                leftMargin = (W * .437f - u(70f)).roundToInt(); topMargin = (H * .30f).roundToInt()
+            })
+            page.addView(foot, FrameLayout.LayoutParams((W - cl - W * .045f).roundToInt(), -2, Gravity.BOTTOM).apply {
+                leftMargin = cl; bottomMargin = ui(44f)
+            })
+        } else {
+            page.addView(head, FrameLayout.LayoutParams((W - W * .585f - u(70f)).roundToInt(), -2).apply { leftMargin = (W * .585f).roundToInt(); topMargin = ui(112f) })
+            page.addView(right, FrameLayout.LayoutParams((W - (W * .585f - u(70f)) - (W * .039f - u(40f))).roundToInt(), -1).apply {
+                leftMargin = (W * .585f - u(70f)).roundToInt(); topMargin = ui(228f)
+            })
+            page.addView(foot, FrameLayout.LayoutParams((W - (W * .585f - u(40f)) - (W * .039f - u(40f))).roundToInt(), -2, Gravity.BOTTOM).apply {
+                leftMargin = (W * .585f - u(40f)).roundToInt(); bottomMargin = ui(48f)
+            })
+            page.addView(clock, FrameLayout.LayoutParams(-2, -2, Gravity.END).apply { rightMargin = ui(56f); topMargin = ui(48f) })
+        }
         page.addView(empty, FrameLayout.LayoutParams(-1, -1))
         s.page.addView(page, LinearLayout.LayoutParams(-1, Theme.screenH))
 
@@ -392,7 +480,7 @@ object NowPlaying {
             true
         }
         pr.onOk = { P.toggle() }
-        pr.onFocusIn = { bar.layoutParams = (bar.layoutParams as LinearLayout.LayoutParams).also { it.height = max(3, ui(13f)) } }
+        pr.onFocusIn = { bar.layoutParams = (bar.layoutParams as LinearLayout.LayoutParams).also { it.height = barHf } }
         pr.onBlur = { bar.layoutParams = (bar.layoutParams as LinearLayout.LayoutParams).also { it.height = barH } }
 
         // ---- idle chrome: the controls fade after a while; the first key only brings them back
@@ -400,6 +488,7 @@ object NowPlaying {
             idle = true
             foot.animate().alpha(0f).translationY(u(26f)).setDuration(900).withEndAction { if (idle) foot.visibility = View.INVISIBLE }.start()
             clock.animate().alpha(0f).setDuration(900).start()
+            scrimB.animate().alpha(0f).setDuration(900).start()
             if (FocusPath.inside(s.el)) Tv.focus(bPlay)
         }
         fun wake() {
@@ -407,6 +496,7 @@ object NowPlaying {
             foot.visibility = View.VISIBLE
             foot.animate().alpha(1f).translationY(0f).setDuration(450).setInterpolator(android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)).start()
             clock.animate().alpha(1f).setDuration(450).start()
+            scrimB.animate().alpha(1f).setDuration(450).start()
             lastFill = -1f; paintProgress()
             Async.cancel(idleTimer)
             idleTimer = Async.later(if (Tv.cur === pr) 15000 else CHROME_MS) { goIdle() }
@@ -443,7 +533,8 @@ object NowPlaying {
             }.catch { e -> Tv.toast(t("Не получилось: ") + Res.plain(e.toString())) }
         }
         bLyr.on = true
-        bLyr.onOk = { Tv.toast(t("Текст")) }
+        bLyr.onOk = { Tv.toast(t("Текст")) }                    // lyrics: stage 4
+        bQueue.onOk = { bLyr.on = false; bQueue.on = true; col.visibility = View.VISIBLE }
 
         // ---- the catalogue's view of the song playing (for "•••")
         var songInfo: Triple<Res?, Res?, List<Res>>? = null
@@ -482,9 +573,10 @@ object NowPlaying {
         fun showImg(img: Bitmap) {
             val back = if (front === paneA) paneB else paneA
             val old = front
-            Task.run { Pair(pane(img), soft(img)) }.then { (pb, sf) ->
+            Task.run { Pair(if (std) square(img) else pane(img), soft(img, std)) }.then { (pb, sf) ->
                 back.setImageBitmap(pb)
-                back.bringToFront(); side.bringToFront(); s.page.bringToFront()
+                back.bringToFront()
+                if (!std) { side.bringToFront(); scrimB.bringToFront(); s.page.bringToFront() }
                 back.animate().alpha(1f).setDuration(900).start()
                 Async.later(1000) { if (front !== old) old.alpha = 0f }
                 front = back
@@ -497,6 +589,7 @@ object NowPlaying {
             val rgb = intArrayOf(Color.red(raw), Color.green(raw), Color.blue(raw))
             val mx = rgb.max() / 255f
             tintRgb = if (mx >= .52f) rgb else IntArray(3) { min(255, (rgb[it] * (.52f / max(mx, .1f))).roundToInt()) }
+            accRgb = IntArray(3) { (tintRgb[it] + (255 - tintRgb[it]) * .6f).roundToInt() }
             side.invalidate(); footBg()
             val url = Res.art(art, 1080, 1080)
             if (url.isEmpty() || url == artFor) return
@@ -554,7 +647,7 @@ object NowPlaying {
             val tt = (SystemClock.uptimeMillis() - floatFrom) / 1000.0
             val x = (12 * sin(2 * PI * tt / 97)).toFloat() * Theme.density
             val y = (8 * sin(2 * PI * tt / 131 + 1.3)).toFloat() * Theme.density
-            for (v in listOf(head, right, clock)) { v.translationX = x; v.translationY = y }
+            for (v in if (std) listOf(head, right, coverBox) else listOf(head, right, clock)) { v.translationX = x; v.translationY = y }
             field.pose((2 * PI * tt / 40).toFloat())
             paintProgress()
             driftTimer = Async.later(100) { driftStep() }
@@ -569,6 +662,7 @@ object NowPlaying {
                 idle = true
                 foot.animate().cancel(); foot.alpha = 0f; foot.translationY = u(26f); foot.visibility = View.INVISIBLE
                 clock.alpha = 0f
+                scrimB.alpha = 0f
                 Tv.focus(bPlay)
             } else wake()
             if (!FocusPath.inside(s.el)) { if (Tv.inNav()) s.focusEl = bPlay else Tv.focus(bPlay) }

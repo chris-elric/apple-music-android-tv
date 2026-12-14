@@ -70,6 +70,16 @@ object Basic {
                 Tv.menu(t("Язык"), I18n.langs.map { (id, name) -> Tv.MenuItem(name, id == I18n.lang) { if (id != I18n.lang) { I18n.setLang(id); restart?.invoke() } } })
             }
         })
+        fun toggle(label: String, key: String, hint: String? = null, after: (() -> Unit)? = null) {
+            val r = SetRow(label, { onoff(Prefs.bool(key)) + (hint?.let { " · $it" } ?: "") }, { Prefs.bool(key) })
+            val flip = { Prefs.toggle(key); r.sync(); after?.invoke() }
+            r.onOk = flip
+            r.onKey = { k -> if (k == "left" || k == "right") { flip(); true } else false }
+            list.addView(r)
+        }
+        toggle(t("Показывать следующую песню"), "nextUp")
+        toggle(t("Логотип артиста"), "artistLogo", t("Имя в фирменном начертании, если артист загрузил его в Apple Music"))
+        toggle(t("Полноэкранная обложка"), "full") { Tv.rebuildTab("now") }
         val atmos = SetRow("Dolby Atmos", { onoff(Prefs.bool("atmos")) + " · " + t("Пространственное аудио (E-AC-3 JOC)") }, { Prefs.bool("atmos") })
         atmos.onOk = { Prefs.toggle("atmos"); atmos.sync() }
         atmos.onKey = { k -> if (k == "left" || k == "right") { Prefs.toggle("atmos"); atmos.sync(); true } else false }

@@ -145,6 +145,7 @@ class MainActivity : Activity() {
         player.updateAudioSettings(Prefs.bool("atmos"), Prefs.str("audioQuality"))
         Prefs.listen { k -> if (k == "atmos" || k == "audioQuality") player.updateAudioSettings(Prefs.bool("atmos"), Prefs.str("audioQuality")) }
         wirePlayback()
+        com.megarohas.amtv.ui.NextUp.init()
         Editorial.register(); Detail.register(); NowPlaying.register(); Basic.register(); Library.register(); Artist.register()
         Basic.authorize = { authorize() }
         Basic.signOut = { signOut() }
