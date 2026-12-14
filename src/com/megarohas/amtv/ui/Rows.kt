@@ -45,7 +45,7 @@ fun titleLine(tv: android.widget.TextView, x: Res, sizeDp: Float = 10f): View {
     val l = LinearLayout(tv.context).apply { gravity = Gravity.CENTER_VERTICAL }
     l.addView(tv, LinearLayout.LayoutParams(-2, -2, 1f).apply { width = 0; weight = 0f })
     (tv.layoutParams as LinearLayout.LayoutParams).width = -2
-    l.addView(icon("explicit", sizeDp, Theme.white(.6f)), LinearLayout.LayoutParams(Theme.dp(sizeDp), Theme.dp(sizeDp)).apply { marginStart = dp(5) })
+    l.addView(icon("explicit", sizeDp, Theme.white(.6f)), LinearLayout.LayoutParams(Theme.dp(sizeDp).toInt(), Theme.dp(sizeDp).toInt()).apply { leftMargin = Theme.dp(5) })
     return l
 }
 
@@ -207,7 +207,7 @@ class SongRow(c: Context, val x: Res, i: Int, num: Boolean = false, art: Boolean
             row.addView(popDot, LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(6) })
         }
         if (num) { n.gravity = Gravity.END; row.addView(n, LinearLayout.LayoutParams(dp(24), -2).apply { marginEnd = dp(14) }) }
-        if (art) row.addView(ArtView(c, 8f).apply { set(x.artwork, 80, 80) }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
+        if (art) row.addView(ArtView(c, 8f).apply { set(this@SongRow.x.artwork, 80, 80) }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
         val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         val tl = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
         dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Theme.TEXT) }
