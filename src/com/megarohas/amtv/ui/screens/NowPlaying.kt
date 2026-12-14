@@ -243,8 +243,9 @@ object NowPlaying {
     }
 
     /** A column whose top and bottom fade out (the lyrics side's mask). */
-    class Masked(c: Context) : Viewport(c) {
+    class Masked(c: Context) : Viewport(c), com.megarohas.amtv.ui.GlassMask {
         private val p = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+        override fun glassMask(c: Canvas, w: Int, h: Int) { c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p) }
         init { setLayerType(LAYER_TYPE_HARDWARE, null) }
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(0, Color.argb(128, 0, 0, 0), Color.BLACK, Color.BLACK, 0),
@@ -601,6 +602,7 @@ object NowPlaying {
         var video: Res? = null
         var idleTimer: Runnable? = null
         var hasAtmos = false
+        var fileWords = false
 
         fun sync() {
             bShuffle.on = P.shuffle == 1
@@ -784,8 +786,9 @@ object NowPlaying {
         var artFor = ""
         var motionView: MotionView? = null
         // the animated cover's box: faded to the right exactly like the still panes (no copy of the field over it)
-        val motionPane = object : FrameLayout(c) {
+        val motionPane = object : FrameLayout(c), com.megarohas.amtv.ui.GlassMask {
             private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+            override fun glassMask(c: Canvas, w: Int, h: Int) { c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), mask) }
             init { setLayerType(LAYER_TYPE_HARDWARE, null) }
             override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
                 val stops = floatArrayOf(0f) + PANE_FADE.map { it[0] }.toFloatArray()
@@ -926,8 +929,9 @@ object NowPlaying {
             val np = P.item ?: return
             if (!showLyr) { upNext(); return }
             col.visibility = View.GONE
+            fileWords = false
             com.megarohas.amtv.data.Lyrics.load(np) { res -> if (mine == lyrSeq) lyr.refresh(res.lines) }.then { res ->
-                if (mine != lyrSeq || !showLyr || s.closed) return@then
+                if (mine != lyrSeq || !showLyr || s.closed || fileWords) return@then
                 if (res != null && res.lines.isNotEmpty()) {
                     col.visibility = View.GONE
                     lyr.show(res, res.writers, np.s("composerName"))
@@ -936,6 +940,22 @@ object NowPlaying {
         }
 
         reload = { loadLyrics() }
+
+        // An upload's own words (the lyrics written into its file): they win over anything found on the web for
+        // it; for any other song they only fill in when nothing else was found.
+        fun fileLyrics() {
+            val fl = P.fileLyrics ?: return
+            val np = P.item ?: return
+            if (fl.first != np.id || !showLyr || s.closed) return
+            val upload = np.id.startsWith("i.") && np.catalogId.isEmpty()
+            if (!upload && lyr.shownFor != null) return
+            val res = com.megarohas.amtv.data.Lyrics.fromFile(fl.second, np.a.optLong("durationInMillis", (P.duration * 1000).toLong())) ?: return
+            fileWords = true
+            col.visibility = View.GONE
+            lyr.show(res, emptyList(), np.s("composerName"))
+        }
+        P.onFileLyrics = { fileLyrics() }
+        s.off.add { if (P.onFileLyrics != null) P.onFileLyrics = null }
 
         fun onItem() {
             val x = P.item

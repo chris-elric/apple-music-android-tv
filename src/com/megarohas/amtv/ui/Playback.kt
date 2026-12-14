@@ -18,6 +18,9 @@ import org.json.JSONObject
  */
 object Playback {
     enum class Ev { ITEM, QUEUE, STATE, TIME }
+    /** The words inside the playing song's own file (an upload's lyrics tag): item id → text. */
+    var fileLyrics: Pair<String, String>? = null
+    var onFileLyrics: (() -> Unit)? = null
 
     lateinit var player: NativePlayer
     private val listeners = HashMap<Ev, MutableList<() -> Unit>>()
@@ -106,6 +109,7 @@ object Playback {
         val req = JSONObject()
             .put("id", x.id)
             .put("catalogId", x.catalogId)
+            .put("purchasedId", x.a.optJSONObject("playParams")?.optString("purchasedId").orEmpty())
             .put("type", x.type)
             .put("storefront", Api.sf())
             .put("devToken", Session.dev)
@@ -226,6 +230,7 @@ object Playback {
                 emit(Ev.TIME)
             }
             "ended" -> next(true)
+            "lyrics" -> if (item?.id == ev.optString("id")) { fileLyrics = ev.optString("id") to ev.optString("text"); onFileLyrics?.invoke() }
             "fallback" -> {
                 noAtmos = true
                 if (ev.has("pos")) time = ev.optLong("pos") / 1000.0

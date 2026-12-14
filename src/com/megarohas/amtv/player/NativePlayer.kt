@@ -199,6 +199,7 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
             override fun onTracksChanged(tracks: Tracks) {
                 emitTracks(tracks)
                 emitStats()
+                if (audioActive) emitEmbeddedLyrics(tracks)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -459,7 +460,7 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
 
                 // 1) The standard Widevine HLS stream from webPlayback (also the safe fallback)
                 lastWebPlaybackError = ""
-                val standardUrl = resolveWebPlayback(id, catalogId, isLibrary, devToken, userToken, false, quality)
+                val standardUrl = resolveWebPlayback(id, catalogId, isLibrary, devToken, userToken, false, quality, req.optString("purchasedId"))
                 val standardKeys = if (standardUrl != null) Keys.collectWidevineKeyUris(standardUrl, devToken, userToken) else emptyList()
                 val standardKeyUri = standardKeys.firstOrNull()
 
@@ -589,13 +590,10 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
 
     /** A plain file (an uploaded song): no DRM, Media3 finds the container itself. */
     private fun startDirect(url: String, devToken: String, userToken: String) {
-        val headers = mapOf(
-            "Authorization" to "Bearer $devToken",
-            "Media-User-Token" to userToken,
-            "Origin" to "https://music.apple.com",
-            "Referer" to "https://music.apple.com/",
-        )
-        val httpFactory = DefaultHttpDataSource.Factory().setDefaultRequestProperties(headers).setAllowCrossProtocolRedirects(true)
+        // MusicKit plays an upload by giving its link straight to the media element: no tokens (a signed link,
+        // which a CDN may refuse when another Authorization comes with it)
+        val httpFactory = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(mapOf("Origin" to "https://music.apple.com", "Referer" to "https://music.apple.com/"))
         val src = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(Uri.parse(url)))
         player.setMediaSource(src)
         player.prepare()
@@ -725,6 +723,29 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
         audioOutput = ""
         bandwidthBps = 0
         droppedFrames = 0
+    }
+
+    /** Words written into the file itself (an uploaded song's lyrics tag: MP4 ©lyr, ID3 USLT), for Now Playing. */
+    private fun emitEmbeddedLyrics(tracks: Tracks) {
+        try {
+            for (g in tracks.groups) for (i in 0 until g.length) {
+                val md = g.getTrackFormat(i).metadata ?: continue
+                for (k in 0 until md.length()) {
+                    val e = md.get(k)
+                    val text = when (e) {
+                        is androidx.media3.extractor.metadata.id3.TextInformationFrame -> if (e.id == "USLT" || e.id.contains("lyr", true)) e.values.joinToString("\n") else null
+                        is androidx.media3.extractor.metadata.id3.CommentFrame -> null
+                        else -> if (e.javaClass.simpleName.contains("Lyric", true)) e.toString() else null
+                    }
+                    if (!text.isNullOrBlank()) {
+                        diag("LYRICS_FILE", "letra en el archivo: ${text.length} caracteres")
+                        sink.onEvent(JSONObject().put("type", "lyrics").put("id", lastAdamId).put("text", text).toString())
+                        return
+                    }
+                }
+            }
+        } catch (ignored: Throwable) {
+        }
     }
 
     private fun emitError(message: String) {
@@ -922,11 +943,17 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
 
     private fun resolveWebPlayback(
         adamId: String, catalogId: String?, isLibrary: Boolean, devToken: String, userToken: String, isVideo: Boolean, quality: String,
+        purchasedId: String = "",
     ): String? {
         val body = JSONObject()
+        // as MusicKit's fetchMZPlayItem: a library item sends purchaseAdamId (playParams.purchasedId),
+        // subscriptionAdamId (the catalogue id) and universalLibraryId; an upload has only the first and last
         when {
-            isLibrary && !catalogId.isNullOrEmpty() -> body.put("subscriptionAdamId", catalogId).put("universalLibraryId", adamId)
-            isLibrary -> body.put("universalLibraryId", adamId)
+            isLibrary -> {
+                if (purchasedId.isNotEmpty()) body.put("purchaseAdamId", purchasedId)
+                if (!catalogId.isNullOrEmpty()) body.put("subscriptionAdamId", catalogId)
+                body.put("universalLibraryId", adamId)
+            }
             else -> body.put("salableAdamId", adamId)
         }
         val resp = AppleHttp.postJson(WEB_PLAYBACK_URL, body, devToken, userToken)
@@ -979,6 +1006,11 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
                 if (firstM3u8 == null) firstM3u8 = u
                 if (a.optString("flavor", "") == preferFlavor) return u
             }
+        }
+        if (lastDirectAudio == null && isLibrary && firstM3u8 == null) {
+            // a cloud upload: MusicKit plays assets[0] as it is (or the entry's own URL)
+            lastDirectAudio = assets?.optJSONObject(0)?.optString("URL")?.takeIf { it.startsWith("http") }
+                ?: entry.optString("URL").takeIf { it.startsWith("http") }
         }
         if (isLibrary) diag("AUD_ASSETS", "lib=$adamId assets=[" + (assets?.let { arr -> (0 until arr.length()).joinToString(",") { i -> arr.optJSONObject(i)?.optString("flavor", "?") ?: "?" } } ?: "") + "] hls=" + entry.has("hls-playlist-url") + " file=" + (lastDirectAudio != null))
         val fallback = if (entry.has("hls-playlist-url")) entry.optString("hls-playlist-url", "") else firstM3u8

@@ -189,6 +189,14 @@ object Lyrics {
     private fun fromPlain(text: String): List<Line> =
         text.split(Regex("\\r?\\n")).map { it.trim() }.filter { it.isNotEmpty() }.map { Line(-1, -1, text = it) }
 
+    /** Words that came inside the song's own file (an upload): timed when they are LRC, else plain. */
+    fun fromFile(text: String, durationMs: Long): Result? {
+        val body = text.replace("\r\n", "\n").replace('\r', '\n').trim()
+        if (body.isEmpty()) return null
+        return if (looksSynced(body)) result(fromRows(parseLRC(body), durationMs), t("Файл песни"), true)
+        else result(fromPlain(body), t("Файл песни"), false)
+    }
+
     private fun looksSynced(text: String?) = TS.findAll(text ?: "").count() >= 3
     private fun result(lines: List<Line>?, source: String, synced: Boolean, writers: List<String> = emptyList()) =
         if (lines.isNullOrEmpty()) null else Result(lines, source, synced, writers)

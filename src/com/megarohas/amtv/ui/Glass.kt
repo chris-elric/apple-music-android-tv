@@ -198,7 +198,11 @@ object Glass {
  */
 internal object Gpu {
     val ok = android.os.Build.VERSION.SDK_INT >= 31
-    private const val K = 2f                                    // the picture at half size
+    const val K = 4f                                            // the picture at a quarter size (blurred anyway)
+    private const val MIN_GAP = 50L                             // at most 20 new pictures a second
+    private var lastRec = 0L
+    private var trailing = false
+    private val vis = Rect()
     private var content: android.graphics.RenderNode? = null
     var light: android.graphics.RenderNode? = null
         private set
@@ -208,6 +212,7 @@ internal object Gpu {
     private val inside = HashSet<View>()
     private val skip = HashSet<View>()
     private val zOrder = Comparator<View> { a, b -> a.z.compareTo(b.z) }
+    private val framePaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     private fun blurNode(name: String, css: Float): android.graphics.RenderNode {
         val n = android.graphics.RenderNode(name)
@@ -217,9 +222,22 @@ internal object Gpu {
         return n
     }
 
+    private fun glassOf(v: View): GlassDrawable? { val bg = v.background; return ((bg as? ShadeDrawable)?.inner ?: bg) as? GlassDrawable }
+
     fun frame(root: View, hosts: Set<View>) {
-        val live = hosts.filter { it.isAttachedToWindow && it.isShown }
+        // only surfaces that are on screen count (a shelf's tiles far to the right do not)
+        val live = hosts.filter { it.isAttachedToWindow && it.isShown && it.getGlobalVisibleRect(vis) }
         if (live.isEmpty() || root.width <= 0) return
+        // a surface that moved (scrolling, its own focus scale) redraws now to keep its part aligned
+        var moved = false
+        for (v in live) if (glassOf(v)?.movedSinceDrawn() == true) { moved = true; v.invalidate() }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!moved && now - lastRec < MIN_GAP && light != null) {
+            // not yet: one more picture once the gap is over, so the last change is never left out
+            if (!trailing) { trailing = true; root.postOnAnimationDelayed({ trailing = false; root.invalidate() }, MIN_GAP - (now - lastRec)) }
+            return
+        }
+        lastRec = now
         val cw = (root.width / K).toInt().coerceAtLeast(2); val ch = (root.height / K).toInt().coerceAtLeast(2)
         val c = content ?: android.graphics.RenderNode("glass").also { content = it }
         if (cw != w || ch != h || light == null) {
@@ -229,11 +247,16 @@ internal object Gpu {
             heavy = blurNode("glassHeavy", Glass.HEAVY_CSS).also { n -> n.setPosition(0, 0, w, h); val rc = n.beginRecording(); rc.drawRenderNode(c); n.endRecording() }
             for (v in live) v.invalidate()                        // their drawings point at the new nodes
         }
-        // what not to record (the surfaces) and which groups must be walked into (those holding a surface)
+        // what not to record (the surfaces) and which groups must be walked into: those holding a surface, and
+        // those holding a moving cover (a TextureView is never drawn a second time: its picture is copied small)
         skip.clear(); inside.clear()
-        for (v in live) {
+        for (v in hosts) if (v.isAttachedToWindow && v.isShown) {
             skip.add(v)
             var p = v.parent
+            while (p is View) { inside.add(p); if (p === root) break; p = p.parent }
+        }
+        for (m in MotionView.all()) if (m.isAttachedToWindow && m.isShown) {
+            var p = m.parent
             while (p is View) { inside.add(p); if (p === root) break; p = p.parent }
         }
         val rc = c.beginRecording(w, h)
@@ -244,12 +267,6 @@ internal object Gpu {
         } catch (e: Throwable) {
         } finally {
             c.endRecording()
-        }
-        // a surface that moved (scrolling, its own focus scale) must redraw to keep its part of the picture aligned
-        for (v in live) {
-            val bg = v.background
-            val g = (bg as? ShadeDrawable)?.inner ?: bg
-            (g as? GlassDrawable)?.checkMoved()
         }
     }
 
@@ -264,14 +281,21 @@ internal object Gpu {
             if (!m.isIdentity) rc.concat(m)
             if (v.alpha < 1f) rc.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
         }
-        if (v is android.view.ViewGroup && (isRoot || v in inside)) {
+        if (v is MotionView) {
+            v.glassFrame()?.let { b -> rc.drawBitmap(b, null, RectF(0f, 0f, v.width.toFloat(), v.height.toFloat()), framePaint) }
+        } else if (v is android.view.ViewGroup && (isRoot || v in inside)) {
+            val mask = v as? GlassMask
+            if (mask != null) rc.saveLayer(0f, 0f, v.width.toFloat(), v.height.toFloat(), null)
             v.background?.draw(rc)
+            val inner = rc.save()
             if (v.clipChildren) rc.clipRect(0, 0, v.width, v.height)
             rc.translate(-v.scrollX.toFloat(), -v.scrollY.toFloat())
             val kids = ArrayList<View>(v.childCount)
             for (i in 0 until v.childCount) kids.add(v.getChildAt(i))
             kids.sortWith(zOrder)                                 // stable: same z keeps the drawing order
             for (k in kids) walk(k, rc)
+            rc.restoreToCount(inner)
+            mask?.glassMask(rc, v.width, v.height)                // the view's own fade (DST_IN), as it draws it
         } else {
             if (v.layerType != View.LAYER_TYPE_NONE) rc.saveLayer(0f, 0f, v.width.toFloat(), v.height.toFloat(), null)
             v.draw(rc)
@@ -279,6 +303,9 @@ internal object Gpu {
         rc.restoreToCount(save)
     }
 }
+
+/** A view that fades itself with a DST_IN mask: the glass picture applies the same fade when it walks into it. */
+interface GlassMask { fun glassMask(c: Canvas, w: Int, h: Int) }
 
 /**
  * A glass surface: the blurred picture of what is behind ([blurPx]: the page's blur radius, in screen px; [sat]:
@@ -311,11 +338,11 @@ class GlassDrawable(
 
     init { Glass.register(host) }
 
-    /** The surface moved on screen since it last drew: draw again (its part of the picture moved too). */
-    fun checkMoved() {
-        if (!drawnOnce) return
+    /** Has the surface moved on screen since it last drew (its part of the picture moved with it)? */
+    fun movedSinceDrawn(): Boolean {
+        if (!drawnOnce) return false
         host.transformMatrixToGlobal(toGlobal)
-        if (toGlobal != lastGlobal) host.invalidate()
+        return toGlobal != lastGlobal
     }
 
     override fun draw(c: Canvas) {
@@ -337,7 +364,7 @@ class GlassDrawable(
                 if (sat != 1f) c.saveLayer(dst, satP)
                 c.save()
                 c.concat(inv)
-                c.scale(2f, 2f)
+                c.scale(Gpu.K, Gpu.K)
                 (c as android.graphics.RecordingCanvas).drawRenderNode(node)
                 c.restore()
                 if (sat != 1f) c.restore()

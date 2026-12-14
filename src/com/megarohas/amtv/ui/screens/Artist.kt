@@ -204,8 +204,9 @@ object Artist {
     private class Hero(c: Context, name: String, facts: String) : FrameLayout(c) {
         val image = HeroImage(c)
         /** The photo (and the motion portrait over it), melting into the page. */
-        val media = object : FrameLayout(c) {
+        val media = object : FrameLayout(c), com.megarohas.amtv.ui.GlassMask {
             private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+            override fun glassMask(c: Canvas, w: Int, h: Int) { c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), mask) }
             init { setLayerType(LAYER_TYPE_HARDWARE, null) }
             override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
                 // the page's stops (opaque to 46%, .5 at 70%, .12 at 86%, gone at 96%), with eased points between

@@ -361,6 +361,21 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
 
     fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f }
 
+    private var glassBmp: Bitmap? = null
+    private var glassAt = 0L
+    /**
+     * A small copy of what this cover shows (1/8 size, at most 10 a second), for the glass picture: a TextureView
+     * drawn a second time inside it misbehaved (pieces of the video turned up in the wrong places).
+     */
+    fun glassFrame(): Bitmap? {
+        if (mp == null || !isAvailable || width <= 0 || height <= 0) return glassBmp?.takeIf { mp != null }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (glassBmp != null && now - glassAt < 100) return glassBmp
+        val w = max(2, width / 8); val h = max(2, height / 8)
+        val b = glassBmp?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        return try { getBitmap(b); glassBmp = b; glassAt = now; b } catch (e: Throwable) { glassBmp }
+    }
+
     private fun release() {
         try { mp?.release() } catch (e: Exception) {}
         mp = null
