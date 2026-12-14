@@ -172,7 +172,7 @@ fun textOf(v: View): String {
 class Chip(c: Context, text: String, iconName: String? = null) : FItem(c) {
     private val ic = iconName?.let { icon(it, 15f, Theme.TEXT) }
     val tv = label(text, 13f, 400, Theme.TEXT)
-    var selected = false
+    var chosen = false
         set(v) { field = v; paint() }
 
     init {
@@ -184,10 +184,10 @@ class Chip(c: Context, text: String, iconName: String? = null) : FItem(c) {
     }
 
     private fun paint() {
-        background = round(if (focused) Color.WHITE else if (selected) Theme.white(.34f) else Theme.white(.16f), 999f)
+        background = round(if (focused) Color.WHITE else if (chosen) Theme.white(.34f) else Theme.white(.16f), 999f)
         val fg = if (focused) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)
-        tv.typeface = if (selected) Theme.bold else Theme.regular
+        tv.typeface = if (chosen) Theme.bold else Theme.regular
         ic?.let { setIconColor(it, fg) }
     }
 

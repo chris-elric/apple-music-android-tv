@@ -78,7 +78,7 @@ object Library {
         fun pick(i: Int) {
             val sec = secs[i]
             section = sec.id
-            chipViews.forEachIndexed { k, c -> c.selected = k == i }
+            chipViews.forEachIndexed { k, c -> c.chosen = k == i }
             swapBody(body, Common.skeleton(1, 5), chipViews[i])
             Busy.on(chipViews[i], true)
             Task.run {
