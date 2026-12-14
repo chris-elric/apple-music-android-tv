@@ -136,6 +136,7 @@ class MainActivity : Activity() {
         root.addView(pages, FILL())
         root.addView(Tv.init(this), FILL())
         setContentView(root)
+        com.megarohas.amtv.ui.Perf.install(this)
 
         player = NativePlayer(this, videoSurface, object : NativePlayer.EventSink {
             override fun onEvent(jsObject: String) {

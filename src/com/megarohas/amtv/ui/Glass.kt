@@ -224,13 +224,20 @@ internal object Gpu {
     private var logged = 0
     var drawLog = 0
 
-    private fun blurNode(name: String, css: Float): android.graphics.RenderNode {
+    /** A blurred copy of the picture, saturated on the GPU too ([sat] 1: as it is) — no layer per surface. */
+    private fun blurNode(name: String, css: Float, sat: Float): android.graphics.RenderNode {
         val n = android.graphics.RenderNode(name)
         val sigma = css * Theme.density * Glass.STRENGTH / K
         val r = max(.5f, (sigma - .5f) / .57735f)
-        n.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP))
+        var fx = android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP)
+        if (sat != 1f) fx = android.graphics.RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(sat) }), fx)
+        n.setRenderEffect(fx)
         return n
     }
+
+    /** Light blur as it is (buttons, tiles, chips), light saturated (the tab bar), heavy saturated (panels). */
+    var lightSat: android.graphics.RenderNode? = null
+        private set
 
     private fun glassOf(v: View): GlassDrawable? { val bg = v.background; return ((bg as? ShadeDrawable)?.inner ?: bg) as? GlassDrawable }
 
@@ -241,6 +248,7 @@ internal object Gpu {
     fun frame(root: View, hosts: List<View>) {
         val t0 = System.nanoTime()
         try { frame0(root, hosts) } finally {
+            Perf.glassNs += System.nanoTime() - t0; Perf.glassN++
             if (perfLog) {
                 val d = System.nanoTime() - t0
                 perfN++; perfSum += d; perfMax = max(perfMax, d)
@@ -281,8 +289,9 @@ internal object Gpu {
         if (cw != w || ch != h || light == null) {
             w = cw; h = ch
             c.setPosition(0, 0, w, h)
-            light = blurNode("glassLight", Glass.LIGHT_CSS).also { n -> n.setPosition(0, 0, w, h); val rc = n.beginRecording(); rc.drawRenderNode(c); n.endRecording() }
-            heavy = blurNode("glassHeavy", Glass.HEAVY_CSS).also { n -> n.setPosition(0, 0, w, h); val rc = n.beginRecording(); rc.drawRenderNode(c); n.endRecording() }
+            light = blurNode("glassLight", Glass.LIGHT_CSS, 1f).also { n -> n.setPosition(0, 0, w, h); val rc = n.beginRecording(); rc.drawRenderNode(c); n.endRecording() }
+            lightSat = blurNode("glassLightSat", Glass.LIGHT_CSS, 1.6f).also { n -> n.setPosition(0, 0, w, h); val rc = n.beginRecording(); rc.drawRenderNode(c); n.endRecording() }
+            heavy = blurNode("glassHeavy", Glass.HEAVY_CSS, 1.65f).also { n -> n.setPosition(0, 0, w, h); val rc = n.beginRecording(); rc.drawRenderNode(c); n.endRecording() }
             for (v in live) v.invalidate()                        // their drawings point at the new nodes
         }
         // what not to record (the surfaces) and which groups must be walked into: those holding a surface, and
@@ -428,19 +437,19 @@ class GlassDrawable(
         clip.addRoundRect(dst, r, r, Path.Direction.CW)
         c.save()
         c.clipPath(clip)
-        val node = if (Gpu.ok && !Gpu.recording && c is android.graphics.RecordingCanvas) (if (heavy) Gpu.heavy else Gpu.light) ?: Gpu.light else null
+        val node = if (Gpu.ok && !Gpu.recording && c is android.graphics.RecordingCanvas)
+            (if (heavy) Gpu.heavy else if (sat != 1f) Gpu.lightSat else Gpu.light) ?: Gpu.light else null
         if (node != null) {
             // the live picture, placed where this surface is on screen (its own scale and every parent's move undone)
             toGlobal.reset(); host.transformMatrixToGlobal(toGlobal)    // it multiplies into the matrix given: reset first
             lastGlobal.set(toGlobal); drawnOnce = true
             if (toGlobal.invert(inv)) {
-                if (sat != 1f) c.saveLayer(dst, satP)
+
                 c.save()
                 c.concat(inv)
                 c.scale(Gpu.K, Gpu.K)
                 (c as android.graphics.RecordingCanvas).drawRenderNode(node)
                 c.restore()
-                if (sat != 1f) c.restore()
             }
         }
         val snap = if (node != null) null else (if (heavy) Glass.heavy else Glass.light) ?: Glass.light

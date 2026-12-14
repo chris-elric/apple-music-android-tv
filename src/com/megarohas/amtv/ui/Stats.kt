@@ -125,6 +125,7 @@ object Stats {
             LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) })
         val e = last?.takeIf { System.currentTimeMillis() - lastAt < 3000 }
         val sb = SpannableStringBuilder()
+        if (Perf.text.isNotEmpty()) row(sb, "Interfaz", Perf.text)
         val it = Playback.item
         if (e == null) {
             if (it == null) sb.append(t("Сейчас ничего не играет"))
