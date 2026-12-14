@@ -75,6 +75,17 @@ class LyricsPane(
         setPadding(ui(70f), 0, ui(40f), 0)
     }
 
+    /**
+     * CSS `line-height: <mult>`: baselines [mult] × the font size apart. Android's multiplier scales the font's own
+     * line height instead (SF Pro's is 1.19× its size), which put the lines of one verse a fifth of a line further
+     * apart than the page did, as if a new verse had started.
+     */
+    private fun exactLine(tv: TextView, size: Float, mult: Float) {
+        val px = (size * mult).roundToInt()
+        if (Build.VERSION.SDK_INT >= 28) tv.setLineHeight(px)
+        else { val fm = tv.paint.fontMetricsInt; tv.setLineSpacing((px - (fm.descent - fm.ascent)).toFloat(), 1f) }
+    }
+
     private fun now(): Int = (pos() + LEAD_MS + Prefs.int("delay")).roundToInt()
 
     // ---------------------------------------------------------------- building
@@ -115,10 +126,12 @@ class LyricsPane(
         val cred = LinearLayout(context).apply { orientation = VERTICAL }
         fun credLine(s: String) = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, u(26f)); typeface = Theme.weight(600)
-            setTextColor(if (std) accent(.55f) else paper(.5f)); setLineSpacing(0f, 1.45f); text = s
+            setTextColor(if (std) accent(.55f) else paper(.5f)); includeFontPadding = false; exactLine(this, u(26f), 1.45f); text = s
         }
+        // `.lcred`: line-height 1.45; `div + div { margin-top: .35em }`
         if (w.isNotEmpty()) cred.addView(credLine(t("Авторы: ") + w.joinToString(", ")))
-        if (res.source.isNotEmpty()) cred.addView(credLine(t("Текст: ") + res.source))
+        if (res.source.isNotEmpty()) cred.addView(credLine(t("Текст: ") + res.source),
+            LayoutParams(-1, -2).apply { if (cred.childCount > 0) topMargin = (u(26f) * .35f).roundToInt() })
         if (cred.childCount > 0) addView(cred, LayoutParams(-1, -2).apply { topMargin = ui(30f); bottomMargin = ui(200f) })
         translationY = 0f
         post {
@@ -242,14 +255,15 @@ class LyricsPane(
                 !on || t < w.s -> { p.color = dim; cv.drawText(text, start, end, x, y.toFloat(), p) }
                 t >= w.e -> { p.color = lit; cv.drawText(text, start, end, x, y.toFloat(), p) }
                 else -> {
-                    // the fill moving across the word, a soft edge 10% wide
+                    // the fill moving across the word
                     val f = ((t - w.s).toFloat() / max(1, w.e - w.s)).coerceIn(0f, 1f)
                     val edge = x + wd * (-0.1f + 1.2f * f)
                     shaderPaint.set(p)
                     // opaque paint: the TextView's own (dim, translucent) text colour would otherwise multiply into
                     // the gradient, and the lit part shone at half strength until the word ended and jumped to full
                     shaderPaint.color = Color.BLACK
-                    shaderPaint.shader = LinearGradient(edge - wd * .05f, 0f, edge + wd * .05f, 0f, lit, dim, Shader.TileMode.CLAMP)
+                    // the page's gradient (45%→55% of a background 220% wide): a soft edge 22% of the word
+                    shaderPaint.shader = LinearGradient(edge - wd * .11f, 0f, edge + wd * .11f, 0f, lit, dim, Shader.TileMode.CLAMP)
                     cv.drawText(text, start, end, x, y.toFloat(), shaderPaint)
                 }
             }
@@ -293,8 +307,8 @@ class LyricsPane(
             tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
             tv.typeface = Theme.weight(700)
             tv.letterSpacing = -.012f
-            tv.setLineSpacing(0f, 1.17f)
             tv.includeFontPadding = false
+            exactLine(tv, size, 1.17f)
         }
 
         private fun words(ws: List<Lyrics.Word>, bg: Boolean): CharSequence {
@@ -314,13 +328,15 @@ class LyricsPane(
             for (e in extras) removeView(e)
             extras.clear()
             spans.removeAll { it.bg }
+            // `.xl`: half the line's size, line-height 1.2, margin-top .26em (.2em the romanization `.xr`, .12em
+            // for a second one right under the first)
             fun xl(text: String, size: Float, top: Float): TextView = TextView(context).apply {
                 style(this, size); this.text = text; gravity = main.gravity
-                setLineSpacing(0f, 1.2f); letterSpacing = 0f
+                letterSpacing = 0f; exactLine(this, size, 1.2f)
             }.also { v -> extras.add(v); addView(v, LayoutParams(-1, -2).apply { topMargin = (size * top).roundToInt() }) }
             val s = main.textSize
-            if (l.rm.isNotEmpty()) xl(l.rm, s * .5f, .4f).alpha = .85f
-            if (l.tr.isNotEmpty()) xl(l.tr, s * .5f, .52f)
+            if (l.rm.isNotEmpty()) xl(l.rm, s * .5f, .2f).alpha = .85f
+            if (l.tr.isNotEmpty()) xl(l.tr, s * .5f, if (l.rm.isNotEmpty()) .12f else .26f)
             val b = l.bg
             if (b != null && b.text.isNotEmpty()) {
                 val bt = TextView(context).apply { style(this, s * .6f); gravity = main.gravity }
