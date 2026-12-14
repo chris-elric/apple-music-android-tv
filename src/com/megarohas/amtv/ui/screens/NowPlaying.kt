@@ -35,6 +35,7 @@ import com.megarohas.amtv.ui.AtmosLogo
 import com.megarohas.amtv.ui.FItem
 import com.megarohas.amtv.ui.FRow
 import com.megarohas.amtv.ui.IconDrawable
+import com.megarohas.amtv.ui.LyricsPane
 import com.megarohas.amtv.ui.Icons
 import com.megarohas.amtv.ui.Playback
 import com.megarohas.amtv.ui.RowLayout
