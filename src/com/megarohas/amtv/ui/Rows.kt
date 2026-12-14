@@ -213,7 +213,7 @@ class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Bool
         dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Theme.TEXT) }
         dot.visibility = View.GONE
         tl.addView(dot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(8) })
-        tl.addView(titleLine(title, x), LinearLayout.LayoutParams(0, -2, 1f))
+        tl.addView(titleLine(title, item), LinearLayout.LayoutParams(0, -2, 1f))
         tx.addView(tl)
         if (subLine && sub.text.isNotEmpty()) tx.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(14) })
