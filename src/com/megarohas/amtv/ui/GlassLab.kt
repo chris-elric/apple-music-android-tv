@@ -134,6 +134,25 @@ object GlassLab {
             holder.postDelayed({ screen() }, 1200)
         }
         holder.postDelayed({ screen() }, 800)
+        // what each piece costs to make (20 of each), and to measure and lay out
+        holder.postDelayed({
+            fun time(name: String, f: () -> Unit) { val t = System.nanoTime(); f(); android.util.Log.i("amtv.glass", "make 20 $name: %.1f ms".format((System.nanoTime() - t) / 1e6)) }
+            val made = ArrayList<View>()
+            time("Btn") { repeat(20) { made.add(Btn(a, "play", "Play", true)) } }
+            time("IcoBtn") { repeat(20) { made.add(IcoBtn(a, "shuffle", "Shuffle")) } }
+            time("SongTile") { repeat(20) { made.add(SongTile(a, fake(it, "songs"))) } }
+            time("card") { repeat(20) { made.add(Common.card(fake(it, "albums"))) } }
+            time("label") { repeat(20) { made.add(label("Hello", 14f, 600, Color.WHITE)) } }
+            time("icon") { repeat(20) { made.add(icon("play", 16f, Color.WHITE)) } }
+            val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+            for (v in made) box.addView(v)
+            time("measure all") { box.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)) }
+            val vp = Viewport(a); val pg = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+            repeat(6) { pg.addView(Common.shelfOf("Shelf", (0 until 12).map { i -> Common.card(fake(i, "albums")) })) }
+            vp.addView(pg, FrameLayout.LayoutParams(-1, -2))
+            time("measure 6 shelves in a Viewport") { vp.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1016, View.MeasureSpec.EXACTLY)) }
+            time("again") { vp.forceLayout(); pg.forceLayout(); vp.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1016, View.MeasureSpec.EXACTLY)) }
+        }, 3000)
         // whatever the app puts on top later (splash, sign-in) goes under the bench
         for (ms in listOf(500L, 1500L, 3000L, 5000L)) lab.postDelayed({ lab.bringToFront(); lab.elevation = 1000f }, ms)
     }
