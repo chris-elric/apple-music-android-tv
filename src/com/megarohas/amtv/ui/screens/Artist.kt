@@ -115,6 +115,7 @@ object Artist {
         val x0 = s.params["item"] as Res
         s.full = true
         s.ghostNav = true
+        s.page.setPadding(0, 0, 0, dp(100))                     // `.artist .page { padding-top: 0 }`: the photo from the top
         Common.load(s, { fetch(x0) }) { d ->
             val a = d.a
             val name = a.optString("name").ifEmpty { x0.title }

@@ -618,7 +618,9 @@ object NowPlaying {
 
         // ---- lyrics (switched on by default; the button swaps them with Up next)
         val rightTop = if (std) H * .30f else u(228f)
-        val lyr = LyricsPane(c, std, { pos() }, { P.state == 2 }, { H * (if (std) .47f else .38f) - rightTop })
+        // the clock the progress bar shows: it never steps back between the player's reports (pos() can, by a few
+        // tenths of a second each time it is corrected, and a word half filled went dim and lit again: the flicker)
+        val lyr = LyricsPane(c, std, { shown() }, { P.state == 2 }, { H * (if (std) .47f else .38f) - rightTop })
         right.addView(lyr, FrameLayout.LayoutParams(-1, -2))
         var showLyr = com.megarohas.amtv.data.Prefs.raw().getString("lyricsPane", "1") != "0"
         var lyrSeq = 0
