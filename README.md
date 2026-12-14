@@ -229,8 +229,12 @@ Code map:
 
 | Path | What's inside |
 |---|---|
-| `src/com/megarohas/amtv/MainActivity.java` | WebView, splash, remote key routing, intents, request filter |
-| `src/com/megarohas/amtv/Cursor.java` | the on-screen pointer for website mode |
+| `src/com/megarohas/amtv/MainActivity.kt` | WebView, remote key routing, intents, the bridge (`AmtvNative`) |
+| `src/com/megarohas/amtv/Splash.kt`, `Cursor.kt` | the start screen; the on-screen pointer for website mode |
+| `src/com/megarohas/amtv/web/` | what the app answers for the page (`/amtv/…`), the interface's script put together |
+| `src/com/megarohas/amtv/player/` | Media3 player: Dolby Atmos, Widevine, music videos |
+| `src/com/megarohas/amtv/media/` | animated covers and artist logos, downloaded and cached by the app |
+| `rust/encore-core`, `rust/encore-jni` | `libencore.so`: key IDs, playlists, clip plans, logo pixels (with tests) |
 | `res/raw/page.js` | small fixes injected into Apple's page |
 | `res/raw/tv_i18n.js` | the interface's translations: one table per language, keyed by the Russian originals |
 | `res/raw/tv_core.js` | the TV interface: focus engine, tabs, API helpers, playback |
@@ -243,9 +247,18 @@ Code map:
 
 ## Build from source
 
-No Gradle — the Makefile calls the Android SDK tools directly; a build takes a few seconds.
+No Gradle — the Makefile calls the Android SDK tools directly.
 
-Requirements: **Android SDK** (build-tools 36.0.0, platform `android-36`), **JDK 17 or newer**, `make`, `adb`.
+The app side is **Kotlin** (`src/`) with a small **Rust** core (`rust/`, built into `libencore.so`) for the byte work:
+Dolby Atmos key IDs (`tenc`/PSSH), Apple's playlists rewritten for Media3, animated covers rebuilt into one MP4,
+and artist-logo transparency. The interface itself stays JavaScript (`res/raw/`), because it runs inside
+music.apple.com next to MusicKit; the build minifies it and splits the translations per language
+(`tools/build-js.mjs`).
+
+Requirements: **Android SDK** (build-tools 36.0.0, platform `android-36`) and the **NDK**, **JDK 17 or newer**,
+**Kotlin compiler** 2.0 (`kotlinc` on the PATH), **Rust** with the Android targets
+(`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android`),
+**Node.js** (esbuild is optional: without it the scripts go in unminified), `make`, `adb`.
 
 ```bash
 git clone https://github.com/chris-elric/apple-music-android-tv.git
@@ -257,7 +270,8 @@ make start
 make dev-install && make dev-start    # a separate “encore Dev” app next to it (own sign-in and data) for testing
 ```
 
-Paths can be overridden: `make SDK=/path/to/sdk BT=$SDK/build-tools/36.0.0`.
+Paths can be overridden: `make SDK=/path/to/sdk BT=$SDK/build-tools/36.0.0 NDK=/path/to/ndk KOTLINC=/path/to/kotlinc`.
+`make rust-test` runs the native core's tests (no Android needed).
 
 Develop on a real TV without reinstalling:
 
