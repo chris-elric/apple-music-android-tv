@@ -173,6 +173,12 @@ class MainActivity : Activity() {
             com.megarohas.amtv.ui.GlassLab.show(this)
             return
         }
+        if (intent?.getBooleanExtra("uilab", false) == true) {
+            // the real interface without a session (developer builds): screens show their errors, tabs work
+            splash.hide()
+            startUi()
+            return
+        }
         if (Session.fresh) {
             // A known session: straight to the interface, no page at all.
             Timeline.add("sesión guardada: sin página")
