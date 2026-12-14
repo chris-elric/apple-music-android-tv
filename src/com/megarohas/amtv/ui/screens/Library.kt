@@ -178,7 +178,7 @@ object Library {
         }
 
         private fun paint() {
-            background = round(if (focused) Theme.rgba(255, 250, 242, .96f) else Theme.white(.16f), 14f)
+            background = com.megarohas.amtv.ui.gl(this, if (focused) Theme.rgba(255, 250, 242, .96f) else Theme.white(.16f), 14f, sat = 1f)
             val fg = if (focused) Color.BLACK else Theme.TEXT
             edit.setTextColor(fg)
             edit.setHintTextColor(if (focused) Theme.black(.45f) else Theme.white(.45f))

@@ -221,7 +221,7 @@ open class Viewport(c: Context, var maxH: Int = Int.MAX_VALUE) : android.widget.
             val v = getChildAt(i)
             if (v.visibility == GONE) continue
             val lp = v.layoutParams as LayoutParams
-            if (lp.height == LayoutParams.MATCH_PARENT) continue
+            if (lp.height == LayoutParams.MATCH_PARENT && MeasureSpec.getMode(hSpec) == MeasureSpec.EXACTLY) continue
             val ch = if (lp.height >= 0) MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             v.measure(cw(lp), ch)
             content = maxOf(content, v.measuredHeight + lp.topMargin + lp.bottomMargin)
@@ -239,7 +239,7 @@ open class Viewport(c: Context, var maxH: Int = Int.MAX_VALUE) : android.widget.
             val v = getChildAt(i)
             if (v.visibility == GONE) continue
             val lp = v.layoutParams as LayoutParams
-            if (lp.height != LayoutParams.MATCH_PARENT) continue
+            if (lp.height != LayoutParams.MATCH_PARENT || MeasureSpec.getMode(hSpec) != MeasureSpec.EXACTLY) continue
             v.measure(cw(lp), MeasureSpec.makeMeasureSpec((H - paddingTop - paddingBottom - lp.topMargin - lp.bottomMargin).coerceAtLeast(0), MeasureSpec.EXACTLY))
         }
         setMeasuredDimension(W, H)

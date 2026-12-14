@@ -93,13 +93,14 @@ object NextUp {
         return v
     }
 
-    private fun glass(color: String?) = run {
+    // frosted glass (blur 36, saturate 1.7) tinted by the next cover
+    private fun glass(v: View, color: String?): GlassDrawable {
         val cc = Theme.parse(color, 0xFF28282E.toInt())
-        val tint = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
-            Color.argb(97, Color.red(cc), Color.green(cc), Color.blue(cc)), Theme.rgba(40, 40, 46, .55f), Theme.rgba(40, 40, 46, .55f),
-        )).apply { cornerRadius = Theme.dp(22f); setStroke(1, Theme.white(.14f)) }
-        val base = GradientDrawable().apply { cornerRadius = Theme.dp(22f); setColor(Theme.rgba(30, 30, 36, .55f)) }
-        LayerDrawable(arrayOf(base, tint))
+        return GlassDrawable(v, 1.7f, Theme.rgba(30, 30, 36, .35f)).apply {
+            orientation = GradientDrawable.Orientation.TL_BR
+            colors = intArrayOf(Color.argb(97, Color.red(cc), Color.green(cc), Color.blue(cc)), Theme.rgba(40, 40, 46, .55f), Theme.rgba(40, 40, 46, .55f))
+            cornerRadius = Theme.dp(22f); setStroke(1, Theme.white(.14f))
+        }
     }
 
     private fun show(x: Res) {
@@ -108,7 +109,7 @@ object NextUp {
         art.set(x.artwork, 128, 128)
         title.text = x.title
         sub.text = listOf(x.s("artistName"), x.s("albumName")).filter { it.isNotEmpty() }.joinToString(" · ")
-        v.background = glass(Res.color(x.artwork))
+        v.background = glass(v, Res.color(x.artwork))
         if (!showing) {
             showing = true
             v.visibility = View.VISIBLE

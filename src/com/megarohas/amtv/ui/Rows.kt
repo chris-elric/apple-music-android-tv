@@ -25,14 +25,14 @@ class SongTile(c: Context, x: Res) : FItem(c) {
         tx.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
         addView(row, FrameLayout.LayoutParams(dp(300), dp(66)))
-        background = round(Theme.white(.14f), 16f)
+        background = gl(this, Theme.white(.14f), 16f, sat = 1f)
         tint = Res.color(x.artwork)
         songId = x.id; songCatalogId = x.catalogId
     }
 
     override fun focusChanged(on: Boolean) {
         scaleOn(this, on, 1.04f)
-        background = round(if (on) Theme.FOCUS_ROW else Theme.white(.14f), 16f)
+        background = gl(this, if (on) Theme.FOCUS_ROW else Theme.white(.14f), 16f, sat = 1f)
         title.setTextColor(if (on) Color.BLACK else Theme.TEXT)
         sub.setTextColor(if (on) Theme.black(.55f) else Theme.white(.62f))
         elevation = if (on) Theme.dp(10f) else 0f

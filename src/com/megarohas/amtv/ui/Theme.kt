@@ -8,7 +8,7 @@ import android.widget.TextView
 
 /**
  * Units, type and colours of the TV interface, the same numbers as its CSS (res/raw/tv_core.js and friends).
- * Sizes are the CSS's pixels of a 1280-wide page (Theme.dp turns them into screen pixels). Now Playing measures in
+ * A CSS pixel in the WebView is one density-independent pixel, so every size here is in dp. Now Playing measures in
  * "1080p pixels" (u = screen height / 1080) like tv_player.js.
  */
 object Theme {
@@ -32,9 +32,7 @@ object Theme {
     fun init(c: Context) {
         val m = c.resources.displayMetrics
         screenW = m.widthPixels
-        // The interface was drawn in a 1280-CSS-pixel-wide page: one of its pixels is 1/1280 of the screen's width,
-        // whatever density the box reports (this TCL/Amlogic box says 2.0, i.e. 960 dp: a third too big).
-        density = m.widthPixels / 1280f
+        density = m.density                                   // a CSS pixel of the page was one dp
         screenH = m.heightPixels
         // SF Pro Display: light → Regular, 500 → Medium, 600 and up → Bold (as the CSS maps the weights).
         fun font(name: String, fallback: Int) = try {

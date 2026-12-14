@@ -21,7 +21,7 @@ object Notice {
         val root = Tv.root
         val v = view ?: LinearLayout(Tv.act).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = round(Theme.rgba(44, 44, 50, .62f), 20f, Theme.white(.12f), 1f)
+            background = gl(this, Theme.rgba(44, 44, 50, .62f), 20f, Theme.white(.12f), 1f, sat = 1.7f)
             setPadding(Theme.dp(16), Theme.dp(14), Theme.dp(22), Theme.dp(14))
             elevation = Theme.dp(18f)
             root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Theme.dp(28) })
@@ -90,7 +90,7 @@ class SheetView(title: String, sub: String?, art: JSONObject?, body: View) : FRo
 
     init {
         val col = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
-        background = GradientDrawable().apply { setColor(Theme.rgba(46, 46, 52, .74f)); cornerRadius = Theme.dp(26f); setStroke(1, Theme.white(.12f)) }
+        background = gl(this, Theme.rgba(46, 46, 52, .74f), 26f, Theme.white(.12f), 1f)
         elevation = Theme.dp(30f)
         col.setPadding(Theme.dp(26), Theme.dp(22), Theme.dp(26), Theme.dp(8))
         val hd = LinearLayout(Tv.act).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, Theme.dp(14)) }

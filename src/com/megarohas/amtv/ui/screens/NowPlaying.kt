@@ -257,7 +257,7 @@ object NowPlaying {
     class Switch(c: Context) : FRow(c) {
         private val a = seg(c, "songs", t("Обложка"))
         private val b = seg(c, "video", t("Видео"))
-        private val row = LinearLayout(c).apply { isMeasureWithLargestChildEnabled = true }
+        private val row = LinearLayout(c)
         private var vid = false
         /** The knob's left edge from the row's (0: Cover, half the row: Video), drawn under the words. */
         private var knobX = 0f
@@ -275,13 +275,17 @@ object NowPlaying {
         init {
             setWillNotDraw(false)
             setPadding(ui(6f), ui(6f), ui(6f), ui(6f))
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Theme.white(.16f), Theme.white(.07f))).apply {
+            background = com.megarohas.amtv.ui.GlassDrawable(this, 1.6f).apply {
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.16f), Theme.white(.07f))
                 cornerRadius = 999f; setStroke(1, Theme.white(.18f))
             }
             elevation = u(14f)
-            row.addView(a, LinearLayout.LayoutParams(0, -2, 1f).apply { width = ui(150f) })
-            row.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { width = ui(150f) })
-            a.minimumWidth = ui(150f); b.minimumWidth = ui(150f)
+            // both halves as wide as the wider of the two (a word is never cut), at least 150
+            val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            a.measure(free, free); b.measure(free, free)
+            val half = maxOf(ui(150f), a.measuredWidth, b.measuredWidth)
+            row.addView(a, LinearLayout.LayoutParams(half, -2))
+            row.addView(b, LinearLayout.LayoutParams(half, -2))
             addView(row, FrameLayout.LayoutParams(-2, -2))
             paintSegs()
         }
@@ -321,6 +325,9 @@ object NowPlaying {
             paintSegs()
             invalidate()
         }
+
+        /** The cover's tint under the switch's glass (rgba(--tint, .28)). */
+        fun tint(rgb: IntArray) { (background as? com.megarohas.amtv.ui.GlassDrawable)?.let { it.under = Color.argb(71, rgb[0], rgb[1], rgb[2]); invalidate() } }
 
         override fun focusChanged(on: Boolean) {
             animate().scaleX(if (on) 1.08f else 1f).scaleY(if (on) 1.08f else 1f).setDuration(180).start()
@@ -390,6 +397,7 @@ object NowPlaying {
         s.full = true
         s.ghostNav = true
         s.page.setPadding(0, 0, 0, 0)
+        s.fixed = true
         val W = Theme.screenW.toFloat()
         val c = Tv.act
 
@@ -457,7 +465,7 @@ object NowPlaying {
         val ti = text(if (std) 36f else 39f, 700, Color.WHITE).apply { setShadowLayer(u(14f), 0f, 2f, Theme.black(.35f)); letterSpacing = -0.01f; setPadding(0, 2, 0, ui(6f)) }
         val ar = text(if (std) 30f else 26f, 500, if (std) Theme.white(.66f) else Theme.white(.82f))
         val atmos = ImageView(c).apply { setImageDrawable(AtmosLogo(Theme.white(.78f))); visibility = View.GONE }
-        val head = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setLayerType(View.LAYER_TYPE_HARDWARE, null) }
         if (std) { ti.gravity = Gravity.CENTER_HORIZONTAL; ar.gravity = Gravity.CENTER_HORIZONTAL }
         head.addView(ti, LinearLayout.LayoutParams(-1, -2))
         val sub = LinearLayout(c).apply { gravity = if (std) Gravity.CENTER else Gravity.CENTER_VERTICAL }
@@ -492,7 +500,7 @@ object NowPlaying {
             for (b in listOf(bLyr, bQueue, bMore)) put(tr2, b)
         } else for (b in listOf(bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr, bMore)) put(tr, b)
         val fill = View(c).apply { background = GradientDrawable().apply { setColor(Theme.white(.96f)); cornerRadius = 999f }; pivotX = 0f; scaleX = 0f }
-        val bar = FrameLayout(c).apply { background = GradientDrawable().apply { setColor(if (std) Theme.white(.22f) else Theme.white(.28f)); cornerRadius = 999f }; clipToOutline = true }
+        val bar = FrameLayout(c).apply { background = com.megarohas.amtv.ui.Rounded().apply { setColor(if (std) Theme.white(.22f) else Theme.white(.28f)); cornerRadius = 999f }; clipToOutline = true }
         bar.addView(fill, FrameLayout.LayoutParams(-1, -1))
         val tSize = if (std) 26f else 22f
         val tColor = if (std) Theme.white(.66f) else Theme.white(.72f)
@@ -511,6 +519,9 @@ object NowPlaying {
             orientation = LinearLayout.VERTICAL
             if (!std) { setPadding(ui(40f), ui(34f), ui(40f), ui(26f)); elevation = u(26f) }
         }
+        // the "Cover | Video" switch, when the song has a music video
+        val sw = Switch(c)
+        sw.visibility = View.INVISIBLE
         fun footBg() {
             if (std) {
                 // the fill runs from the accent colour to white
@@ -518,9 +529,12 @@ object NowPlaying {
                     Color.argb(250, accRgb[0], accRgb[1], accRgb[2]), Theme.white(.96f))).apply { cornerRadius = 999f }
                 return
             }
-            val glass = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Theme.white(.17f), Theme.white(.07f))).apply { cornerRadius = u(54f); setStroke(1, Theme.white(.2f)) }
-            val tint = GradientDrawable().apply { cornerRadius = u(54f); setColor(Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2])) }
-            foot.background = LayerDrawable(arrayOf(tint, glass))
+            // frosted glass: what is behind (cover, field, lyrics) blurred, the cover's tint, a light gradient
+            foot.background = com.megarohas.amtv.ui.GlassDrawable(foot, 1.7f, Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2])).apply {
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.17f), Theme.white(.07f))
+                cornerRadius = u(54f); setStroke(1, Theme.white(.2f))
+            }
+            sw.tint(tintRgb)
         }
         footBg()
         if (std) {
@@ -532,10 +546,7 @@ object NowPlaying {
             foot.addView(pr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(26f) })
         }
 
-        // the "Cover | Video" switch, when the song has a music video
-        val sw = Switch(c)
-        sw.visibility = View.INVISIBLE
-        val clock = text(30f, 500, Theme.white(.8f))
+        val clock = text(30f, 500, Theme.white(.8f)).apply { setLayerType(View.LAYER_TYPE_HARDWARE, null) }
         if (std) clock.visibility = View.GONE
         val empty = text(36f, 400, Theme.white(.5f)).apply { text = t("Сейчас ничего не играет"); gravity = Gravity.CENTER }
 
@@ -956,6 +967,29 @@ object NowPlaying {
         }
         val floatFrom = SystemClock.uptimeMillis() - (Math.random() * 3600e3).toLong()
         var driftTimer: Runnable? = null
+        var glassTick = 0
+        // What lies behind the glass on this screen, drawn into the glass picture (screen coordinates).
+        val loc = IntArray(2)
+        fun drawAt(cv: Canvas, v: View, layer: Boolean = false) {
+            if (v.visibility != View.VISIBLE || v.alpha <= 0f || v.width == 0) return
+            v.getLocationInWindow(loc)
+            cv.save()
+            cv.translate(loc[0].toFloat(), loc[1].toFloat())
+            if (layer || v.alpha < 1f) cv.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).roundToInt())
+            v.draw(cv)
+            cv.restore()
+        }
+        val backdrop: (Canvas) -> Unit = { cv ->
+            drawAt(cv, field); drawAt(cv, shadeV)
+            if (std) { drawAt(cv, paneA); drawAt(cv, paneB) }        // (a TextureView can't be drawn here)
+            else {
+                for (i in 0 until s.el.childCount) { val v = s.el.getChildAt(i); if (v === paneA || v === paneB) drawAt(cv, v) }
+                motionView?.let { mv -> mv.frame(320)?.let { fr -> mv.getLocationInWindow(loc); cv.drawBitmap(fr, null, RectF(loc[0].toFloat(), loc[1].toFloat(), loc[0] + mv.width.toFloat(), loc[1] + mv.height.toFloat()), null) } }
+                drawAt(cv, side)
+            }
+            drawAt(cv, right, true)                                // the lyrics behind the panel
+        }
+
         fun driftStep() {
             Async.cancel(driftTimer)
             if (s.closed || s.el.visibility != View.VISIBLE) return
@@ -965,10 +999,14 @@ object NowPlaying {
             for (v in if (std) listOf(head, right, coverBox) else listOf(head, right, clock)) { v.translationX = x; v.translationY = y }
             field.pose((2 * PI * tt / 40).toFloat())
             paintProgress()
+            // the panel's and switch's glass shows what is behind them (a new picture ~3 times a second)
+            if (!idle && ++glassTick % 3 == 0) com.megarohas.amtv.ui.Glass.refresh()
             driftTimer = Async.later(100) { driftStep() }
         }
 
         s.onShow = {
+            com.megarohas.amtv.ui.Glass.extra = backdrop
+            com.megarohas.amtv.ui.Glass.refresh()
             clockTick()
             driftStep()
             lyr.tick()
@@ -986,10 +1024,11 @@ object NowPlaying {
             if (!FocusPath.inside(s.el)) { if (Tv.inNav()) s.focusEl = bPlay else Tv.focus(bPlay) }
         }
         s.onHide = {
+            if (com.megarohas.amtv.ui.Glass.extra === backdrop) { com.megarohas.amtv.ui.Glass.extra = null; com.megarohas.amtv.ui.Glass.refresh() }
             Async.cancel(driftTimer); lyr.stop()
             if (motionView != null) { dropVideo(); if (!waiting) { val k = itemKey; fallbackStill(k) } }
         }
-        s.onDrop = { dropVideo(); lyr.stop(); Async.cancel(idleTimer); Async.cancel(clockTimer); Async.cancel(driftTimer); Async.cancel(scrubTimer) }
+        s.onDrop = { if (com.megarohas.amtv.ui.Glass.extra === backdrop) com.megarohas.amtv.ui.Glass.extra = null; dropVideo(); lyr.stop(); Async.cancel(idleTimer); Async.cancel(clockTimer); Async.cancel(driftTimer); Async.cancel(scrubTimer) }
         onItem()
         s.focusEl = bPlay
         Tv.ready(s)

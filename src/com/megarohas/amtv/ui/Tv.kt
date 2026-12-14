@@ -33,7 +33,9 @@ class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
     var focusEl: FItem? = null
     var ghostNav = false
     var full = false
-        set(v) { field = v; (el.layoutParams as? FrameLayout.LayoutParams)?.topMargin = if (v) 0 else Theme.dp(64) }
+        set(v) { field = v; (el.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = if (v) 0 else Theme.dp(64); el.layoutParams = it } }
+    /** A screen laid out to the screen's size (Now Playing, video): it never slides up or down. */
+    var fixed = false
     var onShow: (() -> Unit)? = null
     var onHide: (() -> Unit)? = null
     var onDrop: (() -> Unit)? = null
@@ -87,6 +89,11 @@ object Tv {
         private set
     lateinit var root: FrameLayout
         private set
+    /** The shell is built (Glass may draw the backdrop). */
+    val built: Boolean get() = this::tintView.isInitialized
+
+    /** The colour backdrop, for the glass picture. */
+    fun drawBackdrop(cv: Canvas) { if (tintView.visibility == View.VISIBLE && tintView.width > 0) tintView.draw(cv) }
     private lateinit var tintView: TintView
     private lateinit var nav: NavBar
     lateinit var stage: FrameLayout
@@ -128,7 +135,7 @@ object Tv {
         root.addView(nav, FrameLayout.LayoutParams(-1, Theme.dp(64)))
         // toast (bottom 36, centred)
         Theme.text(toastView, 15f, 400, Theme.TEXT)
-        toastView.background = GradientDrawable().apply { setColor(Theme.rgba(60, 60, 66, .72f)); cornerRadius = Theme.dp(16f) }
+        toastView.background = gl(toastView, Theme.rgba(60, 60, 66, .72f), 16f, sat = 1f)
         toastView.setPadding(Theme.dp(22), Theme.dp(12), Theme.dp(22), Theme.dp(12))
         toastView.maxWidth = (Theme.screenW * 0.7f).toInt()
         toastView.alpha = 0f
@@ -213,6 +220,7 @@ object Tv {
 
     /** Pages slide up: shelves snap to the top, lists just stay in view; the first row brings back the very top. */
     private fun ensureY(s: Screen, target: View) {
+        if (s.fixed) return
         val run = run@{
             val page = s.page
             val H = s.el.height.toFloat()
@@ -651,7 +659,7 @@ class TintView(c: Activity) : View(c) {
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 700
-            addUpdateListener { v -> val f = v.animatedFraction; top.alpha = from + (1 - from) * f; old.alpha = oldFrom * (1 - f); invalidate() }
+            addUpdateListener { v -> val f = v.animatedFraction; top.alpha = from + (1 - from) * f; old.alpha = oldFrom * (1 - f); invalidate(); Glass.refresh() }
             start()
         }
     }

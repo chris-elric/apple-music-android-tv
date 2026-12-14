@@ -239,6 +239,7 @@ object Video {
         s.full = true
         s.ghostNav = true
         s.page.setPadding(0, 0, 0, 0)
+        s.fixed = true
         val c = Tv.act
         val a = item.a
         Playback.stop()

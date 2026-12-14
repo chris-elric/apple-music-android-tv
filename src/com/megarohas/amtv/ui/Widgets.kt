@@ -29,8 +29,21 @@ private fun ctx() = Tv.act
 private fun dp(v: Int) = Theme.dp(v)
 private fun dpf(v: Float) = Theme.dp(v)
 
+/**
+ * A rounded rectangle whose outline (what the focus shadow follows) has the same corners as the drawing: a pill's
+ * "999" radius, wider than half its height, gave Android's shadow a square outline.
+ */
+open class Rounded : GradientDrawable() {
+    override fun getOutline(o: Outline) {
+        val b = bounds
+        val r = minOf(cornerRadius, b.height() / 2f, b.width() / 2f)
+        o.setRoundRect(b, r)
+        o.alpha = 1f
+    }
+}
+
 /** Rounded background with a colour (and an optional stroke). */
-fun round(color: Int, radiusDp: Float, stroke: Int = 0, strokeDp: Float = 0f) = GradientDrawable().apply {
+fun round(color: Int, radiusDp: Float, stroke: Int = 0, strokeDp: Float = 0f): GradientDrawable = Rounded().apply {
     setColor(color); cornerRadius = dpf(radiusDp)
     if (stroke != 0) setStroke(dpf(strokeDp).roundToInt(), stroke)
 }
@@ -295,7 +308,7 @@ object Common {
     fun menuBox(title: String?, items: List<Tv.MenuItem>, pick: (Tv.MenuItem) -> Unit): View {
         val box = LinearLayout(Tv.act).apply {
             orientation = LinearLayout.VERTICAL
-            background = round(Theme.rgba(50, 50, 56, .78f), 22f)
+            background = gl(this, Theme.rgba(50, 50, 56, .78f), 22f, sat = 1.5f)
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
         if (!title.isNullOrEmpty()) {
@@ -307,7 +320,7 @@ object Common {
         val list = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
         for (it in items) list.addView(MenuRow(Tv.act, it.label, it.on).apply { onOk = { pick(it) } }, LinearLayout.LayoutParams(-1, -2))
         val sc = ClipScroll(Tv.act, dp(440 - 80))
-        sc.addView(list)
+        sc.addView(list, FrameLayout.LayoutParams(-1, -2))
         box.addView(sc, LinearLayout.LayoutParams(-1, -2))
         return box
     }
@@ -377,7 +390,7 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
         box.addView(tv)
         box.setPadding(dp(22), dp(10), dp(22), dp(10))
         addView(box, FrameLayout.LayoutParams(-2, -2))
-        background = round(if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
+        background = gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
     }
 
     /** A new word (and icon) in place: Pause ↔ Play. */
@@ -391,7 +404,7 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
 
     override fun focusChanged(on: Boolean) {
         scaleOn(this, on, 1.08f)
-        background = round(if (on || primary) (if (on) Color.WHITE else Theme.white(.92f)) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)
+        background = gl(this, if (on || primary) (if (on) Color.WHITE else Theme.white(.92f)) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)
         val fg = if (on || primary) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)
         ic?.let { setIconColor(it, fg) }
@@ -419,7 +432,7 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
         if (!primary) tv.alpha = 0f
         box.setPadding(if (primary) dp(16) else dp(13), 0, if (primary) dp(16) else dp(13), 0)
         addView(box, FrameLayout.LayoutParams(-2, dp(42), Gravity.CENTER_VERTICAL))
-        background = round(if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
+        background = gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
     }
 
     fun setText(s: String) { tv.text = s; if (!primary) open(focused || pinned, false) }
@@ -464,7 +477,7 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
             }
             box.setPadding(if (on) dp(18) else dp(16), 0, if (on) dp(22) else dp(16), 0)
         } else open(on || pinned)
-        background = round(if (on) Color.WHITE else if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)
+        background = gl(this, if (on) Color.WHITE else if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)
         val fg = if (on || primary) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)
         setIconColor(ic, fg)
@@ -504,7 +517,7 @@ class NavBar(c: Context) : FrameLayout(c) {
     private var focusIn = false
 
     init {
-        pill.background = round(Theme.white(.16f), 999f)
+        pill.background = gl(pill, Theme.white(.16f), 999f)
         pill.setPadding(dp(7), dp(5), dp(7), dp(5))
         addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         val list = listOf(
