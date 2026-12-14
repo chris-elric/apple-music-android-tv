@@ -58,6 +58,7 @@ object GlassLab {
         lab.addView(foot, FrameLayout.LayoutParams(dp(600f).toInt(), dp(150f).toInt(), Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(40f).toInt(); bottomMargin = dp(40f).toInt() })
         // probes: the recorded picture and its blurred copy drawn small at the bottom left (are they there at all?)
         fun probe(which: Int) = object : View(a) {
+            init { Glass.register(this) }                  // left out of the recording (it shows the recording)
             override fun onDraw(c: android.graphics.Canvas) {
                 val n = when (which) { 0 -> Gpu.content; 1 -> Gpu.light; else -> Gpu.heavy } ?: return
                 if (c !is android.graphics.RecordingCanvas) return
