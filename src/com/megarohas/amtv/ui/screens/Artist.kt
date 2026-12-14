@@ -250,7 +250,8 @@ object Artist {
             if (facts.isNotEmpty()) tx.addView(label(facts, 14f, 400, Theme.white(.82f)).apply {
                 setShadowLayer(Theme.dp(10f), 0f, Theme.dp(1f), Theme.black(.4f))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-            addView(tx, LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(56); rightMargin = dp(56); bottomMargin = dp(22) })
+            // the name (or logo) and the facts line up with the bio, its pill and the buttons under them (48)
+            addView(tx, LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(48); rightMargin = dp(48); bottomMargin = dp(22) })
             layoutParams = LinearLayout.LayoutParams(-1, dp(400))
         }
 

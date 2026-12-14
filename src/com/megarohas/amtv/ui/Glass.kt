@@ -205,7 +205,7 @@ internal object Gpu {
     /** True while the interface is being recorded: a surface reached anyway draws no picture (never a loop). */
     var recording = false
         private set
-    const val K = 4f                                            // the picture at a quarter size: blurred this much, no loss
+    const val K = 6f                                            // the picture at a sixth: blurred this much, no loss
     private const val MIN_GAP = 50L                             // at most 20 new pictures a second
     private var lastRec = 0L
     private var trailing = false
@@ -238,6 +238,15 @@ internal object Gpu {
         // only surfaces that are on screen count (a shelf's tiles far to the right do not)
         val live = hosts.filter { it.isAttachedToWindow && it.isShown && it.getGlobalVisibleRect(vis) }
         if (live.isEmpty() || root.width <= 0) return
+        // only what lies under a surface (plus the blur's reach) is drawn into the picture: a playlist of 500 rows
+        // used to be drawn in full 20 times a second, and that was the slowness
+        need.clear()
+        val reach = 3f * Glass.HEAVY_CSS * Theme.density
+        for (v in live) {
+            gm.reset(); v.transformMatrixToGlobal(gm)
+            val r = RectF(0f, 0f, v.width.toFloat(), v.height.toFloat()); gm.mapRect(r)
+            r.inset(-reach, -reach); need.add(r)
+        }
         // a surface that moved (scrolling, its own focus scale) redraws now to keep its part aligned
         var moved = false
         for (v in live) if (glassOf(v)?.movedSinceDrawn() == true) { moved = true; v.invalidate() }
@@ -274,6 +283,7 @@ internal object Gpu {
             rc.scale(1f / K, 1f / K)
             rc.drawColor(Theme.BASE)
             recording = true
+            depth = 0
             walk(root, rc, true)
         } catch (e: Throwable) {
             if (logged++ < 5) android.util.Log.w("amtv.glass", "record failed", e)
@@ -283,10 +293,27 @@ internal object Gpu {
         }
     }
 
+    private val need = ArrayList<RectF>()
+    private val gm = android.graphics.Matrix()
+    private val stack = Array(64) { android.graphics.Matrix() }
+    private var depth = 0
+    private val tr = RectF()
+
     private fun walk(v: View, rc: android.graphics.RecordingCanvas, isRoot: Boolean = false) {
         if (!isRoot) {
             if (v.visibility != View.VISIBLE || v.alpha <= 0f || v in skip) return
         }
+        // where it is on screen: its parent's place, its own position, transform and the parent's scroll
+        if (depth >= stack.size - 1) return
+        val m0 = stack[depth]; val m1 = stack[depth + 1]
+        if (isRoot) m1.reset() else {
+            m1.set(m0)
+            m1.preTranslate(v.left.toFloat(), v.top.toFloat())
+            if (!v.matrix.isIdentity) m1.preConcat(v.matrix)
+            tr.set(0f, 0f, v.width.toFloat(), v.height.toFloat()); m1.mapRect(tr)
+            if (need.none { RectF.intersects(it, tr) }) return      // nowhere near a glass surface
+        }
+        depth++
         val save = rc.save()
         if (!isRoot) {
             rc.translate(v.left.toFloat(), v.top.toFloat())
@@ -303,6 +330,7 @@ internal object Gpu {
             val inner = rc.save()
             if (v.clipChildren) rc.clipRect(0, 0, v.width, v.height)
             rc.translate(-v.scrollX.toFloat(), -v.scrollY.toFloat())
+            stack[depth].preTranslate(-v.scrollX.toFloat(), -v.scrollY.toFloat())
             val kids = ArrayList<View>(v.childCount)
             for (i in 0 until v.childCount) kids.add(v.getChildAt(i))
             kids.sortWith(zOrder)                                 // stable: same z keeps the drawing order
@@ -314,6 +342,7 @@ internal object Gpu {
             v.draw(rc)
         }
         rc.restoreToCount(save)
+        depth--
     }
 }
 

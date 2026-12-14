@@ -30,6 +30,12 @@ object GlassLab {
         // big words under the player's panel: how readable they stay says how strong the blur is
         val words = TextView(a).apply { Theme.text(this, 48f, 700, Color.WHITE); text = "but i hope you never finish that beer"; maxWidth = dp(560f).toInt() }
         lab.addView(words, FrameLayout.LayoutParams(dp(560f).toInt(), -2, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(60f).toInt(); bottomMargin = dp(70f).toInt() })
+        // lyrics in Japanese with their romanization, as the lyrics pane sets them (bold 48 / 24)
+        val jp = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        jp.addView(TextView(a).apply { Theme.text(this, 44f, 700, Color.WHITE); text = "踊り子 夜の街で君を探してる" })
+        jp.addView(TextView(a).apply { Theme.text(this, 22f, 700, Theme.white(.8f)); text = "odoriko yoru no machi de kimi wo sagashiteru" })
+        jp.addView(TextView(a).apply { Theme.text(this, 22f, 700, Theme.white(.8f)); text = "밤의 거리에서 너를 찾고 있어 · 我在夜晚的街道上寻找你" })
+        lab.addView(jp, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { topMargin = dp(40f).toInt() })
         // something moving under the tab bar (a video's place)
         val mover = View(a).apply { background = GradientDrawable().apply { setColor(0xFFE0203C.toInt()); cornerRadius = dp(20f) } }
         lab.addView(mover, FrameLayout.LayoutParams(dp(120f).toInt(), dp(90f).toInt()).apply { topMargin = dp(4f).toInt() })

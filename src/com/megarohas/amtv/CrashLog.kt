@@ -30,6 +30,18 @@ object CrashLog {
         }
     }
 
+    /** A new version installed since the glass was turned off: it is tried again. */
+    fun glassBackOnUpdate(c: Context) {
+        try {
+            val off = c.getSharedPreferences("amtv.crash", Context.MODE_PRIVATE).getLong("glassOffAt", 0)
+            val upd = c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime
+            if (off > 0 && upd > off) {
+                com.megarohas.amtv.data.Prefs.set("gpuGlass", true)
+                c.getSharedPreferences("amtv.crash", Context.MODE_PRIVATE).edit().remove("glassOffAt").apply()
+            }
+        } catch (ignored: Throwable) {}
+    }
+
     /** The last crash not shown yet, or null. */
     fun take(c: Context): String? {
         val f = file(c)
@@ -44,6 +56,7 @@ object CrashLog {
             if (last.reason != ApplicationExitInfo.REASON_CRASH_NATIVE && last.reason != ApplicationExitInfo.REASON_CRASH) return null
             if (last.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
                 com.megarohas.amtv.data.Prefs.set("gpuGlass", false)
+                sp.edit().putLong("glassOffAt", System.currentTimeMillis()).apply()
                 com.megarohas.amtv.ui.Gpu.enabled = false
             }
             (if (last.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) "Nativo" else "Java") + " · " + (last.description ?: "")

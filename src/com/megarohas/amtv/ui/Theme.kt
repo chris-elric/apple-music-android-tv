@@ -40,9 +40,21 @@ object Theme {
         } catch (e: Exception) {
             Typeface.create("sans-serif", fallback)
         }
-        regular = font("Regular", Typeface.NORMAL)
-        medium = font("Medium", Typeface.NORMAL)
-        bold = font("Bold", Typeface.BOLD)
+        /*
+         * Android 10+: SF Pro first, then the system's own fonts for what it lacks (Japanese, Korean, Chinese…),
+         * asked for at a weight just under 600: the CJK fonts come in one weight, and asked for at 700 Android
+         * thickened them artificially (smeared lyrics); the page said `font-synthesis: none` for the same reason.
+         */
+        fun withFallback(name: String, weight: Int, ask: Int): Typeface? = if (android.os.Build.VERSION.SDK_INT < 29) null else try {
+            val f = android.graphics.fonts.Font.Builder(c.assets, "fonts/SF-Pro-Display-$name.otf").setWeight(weight).build()
+            Typeface.CustomFallbackBuilder(android.graphics.fonts.FontFamily.Builder(f).build())
+                .setSystemFallback("sans-serif")
+                .setStyle(android.graphics.fonts.FontStyle(ask, android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT))
+                .build()
+        } catch (e: Throwable) { null }
+        regular = withFallback("Regular", 400, 400) ?: font("Regular", Typeface.NORMAL)
+        medium = withFallback("Medium", 500, 500) ?: font("Medium", Typeface.NORMAL)
+        bold = withFallback("Bold", 700, 590) ?: font("Bold", Typeface.BOLD)
     }
 
     fun dp(v: Float): Float = v * density

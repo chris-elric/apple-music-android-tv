@@ -777,12 +777,19 @@ object NowPlaying {
             if (next.isEmpty()) return
             col.addView(text(24f, 700, Theme.white(.54f)).apply { text = t("Далее").uppercase(); letterSpacing = .09f },
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui(24f) })
+            // the songs on a glass card, like the controls' panel (the cover's tint under a light frost)
+            val card = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(ui(36f), ui(18f), ui(36f), ui(18f)) }
+            com.megarohas.amtv.ui.shaded(card, com.megarohas.amtv.ui.GlassDrawable(card, 1.7f, Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2]), u(40f), Theme.white(.3f)).apply {
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.17f), Theme.white(.07f))
+                cornerRadius = u(40f); setStroke(1, Theme.white(.2f))
+            }, u(40f), com.megarohas.amtv.ui.ShadowSpec(u(26f), u(80f), .3f), null)
             for (it in next) {
                 val qi = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui(14f), 0, ui(14f)) }
                 qi.addView(text(36f, 700, Theme.white(.92f)).apply { text = it.title; Theme.lineBox(this, u(36f) * 1.25f) })
                 qi.addView(text(26f, 500, Theme.white(.58f)).apply { text = it.s("artistName") }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2 })
-                col.addView(qi)
+                card.addView(qi)
             }
+            col.addView(card, LinearLayout.LayoutParams(-1, -2).apply { marginStart = -ui(36f) })
             right.post { col.translationY = right.height * 0.2f }
         }
 

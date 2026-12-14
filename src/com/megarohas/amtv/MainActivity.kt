@@ -113,6 +113,7 @@ class MainActivity : Activity() {
         Theme.init(this)
         Prefs.init(this)
         CrashLog.install(this)
+        CrashLog.glassBackOnUpdate(this)
         val lastCrash = CrashLog.take(this)
         com.megarohas.amtv.ui.Gpu.enabled = Prefs.bool("gpuGlass")
         if (lastCrash != null) Timeline.add("cierre anterior: $lastCrash")
