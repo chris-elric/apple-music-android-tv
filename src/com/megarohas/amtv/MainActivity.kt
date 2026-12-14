@@ -176,6 +176,7 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra("uilab", false) == true) {
             // the real interface without a session (developer builds): screens show their errors, tabs work
             splash.hide()
+            uiLab = true
             startUi()
             return
         }
@@ -237,7 +238,10 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- the page (sign-in, tokens)
 
     /** music.apple.com for a fresh session ([why]: "signin" shows it, "refresh" keeps it behind the interface). */
+    private var uiLab = false
+
     private fun openPage(why: String) {
+        if (uiLab) return                                  // the bench: no sign-in page over the interface
         pageFor = why
         if (web == null) {
             val w = newPage()
