@@ -135,7 +135,12 @@ class MainActivity : Activity() {
         player = NativePlayer(this, videoSurface, object : NativePlayer.EventSink {
             override fun onEvent(jsObject: String) {
                 val o = try { JSONObject(jsObject) } catch (e: Exception) { return }
-                runOnUiThread { val v = com.megarohas.amtv.ui.screens.Video.current; if (v != null) v(o) else if (!player.isVideoActive()) Playback.onEvent(o) }
+                runOnUiThread {
+                    val ty = o.optString("type")
+                    if (ty == "stats" || ty == "diag") { com.megarohas.amtv.ui.Stats.onEvent(o); return@runOnUiThread }
+                    val v = com.megarohas.amtv.ui.screens.Video.current
+                    if (v != null) v(o) else if (!player.isVideoActive()) Playback.onEvent(o)
+                }
             }
             override fun onVideoMode(active: Boolean) {
                 runOnUiThread { videoSurface.visibility = if (active) View.VISIBLE else View.GONE }
@@ -146,10 +151,12 @@ class MainActivity : Activity() {
         Prefs.listen { k -> if (k == "atmos" || k == "audioQuality") player.updateAudioSettings(Prefs.bool("atmos"), Prefs.str("audioQuality")) }
         wirePlayback()
         com.megarohas.amtv.ui.NextUp.init()
+        com.megarohas.amtv.ui.Stats.init()
         Editorial.register(); Detail.register(); NowPlaying.register(); Basic.register(); Library.register(); Artist.register(); com.megarohas.amtv.ui.screens.Video.register()
         Basic.authorize = { authorize() }
         Basic.signOut = { signOut() }
         Basic.restart = { recreate() }
+        Basic.site = { openSite() }
 
         splash = Splash(this, root, ::res) { Log.i(TAG, "splash off") }
         splash.show(str("status_starting"))
@@ -180,6 +187,7 @@ class MainActivity : Activity() {
         uiStarted = true
         Tv.start()
         checkStorefront()
+        flushPlay()
     }
 
     /** The account's storefront (catalogue ids and editorial are per storefront): screens rebuilt when it changes. */
@@ -277,6 +285,7 @@ class MainActivity : Activity() {
         if (authorized) {
             Session.fromPage(true, o.optString("dev"), o.optString("user"))
             o.optString("storefront").lowercase().takeIf { it.matches(Regex("[a-z]{2}")) }?.let { Session.setStorefront(it) }
+            if (pageFor == "site") return                      // the site is being looked at: it stays
             closePage()
             startUi()
             if (Tv.signingIn || pageFor == "signin") Tv.toast(t("Вы вошли в Apple Music"))
@@ -476,7 +485,9 @@ class MainActivity : Activity() {
             if (k == KeyEvent.KEYCODE_BACK) {
                 if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) {
                     val p = popups.lastOrNull()
-                    if (p != null) { if (p.canGoBack()) p.goBack() else closePopup(p) } else { showSite(false); Tv.signin() }
+                    if (p != null) { if (p.canGoBack()) p.goBack() else closePopup(p) }
+                    else if (pageFor == "site") { closePage(); Tv.setShown(true) }
+                    else { showSite(false); Tv.signin() }
                 }
                 return true
             }
@@ -514,15 +525,62 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); intent = i; playFrom(i) }
 
-    /** `--es cmd next|prev|pause|play|toggle` (the voice remote). Launch commands (`--es play`) come in stage 5. */
+    /**
+     * `--es play <id>`: a station (ra.…), playlist (pl./p.…), album (numeric / l.…) or library song (i.…).
+     * `--es cmd next|prev|pause|play|toggle|favorite|unfavorite`: the player (the voice remote's commands).
+     */
     private fun playFrom(i: Intent?) {
-        when (i?.getStringExtra("cmd")) {
+        when (val cmd = i?.getStringExtra("cmd")) {
             "next" -> Playback.next()
             "prev" -> Playback.prev()
             "pause" -> Playback.pause()
             "play" -> Playback.play()
             "toggle" -> Playback.toggle()
+            "favorite", "unfavorite" -> favorite(cmd == "favorite")
         }
+        val id = i?.getStringExtra("play")
+        if (id == null || !id.matches(Regex("[A-Za-z0-9._-]{1,100}"))) return
+        i?.removeExtra("play")
+        Log.i(TAG, "play $id")
+        pendingPlay = id
+        if (!splash.isUp) splash.show(str("status_play")) else splash.status(str("status_play"))
+        flushPlay()
+    }
+
+    private var pendingPlay: String? = null
+
+    /** The launch command, once the interface is up and signed in; the splash lifts when it plays (or after 20 s). */
+    private fun flushPlay() {
+        val id = pendingPlay ?: return
+        if (!uiStarted || Tv.signingIn) return
+        pendingPlay = null
+        val type = when {
+            id.startsWith("ra.") -> "stations"; id.startsWith("pl.") -> "playlists"; id.startsWith("p.") -> "library-playlists"
+            id.startsWith("l.") -> "library-albums"; id.startsWith("i.") -> "library-songs"; else -> "albums"
+        }
+        var off: (() -> Unit)? = null
+        val lift = Runnable { off?.invoke(); if (splash.isUp) splash.hide() }
+        off = Playback.on(Playback.Ev.STATE) { if (Playback.state == 2) { root.removeCallbacks(lift); lift.run() } }
+        root.postDelayed(lift, 20000)
+        com.megarohas.amtv.ui.Actions.play(Res(JSONObject().put("id", id).put("type", type)), el = null)
+    }
+
+    /** «Мне нравится» adds the song playing; «мне не нравится» removes it, only if it was a favourite. */
+    private fun favorite(on: Boolean) {
+        val np = Playback.item
+        val id = np?.catalogId.orEmpty()
+        if (id.isEmpty()) { if (on) Tv.toast(t("Нечего добавить в избранное")); return }
+        val fail = { e: Throwable -> Tv.toast(t("Не получилось: ") + Res.plain(e.toString())) }
+        if (on) com.megarohas.amtv.ui.Actions.setFavorite(id, true).then { Tv.toast(t("Добавлено в избранное: ") + np!!.title) }.catch(fail)
+        else com.megarohas.amtv.ui.Actions.isFavorite(id).then { was ->
+            if (was) com.megarohas.amtv.ui.Actions.setFavorite(id, false).then { Tv.toast(t("Убрано из избранного: ") + np!!.title) }.catch(fail)
+        }.catch(fail)
+    }
+
+    /** Settings → Site mode: Apple's site with the pointer; Back comes back to the interface. */
+    private fun openSite() {
+        openPage("site")
+        showSite(true)
     }
 
     private fun attachCursor() {

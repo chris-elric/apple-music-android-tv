@@ -71,16 +71,18 @@ object Basic {
         }
     }
 
+    /** A settings section head (`.sethd`): 13 px bold uppercase, white 50%. */
+    private fun head(text: String) = label(text, 13f, 700, Theme.white(.5f)).apply {
+        isAllCaps = true; letterSpacing = .08f; setPadding(dp(56), dp(26), dp(56), dp(8))
+    }
+
+    /** Settings (tv_screens.js S.settings), in the same order; developer options after OK seven times on the tab. */
     fun settings(s: Screen) {
         val onoff = { v: Boolean -> if (v) t("Вкл") else t("Выкл") }
         val rows = ArrayList<View>()
         rows.add(Common.h1(t("Настройки")))
         val list = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
-        list.addView(SetRow(t("Язык"), { I18n.langs.joinToString(" · ") { it.second } }).apply {
-            onOk = {
-                Tv.menu(t("Язык"), I18n.langs.map { (id, name) -> Tv.MenuItem(name, id == I18n.lang) { if (id != I18n.lang) { I18n.setLang(id); restart?.invoke() } } })
-            }
-        })
+        fun item(label: String, sub: String?, run: () -> Unit) = list.addView(SetRow(label, { sub ?: "" }).apply { onOk = run })
         fun toggle(label: String, key: String, hint: String? = null, after: (() -> Unit)? = null) {
             val r = SetRow(label, { onoff(Prefs.bool(key)) + (hint?.let { " · $it" } ?: "") }, { Prefs.bool(key) })
             val flip: () -> Unit = { Prefs.toggle(key); r.sync(); after?.invoke() }
@@ -88,7 +90,6 @@ object Basic {
             r.onKey = { k -> if (k == "left" || k == "right") { flip(); true } else false }
             list.addView(r)
         }
-        // lyrics: the extra line, translation language, Musixmatch token, delay, explicit edits
         fun cycle(label: String, key: String, opts: List<Pair<String, String>>, after: (() -> Unit)? = null) {
             val r = SetRow(label, { (opts.firstOrNull { it.first == Prefs.str(key) } ?: opts[0]).second })
             fun step(d: Int) {
@@ -99,6 +100,7 @@ object Basic {
             r.onKey = { k -> if (k == "left" || k == "right") { step(if (k == "right") 1 else -1); true } else false }
             list.addView(r)
         }
+        // text values (token, language code, font name) typed in place with the TV keyboard; Enter keeps, Back drops
         fun typed(label: String, key: String, secret: Boolean, shown: () -> String) {
             val r = SetRow(label, shown)
             val edit = com.megarohas.amtv.ui.Keyboard.field(Tv.act, "", 13f, Color.BLACK)
@@ -130,6 +132,11 @@ object Basic {
             }
             list.addView(r)
         }
+
+        item(t("Режим сайта"), t("Сайт Apple Music с курсором. «Назад» вернёт сюда.")) { site?.invoke() }
+        item(t("Язык"), I18n.langs.joinToString(" · ") { it.second }) {
+            Tv.menu(t("Язык"), I18n.langs.map { (id, name) -> Tv.MenuItem(name, id == I18n.lang) { if (id != I18n.lang) { I18n.setLang(id); restart?.invoke() } } })
+        }
         typed(t("Токен Musixmatch"), "mxm", true) { if (Prefs.str("mxm").isNotEmpty()) t("Задан") else t("Не задан — для перевода, если его нет у Apple") }
         cycle(t("Дополнительная строка"), "extra", listOf("none" to t("Нет"), "translation" to t("Перевод"), "romanization" to t("Романизация"),
             "both" to t("Романизация и перевод"))) { com.megarohas.amtv.data.Lyrics.forget() }
@@ -141,28 +148,55 @@ object Basic {
         toggle(t("Анимированные обложки"), "anim")
         toggle(t("Показывать следующую песню"), "nextUp")
         toggle(t("Анимированные миниатюры"), "motionUi", t("Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)"))
+        toggle(t("Логотип артиста"), "artistLogo", t("Имя в фирменном начертании, если артист загрузил его в Apple Music"))
+        list.addView(head(t("Качество анимаций")))
         for ((key, label, def) in listOf(Triple("motionQThumb", "Миниатюры (главная и списки)", 720), Triple("motionQAlbum", "Обложка на странице альбома", 960),
                 Triple("motionQPlayer", "Плеер", 1080), Triple("motionQArtist", "Видео в профиле артиста", 1080))) {
-            cycle(t(label) + " · " + t("Качество анимаций"), key, listOf("auto" to t("Автоматически") + " (${def}p)") +
+            cycle(t(label), key, listOf("auto" to t("Автоматически") + " (${def}p)") +
                 listOf("360", "480", "720", "960", "1080", "1440", "2160").map { it to it + "p · " + t("принудительно") })
         }
-        toggle(t("Логотип артиста"), "artistLogo", t("Имя в фирменном начертании, если артист загрузил его в Apple Music"))
         toggle(t("Полноэкранная обложка"), "full") { Tv.rebuildTab("now") }
-        val atmos = SetRow("Dolby Atmos", { onoff(Prefs.bool("atmos")) + " · " + t("Пространственное аудио (E-AC-3 JOC)") }, { Prefs.bool("atmos") })
-        atmos.onOk = { Prefs.toggle("atmos"); atmos.sync() }
-        atmos.onKey = { k -> if (k == "left" || k == "right") { Prefs.toggle("atmos"); atmos.sync(); true } else false }
-        list.addView(atmos)
-        val q = listOf("aac_64" to "HE-AAC 64 kbps", "aac_256" to t("AAC 256 кбит/с (Стандарт)"), "alac_lossless" to "Lossless (ALAC 24-bit / 48 kHz)",
-            "alac_hires" to "Hi-Res Lossless (ALAC 24-bit / 192 kHz)", "highest" to t("Максимальное (Авто Hi-Res)"))
-        val quality = SetRow(t("Качество звука"), { (q.firstOrNull { it.first == Prefs.str("audioQuality") } ?: q[1]).second })
-        fun step(d: Int) {
-            val i = maxOf(0, q.indexOfFirst { it.first == Prefs.str("audioQuality") })
-            Prefs.set("audioQuality", q[(i + d + q.size) % q.size].first)
-            quality.sync()
+        toggle("Dolby Atmos", "atmos", t("Пространственное аудио (E-AC-3 JOC)"))
+        cycle(t("Качество звука"), "audioQuality", listOf("aac_64" to "HE-AAC 64 kbps", "aac_256" to t("AAC 256 кбит/с (Стандарт)"),
+            "alac_lossless" to "Lossless (ALAC 24-bit / 48 kHz)", "alac_hires" to "Hi-Res Lossless (ALAC 24-bit / 192 kHz)", "highest" to t("Максимальное (Авто Hi-Res)")))
+        list.addView(head(t("Клипы")))
+        item(t("Видеоплеер"), t("Встроенный — Media3 (экспериментальный)")) {}
+        cycle(t("Поля вокруг видео"), "videoBars", listOf("black" to t("Чёрные"), "gray" to t("Серые"), "white" to t("Белые"), "blur" to t("Размытая обложка видео")))
+        val subRow = SetRow(t("Стиль субтитров"), { Video.SubStyle.summary() }).apply { onOk = { Video.SubStyle.menu() } }
+        s.off.add(Video.SubStyle.listen { subRow.sync() })
+        list.addView(subRow)
+        typed(t("Свой шрифт субтитров"), "subfont", false) { Prefs.str("subfont").ifEmpty { t("Не задан — имя шрифта, установленного на ТВ") } }
+
+        if (Prefs.bool("devMenu")) {
+            list.addView(head(t("Для разработчиков")))
+            toggle(t("Статистика воспроизведения"), "stats", t("Формат, кодек и битрейт поверх экрана"))
+            toggle(t("Подробная диагностика воспроизведения"), "verboseDiag", t("Показывать шаги DRM, ключи и ошибки поверх плеера"))
+            fun empty() = listOf(t("Пока пусто — включите песню"))
+            item(t("Диагностика обложек"), t("Что нашлось для анимированной обложки")) {
+                val l = com.megarohas.amtv.ui.Timeline.list.filter { it.contains("portada") || it.contains("artista") }.takeLast(12)
+                Tv.menu(t("Диагностика обложек"), l.ifEmpty { empty() }.map { Tv.MenuItem(it) {} })
+            }
+            item(t("Хронология запуска"), t("Шаги первого запуска и подвисания интерфейса")) {
+                val lines = com.megarohas.amtv.ui.Timeline.list.toList().ifEmpty { empty() }
+                val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
+                for (l in lines) body.addView(label(l, 13f, 400, Theme.white(.85f), 3).apply { setPadding(0, dp(4), 0, dp(4)) })
+                Tv.sheet(com.megarohas.amtv.ui.SheetView(t("Хронология запуска"), "encore", null, body))
+            }
+            item(t("Журнал диагностики DRM"), t("Последние события Media3 / Widevine / Atmos")) {
+                val raw = try { com.megarohas.amtv.ui.Playback.player.getDiagDump() } catch (e: Exception) { "" }
+                val lines = if (raw.isNotEmpty()) raw.split("\n").takeLast(18) else empty()
+                Tv.menu(t("Журнал диагностики DRM"), lines.map { Tv.MenuItem(it) {} })
+            }
+            item(t("Скрыть параметры разработчика"), t("Снова: семь раз OK на вкладке настроек")) {
+                Prefs.set("devMenu", false)
+                Tv.toast(t("Параметры разработчика скрыты"))
+                Tv.rebuildTab("settings")
+            }
         }
-        quality.onOk = { step(1) }
-        quality.onKey = { k -> if (k == "left" || k == "right") { step(if (k == "right") 1 else -1); true } else false }
-        list.addView(quality)
+        item(t("Обновить данные"), t("Сбросить кэш подборок и медиатеки")) {
+            com.megarohas.amtv.data.Api.clear(); com.megarohas.amtv.data.Api.forget(""); com.megarohas.amtv.data.Lyrics.forget()
+            Tv.toast(t("Кэш сброшен"))
+        }
         list.addView(SetRow(t("Выйти из Apple ID"), { "" }).apply {
             onOk = { Tv.menu(t("Выйти из Apple ID?"), listOf(Tv.MenuItem(t("Отмена")) {}, Tv.MenuItem(t("Выйти")) { signOut?.invoke() })) }
         })
@@ -176,6 +210,8 @@ object Basic {
     var restart: (() -> Unit)? = null
     var signOut: (() -> Unit)? = null
     var authorize: (() -> Unit)? = null
+    /** Settings → Site mode: Apple's own site with the pointer; Back comes back here. */
+    var site: (() -> Unit)? = null
 
     /** Not signed in: one big button that hands over to Apple's own sign-in in the page. */
     fun signin(s: Screen) {
