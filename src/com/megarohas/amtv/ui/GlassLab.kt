@@ -68,6 +68,31 @@ object GlassLab {
         }
         for (k in 0..2) lab.addView(probe(k), FrameLayout.LayoutParams(dp(150f).toInt(), dp(84f).toInt(), Gravity.BOTTOM).apply { leftMargin = dp(10f + k * 160f).toInt(); bottomMargin = dp(10f).toInt() })
         Tv.root.addView(lab, FrameLayout.LayoutParams(-1, -1))
+        // screens of real pieces (cards, song tiles, buttons, a shelf) swapped every 1.2 s, one item focused:
+        // what the interface does when moving between tabs
+        val holder = Viewport(a)
+        lab.addView(holder, FrameLayout.LayoutParams(-1, dp(360f).toInt(), Gravity.CENTER_VERTICAL).apply { leftMargin = dp(300f).toInt() })
+        var n = 0
+        fun fake(i: Int, type: String) = com.megarohas.amtv.data.Res(org.json.JSONObject().put("id", "$i").put("type", type)
+            .put("attributes", org.json.JSONObject().put("name", "Item $i").put("artistName", "Artist").put("durationInMillis", 200000)
+                .put("artwork", org.json.JSONObject().put("url", "").put("bgColor", listOf("ff3366", "33aaff", "ffcc00", "44dd88")[i % 4]))))
+        fun screen() {
+            n++
+            holder.removeAllViews()
+            val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+            val row = RowLayout(a).apply { clipChildren = false }
+            row.addView(Btn(a, "play", "Play $n", true)); row.addView(IcoBtn(a, "shuffle", "Shuffle"))
+            col.addView(row)
+            val tiles = (0 until 4).map { SongTile(a, fake(it + n, "songs")) }
+            Common.shelfOf("Tiles", tiles)?.let { col.addView(it) }
+            val cards = (0 until 6).map { Common.card(fake(it + n, "albums")) }
+            Common.shelfOf("Cards", cards)?.let { col.addView(it) }
+            holder.addView(col, FrameLayout.LayoutParams(-1, -2))
+            (if (n % 2 == 0) cards[n % 6] else tiles[n % 4]).setFocused(true)
+            col.translationY = -dp((n % 3) * 30f)
+            holder.postDelayed({ screen() }, 1200)
+        }
+        holder.postDelayed({ screen() }, 800)
         // whatever the app puts on top later (splash, sign-in) goes under the bench
         for (ms in listOf(500L, 1500L, 3000L, 5000L)) lab.postDelayed({ lab.bringToFront(); lab.elevation = 1000f }, ms)
     }
