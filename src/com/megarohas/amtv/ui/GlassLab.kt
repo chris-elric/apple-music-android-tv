@@ -1,0 +1,63 @@
+package com.megarohas.amtv.ui
+
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * A test bench for the glass (developer builds, started with `--ez glasslab true`): a fixed picture, a box that
+ * keeps moving under the glass, and the same glass surfaces as the interface — the tab bar, a button, the player's
+ * panel over big text — so a screenshot can be set beside the page's own CSS drawing of the same scene.
+ */
+object GlassLab {
+    fun show(a: Activity) {
+        val dp = { v: Float -> Theme.dp(v) }
+        val lab = FrameLayout(a)
+        val scene = ImageView(a).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(a.assets.open("lab/scene.jpg").use { BitmapFactory.decodeStream(it) })
+        }
+        lab.addView(scene, FrameLayout.LayoutParams(-1, -1))
+        // big words under the player's panel: how readable they stay says how strong the blur is
+        val words = TextView(a).apply { Theme.text(this, 48f, 700, Color.WHITE); text = "but i hope you never finish that beer"; maxWidth = dp(560f).toInt() }
+        lab.addView(words, FrameLayout.LayoutParams(dp(560f).toInt(), -2, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(60f).toInt(); bottomMargin = dp(70f).toInt() })
+        // something moving under the tab bar (a video's place)
+        val mover = View(a).apply { background = GradientDrawable().apply { setColor(0xFFE0203C.toInt()); cornerRadius = dp(20f) } }
+        lab.addView(mover, FrameLayout.LayoutParams(dp(120f).toInt(), dp(90f).toInt()).apply { topMargin = dp(4f).toInt() })
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 6000; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+            addUpdateListener { mover.translationX = (it.animatedValue as Float) * (Theme.screenW - dp(120f)) }
+            start()
+        }
+        // the tab bar: `.pill` blur(28px) saturate(1.6), white .16, 0 6px 24px rgba(0,0,0,.18)
+        val pill = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(7f).toInt(), dp(5f).toInt(), dp(7f).toInt(), dp(5f).toInt()) }
+        for (w in listOf("Inicio", "Explorar", "Radio", "Biblioteca", "Buscar")) pill.addView(TextView(a).apply {
+            Theme.text(this, 13f, 500, Theme.white(.78f)); text = w; setPadding(dp(16f).toInt(), dp(8f).toInt(), dp(16f).toInt(), dp(8f).toInt())
+        })
+        shaded(pill, gl(pill, Theme.white(.16f), 999f, sat = 1.6f, blur = 28f), 999f, ShadowSpec.css(6f, 24f, .18f), null)
+        lab.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12f).toInt() })
+        // a button: `.btn` blur(20px), white .2
+        val btn = TextView(a).apply { Theme.text(this, 14f, 600, Theme.TEXT); text = "Aleatorio"; setPadding(dp(22f).toInt(), dp(10f).toInt(), dp(22f).toInt(), dp(10f).toInt()) }
+        btn.background = gl(btn, Theme.white(.2f), 999f, sat = 1f, blur = 20f)
+        lab.addView(btn, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL).apply { leftMargin = dp(60f).toInt() })
+        // the player's panel: blur(40u) saturate(1.7), rgba(tint,.3), white .17→.07, border .2, highlight .3
+        val foot = FrameLayout(a)
+        shaded(foot, GlassDrawable(foot, 1.7f, Color.argb(77, 120, 140, 150), dp(27f), Theme.white(.3f)).apply {
+            orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.17f), Theme.white(.07f))
+            cornerRadius = dp(36f); setStroke(1, Theme.white(.2f))
+        }, dp(36f), ShadowSpec.css(17f, 53f, .36f), null)
+        lab.addView(foot, FrameLayout.LayoutParams(dp(600f).toInt(), dp(150f).toInt(), Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(40f).toInt(); bottomMargin = dp(40f).toInt() })
+        Tv.root.addView(lab, FrameLayout.LayoutParams(-1, -1))
+        // whatever the app puts on top later (splash, sign-in) goes under the bench
+        for (ms in listOf(500L, 1500L, 3000L, 5000L)) lab.postDelayed({ lab.bringToFront(); lab.elevation = 1000f }, ms)
+    }
+}

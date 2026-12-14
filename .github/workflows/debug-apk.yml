@@ -159,3 +159,39 @@ jobs:
             --target "$GITHUB_SHA" --prerelease \
             --title "encore debug (latest build of $GITHUB_REF_NAME)" \
             --notes "Debug build of commit $GITHUB_SHA. Install with adb or a file manager."
+
+  # The glass test bench on an Android 13 emulator (1920×1080, density 1.5 like a TV): screenshots of the same
+  # scene the page's CSS draws, published next to the APK so the two can be compared.
+  glass-lab:
+    name: Glass test bench (emulator)
+    needs: build-debug-apk
+    if: github.ref_name == 'native-ui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Encore-debug-${{ github.sha }}
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Run the bench
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb shell wm size 1920x1080 && adb shell wm density 240 && sleep 3 && adb install -r apk/amtv.apk && adb shell am start -n com.chriselric.encore.native/com.megarohas.amtv.MainActivity --ez glasslab true && sleep 15 && adb exec-out screencap -p > lab1.png && sleep 2 && adb exec-out screencap -p > lab2.png && adb shell dumpsys gfxinfo com.chriselric.encore.native > gfx.txt; adb logcat -d -t 400 '*:W' > log.txt; ls -la
+      - name: Publish the screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=lab-native-ui
+          gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create "$TAG" lab1.png lab2.png gfx.txt log.txt -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "glass bench ($GITHUB_SHA)" --notes "Emulator screenshots of the glass test bench."

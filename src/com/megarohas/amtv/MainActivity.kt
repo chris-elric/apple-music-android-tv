@@ -167,6 +167,12 @@ class MainActivity : Activity() {
         signinJs = scripts.raw("signin")
         Session.refresher = { openPage("refresh") }
 
+        if (intent?.getBooleanExtra("glasslab", false) == true) {
+            // the glass test bench (developer builds): no session, no pages
+            splash.hide()
+            com.megarohas.amtv.ui.GlassLab.show(this)
+            return
+        }
         if (Session.fresh) {
             // A known session: straight to the interface, no page at all.
             Timeline.add("sesión guardada: sin página")

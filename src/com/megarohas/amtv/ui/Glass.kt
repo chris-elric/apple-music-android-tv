@@ -42,7 +42,7 @@ object Glass {
      * N px (through the tab bar the buildings of a video stayed recognisable, through the player's panel the
      * lyrics stayed readable) — about a tenth. That light blur over the moving picture is what read as liquid glass.
      */
-    const val STRENGTH = .1f
+    const val STRENGTH = 1f
 
     @Volatile var light: Bitmap? = null
         private set
