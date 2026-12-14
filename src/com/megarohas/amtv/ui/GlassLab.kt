@@ -76,8 +76,16 @@ object GlassLab {
         fun fake(i: Int, type: String) = com.megarohas.amtv.data.Res(org.json.JSONObject().put("id", "$i").put("type", type)
             .put("attributes", org.json.JSONObject().put("name", "Item $i").put("artistName", "Artist").put("durationInMillis", 200000)
                 .put("artwork", org.json.JSONObject().put("url", "").put("bgColor", listOf("ff3366", "33aaff", "ffcc00", "44dd88")[i % 4]))))
+        val clip = java.io.File(a.cacheDir, "lab-clip.mp4").also { f -> if (!f.isFile) a.assets.open("lab/clip.mp4").use { i -> f.outputStream().use { o -> i.copyTo(o) } } }
+        var mv: MotionView? = null
         fun screen() {
             n++
+            // a moving cover under the tab bar, replaced with each screen (as an artist page's portrait is)
+            mv?.let { it.stop(); lab.removeView(it) }
+            mv = MotionView(a, dp(20f)).also { m ->
+                lab.addView(m, lab.indexOfChild(pill), FrameLayout.LayoutParams(dp(420f).toInt(), dp(236f).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(20f).toInt() })
+                m.play(clip.path, "artist")
+            }
             holder.removeAllViews()
             val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             val row = RowLayout(a).apply { clipChildren = false }
