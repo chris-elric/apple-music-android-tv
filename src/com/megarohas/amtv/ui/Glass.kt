@@ -47,7 +47,7 @@ object Glass {
     /** True while the interface is being drawn for the picture: glass surfaces draw nothing then. */
     var capturing = false
         private set
-    private val hosts = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
+    private val hosts = WeakList<View>()
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "glass").apply { priority = Thread.MIN_PRIORITY + 1 } }
 
@@ -77,7 +77,7 @@ object Glass {
         attachedTo = r
         if (Gpu.ok) {
             // Android 12+: the live picture (below); nothing to capture on the main thread
-            r.viewTreeObserver.addOnPreDrawListener { Gpu.frame(r, hosts); true }
+            r.viewTreeObserver.addOnPreDrawListener { Gpu.frame(r, hosts.all()); true }
             return
         }
         r.viewTreeObserver.addOnDrawListener(ViewTreeObserver.OnDrawListener {
@@ -108,7 +108,7 @@ object Glass {
         cv.drawColor(Theme.BASE)
         val hidden = ArrayList<Pair<View, Float>>()
         // glass surfaces never show themselves; moving covers (TextureView) can't be drawn this way at all
-        for (v in hosts.toList() + MotionView.all()) if (v.isAttachedToWindow && v.alpha > 0f) { hidden.add(v to v.alpha); v.alpha = 0f }
+        for (v in hosts.all() + MotionView.all()) if (v.isAttachedToWindow && v.alpha > 0f) { hidden.add(v to v.alpha); v.alpha = 0f }
         capturing = true
         cv.save()
         cv.scale(1f / S, 1f / S)
@@ -131,7 +131,7 @@ object Glass {
                 busy = false
                 light = l; heavy = hv
                 ownFrames = 1
-                for (v in hosts.toList()) if (v.isAttachedToWindow) v.invalidate()
+                for (v in hosts.all()) if (v.isAttachedToWindow) v.invalidate()
                 if (again) { again = false; refresh() }
             }
         }
@@ -234,7 +234,26 @@ internal object Gpu {
 
     private fun glassOf(v: View): GlassDrawable? { val bg = v.background; return ((bg as? ShadeDrawable)?.inner ?: bg) as? GlassDrawable }
 
-    fun frame(root: View, hosts: Set<View>) {
+    private var perfN = 0; private var perfSum = 0L; private var perfMax = 0L; private var perfAt = 0L
+    /** Developer builds: how long the picture takes on the main thread (the bench logs it every 3 s). */
+    var perfLog = false
+
+    fun frame(root: View, hosts: List<View>) {
+        val t0 = System.nanoTime()
+        try { frame0(root, hosts) } finally {
+            if (perfLog) {
+                val d = System.nanoTime() - t0
+                perfN++; perfSum += d; perfMax = max(perfMax, d)
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - perfAt > 3000) {
+                    android.util.Log.i("amtv.glass", "frame avg %.2f ms max %.2f ms n=%d".format(perfSum / 1e6 / max(1, perfN), perfMax / 1e6, perfN))
+                    perfN = 0; perfSum = 0; perfMax = 0; perfAt = now
+                }
+            }
+        }
+    }
+
+    private fun frame0(root: View, hosts: List<View>) {
         // only surfaces that are on screen count (a shelf's tiles far to the right do not)
         val live = hosts.filter { it.isAttachedToWindow && it.isShown && it.getGlobalVisibleRect(vis) }
         if (live.isEmpty() || root.width <= 0) return
@@ -293,6 +312,13 @@ internal object Gpu {
         }
     }
 
+    /**
+     * A plain group that reaches far beyond the part under the glass (a list of 500 songs, a page) is gone into,
+     * so only the children near a surface are drawn; one that lies wholly in reach is drawn as a whole.
+     */
+    private fun walkInto(v: android.view.ViewGroup): Boolean =
+        v.childCount > 1 && v !is GlassMask && v.layerType == View.LAYER_TYPE_NONE && need.none { it.contains(tr) }
+
     private val need = ArrayList<RectF>()
     private val gm = android.graphics.Matrix()
     private val stack = Array(64) { android.graphics.Matrix() }
@@ -323,7 +349,7 @@ internal object Gpu {
         }
         if (v is MotionView) {
             v.glassFrame()?.let { b -> rc.drawBitmap(b, null, RectF(0f, 0f, v.width.toFloat(), v.height.toFloat()), framePaint) }
-        } else if (v is android.view.ViewGroup && (isRoot || v in inside)) {
+        } else if (v is android.view.ViewGroup && (isRoot || v in inside || walkInto(v))) {
             val mask = v as? GlassMask
             if (mask != null) rc.saveLayer(0f, 0f, v.width.toFloat(), v.height.toFloat(), null)
             v.background?.draw(rc)

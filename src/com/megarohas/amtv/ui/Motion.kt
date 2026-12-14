@@ -281,16 +281,16 @@ object Motion {
  */
 class MotionView(c: Context, private val radiusPx: Float = 0f, private val focusY: Float = .5f) : TextureView(c), TextureView.SurfaceTextureListener {
     companion object {
-        private val live = java.util.Collections.newSetFromMap(java.util.WeakHashMap<MotionView, Boolean>())
+        private val live = WeakList<MotionView>()
 
         /**
          * Every animated cover stops and lets go of its decoder (a music video is about to start: these boxes have
          * very few video decoders, and the protected one for Widevine must find one free).
          */
-        fun stopAll() { for (v in live.toList()) v.stop() }
+        fun stopAll() { for (v in live.all()) v.stop() }
 
         /** Every animated cover there is (the glass picture leaves them out). */
-        fun all(): List<View> = live.toList()
+        fun all(): List<View> = live.all()
     }
 
     private var mp: MediaPlayer? = null

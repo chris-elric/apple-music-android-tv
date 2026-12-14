@@ -73,6 +73,31 @@ object GlassLab {
             }
         }
         for (k in 0..2) lab.addView(probe(k), FrameLayout.LayoutParams(dp(150f).toInt(), dp(84f).toInt(), Gravity.BOTTOM).apply { leftMargin = dp(10f + k * 160f).toInt(); bottomMargin = dp(10f).toInt() })
+        Gpu.perfLog = true
+        // a long list (a 500-song playlist) scrolling under the tab bar
+        val listBox = Viewport(a)
+        val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        for (i in 0 until 500) list.addView(TextView(a).apply { Theme.text(this, 15f, 600, Color.WHITE); text = "Song $i · Artist"; setPadding(dp(10f).toInt(), dp(8f).toInt(), 0, dp(8f).toInt())
+            background = round(Theme.white(.08f), 10f) }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4f).toInt() })
+        listBox.addView(list, FrameLayout.LayoutParams(-1, -2))
+        lab.addView(listBox, FrameLayout.LayoutParams(dp(260f).toInt(), -1, Gravity.END))
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 20000; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+            addUpdateListener { list.translationY = -(it.animatedValue as Float) * dp(18000f) }
+            start()
+        }
+        // the main thread's time per frame
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            var n = 0; var sum = 0L; var mx = 0L; var at = 0L
+            a.window.addOnFrameMetricsAvailableListener({ _, fm, _ ->
+                val ui = fm.getMetric(android.view.FrameMetrics.INPUT_HANDLING_DURATION) + fm.getMetric(android.view.FrameMetrics.ANIMATION_DURATION) +
+                    fm.getMetric(android.view.FrameMetrics.LAYOUT_MEASURE_DURATION) + fm.getMetric(android.view.FrameMetrics.DRAW_DURATION) +
+                    fm.getMetric(android.view.FrameMetrics.SYNC_DURATION)
+                n++; sum += ui; mx = maxOf(mx, ui)
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - at > 3000) { android.util.Log.i("amtv.glass", "ui thread avg %.2f ms max %.2f ms n=%d".format(sum / 1e6 / maxOf(1, n), mx / 1e6, n)); n = 0; sum = 0; mx = 0; at = now }
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        }
         Tv.root.addView(lab, FrameLayout.LayoutParams(-1, -1))
         // screens of real pieces (cards, song tiles, buttons, a shelf) swapped every 1.2 s, one item focused:
         // what the interface does when moving between tabs

@@ -87,15 +87,45 @@ object Shadows {
         })
     }
 
-    /** Draws [s] for a shape at [box] with [alpha] multiplied in. */
+    private val srcR = Rect()
+    private val dstR = RectF()
+
+    /**
+     * Draws [s] for a shape at [box] with [alpha] multiplied in. A rounded box is drawn from a small template cut
+     * in nine (corners as they are, edges stretched): a pill whose width animates (a button's label opening) used
+     * to blur a new bitmap on the main thread for every frame of the animation.
+     */
     fun draw(cv: Canvas, box: Rect, radius: Float, s: ShadowSpec, alpha: Float) {
         val a = (s.alpha * alpha * 255).roundToInt()
         if (a <= 0) return
-        val b = bitmap(box.width(), box.height(), radius, s.blur) ?: return
+        val w = box.width(); val h = box.height()
+        if (w <= 0 || h <= 0) return
         val p = pad(s.blur)
         drawP.color = 0xFF000000.toInt()
         drawP.alpha = a
-        cv.drawBitmap(b, (box.left - p).toFloat(), (box.top - p).toFloat() + s.dy, drawP)
+        val left = (box.left - p).toFloat(); val top = (box.top - p).toFloat() + s.dy
+        if (radius < 0) {                                       // an oval: its own exact picture
+            val b = bitmap(w, h, radius, s.blur) ?: return
+            cv.drawBitmap(b, left, top, drawP); return
+        }
+        // how far in from an edge the shadow stops changing: the corner plus three sigma of blur
+        val r = min(radius, min(w, h) / 2f)
+        val e = ceil(r + s.blur * 1.5f).toInt() + 1
+        val tw = if (w > 2 * e + 2) 2 * e + 2 else w
+        val th = if (h > 2 * e + 2) 2 * e + 2 else h
+        val b = bitmap(tw, th, r, s.blur) ?: return
+        if (tw == w && th == h) { cv.drawBitmap(b, left, top, drawP); return }
+        val bw = b.width; val bh = b.height
+        val xs = if (tw == w) intArrayOf(0, bw) else intArrayOf(0, p + e, bw - p - e, bw)
+        val ys = if (th == h) intArrayOf(0, bh) else intArrayOf(0, p + e, bh - p - e, bh)
+        val dw = (w + 2 * p).toFloat(); val dh = (h + 2 * p).toFloat()
+        val dxs = if (tw == w) floatArrayOf(0f, dw) else floatArrayOf(0f, (p + e).toFloat(), dw - p - e, dw)
+        val dys = if (th == h) floatArrayOf(0f, dh) else floatArrayOf(0f, (p + e).toFloat(), dh - p - e, dh)
+        for (i in 0 until xs.size - 1) for (j in 0 until ys.size - 1) {
+            srcR.set(xs[i], ys[j], xs[i + 1], ys[j + 1])
+            dstR.set(left + dxs[i], top + dys[j], left + dxs[i + 1], top + dys[j + 1])
+            cv.drawBitmap(b, srcR, dstR, drawP)
+        }
     }
 }
 
