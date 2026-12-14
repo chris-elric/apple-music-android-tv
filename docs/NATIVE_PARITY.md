@@ -320,35 +320,35 @@ Line numbers refer to the JS at the start of the port (commit d64e23e).
       5 per row, card w 146.
 
 ### Library — lines 355–417
-- [ ] Section chips (with icons): "Недавно добавленные" (recently-added, 25), "Плейлисты" (playlists 100 include
+- [x] Section chips (with icons): "Недавно добавленные" (recently-added, 25), "Плейлисты" (playlists 100 include
       catalog), "Альбомы" (albums 100), "Артисты" (artists 100 include catalog), "Песни" (songs 100); then "Find".
-- [ ] Picking a chip: selected style, skeleton, spinner on the chip, cache 60 s; artists get catalog artwork (ids in
+- [x] Picking a chip: selected style, skeleton, spinner on the chip, cache 60 s; artists get catalog artwork (ids in
       batches of 20) and open as catalog artists; songs in two columns (OK plays the filtered list from there); others
       grid 5 × w 146. Empty → "Пусто"; filtered to nothing → "Ничего не найдено"; error → "Не удалось загрузить: <e>".
-- [ ] Find filters by title, artist, curator, album (accent/case folded).
-- [ ] Opens on "recent".
-- [ ] Two columns of song rows (with art 80), each row of two a focus row.
+- [x] Find filters by title, artist, curator, album (accent/case folded).
+- [x] Opens on "recent".
+- [x] Two columns of song rows (with art 80), each row of two a focus row.
 
 ### Song row — lines 428–439
-- [ ] Optional popularity dot (or its empty space), optional number (trackNumber or index+1), optional art (80), title
+- [x] Optional popularity dot (or its empty space), optional number (trackNumber or index+1), optional art (80), title
       (+ explicit mark), second line "artist — album" (album only when asked; can be off), duration m:ss. OK → given
       action (index); hold → item menu. Rows carry id and catalogId to mark the playing song.
 
 ### Find in a list — lines 441–498
-- [ ] Round "Найти" button (search icon); OK turns it into a text field (placeholder "Найти в списке") and opens the
+- [x] Round "Найти" button (search icon); OK turns it into a text field (placeholder "Найти в списке") and opens the
       keyboard; the typed text (accent/case-folded) filters 250 ms after typing, Enter filters and leaves; Back leaves
       the field (keeping the text), ↑/↓ leave it. With text, the button shows the query (up to 160 px) instead of
       "Найти". While editing, the row's other buttons hide.
-- [ ] Filtering a song list hides non-matching rows (by their whole text); none → "Ничего не найдено" line.
-- [ ] The playing song is marked in every list of the screen (by id, catalogId), updated on item change.
+- [x] Filtering a song list hides non-matching rows (by their whole text); none → "Ничего не найдено" line.
+- [x] The playing song is marked in every list of the screen (by id, catalogId), updated on item change.
 
 ### Search — lines 511–592
-- [ ] History: last 12 terms (case-insensitive dedupe, newest first), stored; hold on a term deletes it (toast
+- [x] History: last 12 terms (case-insensitive dedupe, newest first), stored; hold on a term deletes it (toast
       "Удалено из истории").
-- [ ] Title "Поиск"; box (a button until OK, label "Поиск — нажмите OK, чтобы ввести"; placeholder
+- [x] Title "Поиск"; box (a button until OK, label "Поиск — нажмите OK, чтобы ввести"; placeholder
       "Артисты, альбомы, песни…"); typing searches 400 ms after; Enter (≥ 2 chars) saves to history and searches.
-- [ ] Empty/short term → "Недавние" chips + hint "Удерживайте OK на чём угодно — появится меню." (margin-top 24).
-- [ ] Results (types artists,songs,music-videos,albums,playlists,stations; limit 15): "Артисты" round w 110; "Песни"
+- [x] Empty/short term → "Недавние" chips + hint "Удерживайте OK на чём угодно — появится меню." (margin-top 24).
+- [x] Results (types artists,songs,music-videos,albums,playlists,stations; limit 15): "Артисты" round w 110; "Песни"
       (first 10, two columns; OK plays the 15 songs from there); "Клипы" 220×124; "Альбомы"; "Плейлисты"; "Станции".
       Nothing → "Ничего не нашлось"; error "Поиск не удался: <e>". Only the latest search's answer is shown.
 
@@ -415,62 +415,62 @@ Line numbers refer to the JS at the start of the port (commit d64e23e).
 - [ ] Animated cover only for catalog playlists.
 
 ### Artist — lines 921–1213
-- [ ] Full-screen page (no top margin), ghost tab bar.
-- [ ] Library artist (r.…) → its catalog artist.
-- [ ] /artists/<id>?views=top-songs,top-music-videos,latest-release,full-albums,singles,featured-playlists,
+- [x] Full-screen page (no top margin), ghost tab bar.
+- [x] Library artist (r.…) → its catalog artist.
+- [x] /artists/<id>?views=top-songs,top-music-videos,latest-release,full-albums,singles,featured-playlists,
       similar-artists&extend=artistBio,bornOrFormed,origin,editorialArtwork,editorialVideo,extendedAssetUrls,
       hasBiographyContent,hero,keyColor,plainEditorialNotes (fallback extend=editorialArtwork,editorialVideo,artistBio,
       bornOrFormed,origin).
-- [ ] Tint = artwork colour. Hero art = editorialArtwork superHeroWide / storeFlowcase / bannerUber / artwork. Hero
+- [x] Tint = artwork colour. Hero art = editorialArtwork superHeroWide / storeFlowcase / bannerUber / artwork. Hero
       image size: screen width × density (max 2400, ≤ art width); wide (ratio > 1.3) keeps its ratio with crop "sr";
       square "bb" cropped around the face (position 22%).
-- [ ] Facts line: origin · bornOrFormed · first genre.
-- [ ] All albums paged (/artists/<id>/albums limit 100, up to 8 pages) merged with full-albums view; all videos
+- [x] Facts line: origin · bornOrFormed · first genre.
+- [x] All albums paged (/artists/<id>/albums limit 100, up to 8 pages) merged with full-albums view; all videos
       (/artists/<id>/music-videos limit 25, 8 pages): top videos first, then the rest newest first.
-- [ ] Single = isSingle or name ends "- Single"/"- EP"; compilations = isCompilation; each group newest first.
-- [ ] Logo (setting artistLogo): from the API (any logo/wordmark/nameart/typography key, depth ≤ 5), else remembered
+- [x] Single = isSingle or name ends "- Single"/"- EP"; compilations = isCompilation; each group newest first.
+- [x] Logo (setting artistLogo): from the API (any logo/wordmark/nameart/typography key, depth ≤ 5), else remembered
       (3 days a logo, 1 day "none"), else the public artist page (artistLogo / *Logo* object's mzstatic url, width,
       height; &quot; decoded); then cleaned (see Logos.kt); replaces the name, fades in. Timeline lines for each step.
-- [ ] Logo URL: up to 2400 wide, height by ratio (or 0.4×), crop/format given. Variants: <w>x<h>.png, bb.png, bb.webp;
+- [x] Logo URL: up to 2400 wide, height by ratio (or 0.4×), crop/format given. Variants: <w>x<h>.png, bb.png, bb.webp;
       originals a5.mzstatic.com/us/r1000/0/<path>, a1.mzstatic.com/r1000/0/<path>.
 - [ ] Motion portrait (animated thumbnails on): from the API (wide) else the public page; place "artist".
-- [ ] Bio = artistBio or full notes (plain); shown 2 lines; longer than 160 chars → "Об артисте" pill opening the sheet
+- [x] Bio = artistBio or full notes (plain); shown 2 lines; longer than 160 chars → "Об артисте" pill opening the sheet
       (title name, sub facts, art).
-- [ ] Buttons (when top songs): "Популярное" (white, plays top songs) and "Перемешать" (shuffled top songs).
-- [ ] Shelves: "Популярные песни" (song shelf), "Клипы" 220×124, "Последний релиз" w160, "Альбомы", "Синглы и EP"
+- [x] Buttons (when top songs): "Популярное" (white, plays top songs) and "Перемешать" (shuffled top songs).
+- [x] Shelves: "Популярные песни" (song shelf), "Клипы" 220×124, "Последний релиз" w160, "Альбомы", "Синглы и EP"
       (or the singles view), "Сборники", "Плейлисты" (featured), "Похожие артисты" round w110.
 
 ## Settings store (tv_lyrics.js DEF, lines 15–50)
-- [ ] Keys and defaults: mxm '' · extra 'none' · trlang 'es' · delay 0 · explicit true · anim true · full true ·
+- [x] Keys and defaults: mxm '' · extra 'none' · trlang 'es' · delay 0 · explicit true · anim true · full true ·
       atmos false · audioQuality 'aac_256' · stats false · videoEngine 'musickit' (native UI: native) · subfont '' ·
       verboseDiag false · videoScale 'fit' · devMenu false · videoBars 'black' · motionUi false · artistLogo false ·
       nextUp false · motionQThumb/Album/Player/Artist 'auto'.
-- [ ] Stored as amtv.<key> (booleans '1'/'0'). delay clamped ±3000 and rounded to 50; trlang trimmed, lower-case,
+- [x] Stored as amtv.<key> (booleans '1'/'0'). delay clamped ±3000 and rounded to 50; trlang trimmed, lower-case,
       ≤ 12 chars, default 'es'.
-- [ ] Side effects: explicit/trlang/extra/mxm → lyrics cache forgotten; explicit → animated-cover cache forgotten;
+- [x] Side effects: explicit/trlang/extra/mxm → lyrics cache forgotten; explicit → animated-cover cache forgotten;
       full → Now Playing rebuilt; stats → overlay on/off; subfont → subtitle style refreshed; atmos/audioQuality →
       native audio settings; devMenu off → stats and verboseDiag off too.
-- [ ] Migration: the native app reads the existing values once from the WebView's localStorage (amtv.*), so the
+- [x] Migration: the native app reads the existing values once from the WebView's localStorage (amtv.*), so the
       user's settings carry over.
 
 ## tv_player.js — Now Playing (lines 1–1537)
 Sizes in 1080p pixels: u = screen height / 1080 (clamped .45–2.2 of a CSS px → native: height/1080 of a device px).
-- [ ] Two layouts: full (setting full, default; "Airplay Speaker" look) and classic/std (Apple TV lyrics screen).
-- [ ] Background #08090d; colour field = the cover blurred into a 576×324 texture stretched to the screen, drifting
+- [x] Two layouts: full (setting full, default; "Airplay Speaker" look) and classic/std (Apple TV lyrics screen).
+- [x] Background #08090d; colour field = the cover blurred into a 576×324 texture stretched to the screen, drifting
       slowly (moved at 10 Hz); dark grey #1b1c21 until the cover's field exists; a "bloom" layer.
-- [ ] Shade: top 16% black fading by 22%, bottom 20% black from 78%.
-- [ ] Full layout: the sharp cover owns the left 62% of the screen and fades into the field with opacity stops (share of
+- [x] Shade: top 16% black fading by 22%, bottom 20% black from 78%.
+- [x] Full layout: the sharp cover owns the left 62% of the screen and fades into the field with opacity stops (share of
       screen width → opacity): .28→1, .32→.98, .36→.91, .40→.78, .44→.58, .48→.34, .52→.14, .56→.03, .60→0; two
       canvases cross-fade .9 s on song change; side gradient (transparent 40% → tint 12%).
-- [ ] Waiting for the animated cover: ring 84 u (6 u border white 16%, top white 85%) spinning 1 s at 31%/50%.
-- [ ] Animated cover video over the left 62% (full: clipped 3.5% at its right edge), fades .9 s; while it plays the
+- [x] Waiting for the animated cover: ring 84 u (6 u border white 16%, top white 85%) spinning 1 s at 31%/50%.
+- [x] Animated cover video over the left 62% (full: clipped 3.5% at its right edge), fades .9 s; while it plays the
       stills and the side layer are not drawn; the glass blur lighter (14 u).
-- [ ] Head (full): left 58.5%, right 70 u, top 112 u: LIVE pill (white 90%, dark text, 20 u bold tracking .14em,
+- [x] Head (full): left 58.5%, right 70 u, top 112 u: LIVE pill (white 90%, dark text, 20 u bold tracking .14em,
       padding 3×14 u, margin-bottom 14 u); title 39 u / line 46 u bold −.01em, text shadow; sub row gap 20 u: artist 26 u
       / 34 u medium white 82%; Dolby Atmos logo 26 u tall (265:36) white 78% when Atmos plays. Long title/artist
       scroll as a marquee (fade swap).
-- [ ] Clock top-right (56 u / 48 u), 30 u medium white 80%; fades out when idle (full layout only).
-- [ ] Controls (full): glass panel left 58.5% − 40 u, right 3.9% − 40 u, bottom 48 u, padding 34/40/26 u, radius 54 u,
+- [x] Clock top-right (56 u / 48 u), 30 u medium white 80%; fades out when idle (full layout only).
+- [x] Controls (full): glass panel left 58.5% − 40 u, right 3.9% − 40 u, bottom 48 u, padding 34/40/26 u, radius 54 u,
       white 17%→7% gradient over tint 30%, blur 40 u saturate 1.7, border white 20%, shadow 0 26 80 u black 36% +
       inset top line; idle: fades and drops 26 u (.9 s), else .45 s / .6 s.
       Row: favourite (sm), shuffle (sm), previous, play/pause (big), next, repeat (sm), lyrics (sm), more (sm), spread
@@ -478,56 +478,56 @@ Sizes in 1080p pixels: u = screen height / 1080 (clamped .45–2.2 of a CSS px �
       "on" white 27% (+ inset 32%); focus scale 1.14, white 95%, dark #0b0c10, shadow 0 14 36 u black 40%.
       Progress: margin-top 26 u, padding 10 u; bar 7 u (min 3 px; 13 u focused) white 28%, fill white 96%;
       times 22 u medium white 72% tabular, elapsed left, "-remaining" right.
-- [ ] Classic layout: cover 27.5% of width, left 9.5%, top 20.5%, radius 16 u, shadow; title/artist centred under it
+- [x] Classic layout: cover 27.5% of width, left 9.5%, top 20.5%, radius 16 u, shadow; title/artist centred under it
       (36/44 u, 30/38 u white 66%); lyrics right (left 43.7% − 70 u, right 4.5% − 40 u, top 30%, bottom 3%);
       controls bottom-right without glass: row fav, shuffle, prev, play, next, repeat (68 u, big 84 white), progress,
       second row lyrics, queue, more; accent colour (cover colour lifted to max channel ≥ .52) on fill and lyrics.
-- [ ] Buttons: shuffle toggles (toast "Перемешивание включено"/"…выключено"); previous (restart after 8 s); play/pause;
+- [x] Buttons: shuffle toggles (toast "Перемешивание включено"/"…выключено"); previous (restart after 8 s); play/pause;
       next; favourite (star; on/off via favorites API; toasts "Добавлено в избранное"/"Убрано из избранного"; failure
       "Не получилось: <e>"); repeat cycles off/one/all (toasts "Повтор выключен", "Повтор песни", "Повтор всего");
       lyrics toggles lyrics ↔ Up next (stored amtv.lyrics, default on); classic: lyrics and queue buttons.
-- [ ] "•••" menu (title = song): "Создать станцию" (ra.<songId>), "Перейти к альбому", "Перейти к артисту" (one → page;
+- [x] "•••" menu (title = song): "Создать станцию" (ra.<songId>), "Перейти к альбому", "Перейти к артисту" (one → page;
       several → menu "Артист"), "Показать авторов".
-- [ ] Credits sheet "Авторы песни" (sub "song · artist", art): /v1/catalog/{sf}/songs/<id>/credits sections (title,
+- [x] Credits sheet "Авторы песни" (sub "song · artist", art): /v1/catalog/{sf}/songs/<id>/credits sections (title,
       people "name" + roles); else built: "Исполнение" (artist, "Исполнитель"), "Авторы песни" (lyrics writers +
       composerName split on , &), "О записи" (album "Альбом", label "Лейбл", year "Год", genres except Music/Música
       "Жанр", ISRC, copyright). Nothing → toast "Нет сведений об авторах".
-- [ ] Cover|Video switch (when the song has a music video): pill at left 58.5%, top 34 u (hidden when idle); knob slides
+- [x] Cover|Video switch (when the song has a music video): pill at left 58.5%, top 34 u (hidden when idle); knob slides
       .32 s overshoot; labels "Обложка" (songs icon) / "Видео" (video icon) 24 u 650; OK → snapshot playback, open the
       video screen with resume; toast after 900 ms "«Назад» — вернуться к песне".
-- [ ] Song info for the switch and menu: /songs/<id>?include=albums,artists and /songs/<id>/music-videos (30 min cache);
+- [x] Song info for the switch and menu: /songs/<id>?include=albums,artists and /songs/<id>/music-videos (30 min cache);
       none linked → search music videos by title+first artist, then title (limit 25), keeping only real matches (title
       variants without "(…)", "[…]", " - …" tails; any of the song's artists); pick the official one (scores: lyric 40,
       visualizer/audio/sped up/slowed/8d 30, live/acoustic/session/performance/behind/making of/teaser/trailer 20,
       vertical 10, official −5, title not the song's +3; lowest wins, ties by order).
-- [ ] Scrubbing on the progress bar: ←/→ move a target 5 s (shown at once, fill glides .25 s, times update); the one
+- [x] Scrubbing on the progress bar: ←/→ move a target 5 s (shown at once, fill glides .25 s, times update); the one
       real seek 600 ms after the last press; the target is trusted until reached (6 s max).
-- [ ] Idle: controls hide after 5 s (15 s while on the progress bar); going idle moves focus to play/pause; with
+- [x] Idle: controls hide after 5 s (15 s while on the progress bar); going idle moves focus to play/pause; with
       controls hidden ←/→ change tracks (← restarts after 8 s), OK/hold only wake, ↑/↓ wake and move. Back is not
       swallowed.
-- [ ] Leaving the screen stops its animated cover (restarted 300 ms after coming back).
-- [ ] "Сейчас ничего не играет" when nothing plays (36 u white 50%, centred).
-- [ ] Clock "H:MM" (no leading zero on hours), updated on the minute.
-- [ ] Playback clock interpolated between player updates (anchor + wall time while playing); shown position never steps
+- [x] Leaving the screen stops its animated cover (restarted 300 ms after coming back).
+- [x] "Сейчас ничего не играет" when nothing plays (36 u white 50%, centred).
+- [x] Clock "H:MM" (no leading zero on hours), updated on the minute.
+- [x] Playback clock interpolated between player updates (anchor + wall time while playing); shown position never steps
       back by < 1.5 s corrections (except while seeking); progress painted ≤ 10×/s only while controls show and when the
       fill moved ≥ ¼ px of 320.
-- [ ] Cover pane (full): cover cropped to cover the pane (≤ 1280×1080 device px), alpha faded by PANE_FADE across the
+- [x] Cover pane (full): cover cropped to cover the pane (≤ 1280×1080 device px), alpha faded by PANE_FADE across the
       whole screen width (stops at x/screen); classic: square centre crop (27.5% of width, ≤ 1100 px).
-- [ ] Colour field ("soft"): cover drawn 192 px wide × proportional height (48–384), box blur radius 14 ×2 (edges
+- [x] Colour field ("soft"): cover drawn 192 px wide × proportional height (48–384), box blur radius 14 ×2 (edges
       held), saturation 1.12 (classic 1.4) around Rec.709 luma; average colour and luma measured; cropped (centre) to
       576×324; box blur radius 22 ×2; ±1.5 noise; tint gradient from 40% (avg, alpha 0) to 100% (avg×.5, alpha .16);
       black ramp stops (x → alpha·f + extra·min(1, x + .25), max .7): .44→0, .5→.012, .56→.05, .64→.12, .74→.19,
       .88→.24, 1→.26 with f = 1 (classic .55), extra = max(0, luma − .55)·.4. (Rust: encore-core render.)
-- [ ] Field cross-fades to a new song over 1.65 s (ease-out cubic).
-- [ ] Field pose drifts with period 40 s: x = 1.3%·cos(.87a), y = 1.5%·sin(.69a), rotation .08°·sin(.57a),
+- [x] Field cross-fades to a new song over 1.65 s (ease-out cubic).
+- [x] Field pose drifts with period 40 s: x = 1.3%·cos(.87a), y = 1.5%·sin(.69a), rotation .08°·sin(.57a),
       scale 1.08 + .018·sin(.71a), a = 2πt/40 (held at 0/0/0/1.08 while an animated cover's band is shown).
-- [ ] Burn-in drift of the head, the lyrics column and the clock (classic: head, lyrics, cover): x = 12 px·sin(2πt/97),
+- [x] Burn-in drift of the head, the lyrics column and the clock (classic: head, lyrics, cover): x = 12 px·sin(2πt/97),
       y = 8 px·sin(2πt/131 + 1.3), t from a random point in the last hour; 10 steps/s (20 while a marquee runs); held
       while an animated cover plays (full).
-- [ ] Accent colours: bg luma; base = cover colour lifted to max channel ≥ .52; --acc = base mixed 60% toward white;
+- [x] Accent colours: bg luma; base = cover colour lifted to max channel ≥ .52; --acc = base mixed 60% toward white;
       --tint = base.
-- [ ] New cover: drawn into the back canvas, faded in over the old (.9 s), old hidden after 1 s; field rebuilt from it.
+- [x] New cover: drawn into the back canvas, faded in over the old (.9 s), old hidden after 1 s; field rebuilt from it.
       With animated covers on (full layout): only dark grey #1b1c21 + the ring while the animated cover is looked for
       (25 s at most, then the still).
-- [ ] Opened because something started playing (calmNext): controls hidden at once (no animation), focus on play;
+- [x] Opened because something started playing (calmNext): controls hidden at once (no animation), focus on play;
       otherwise controls shown. Arriving from the tab bar keeps focus there (Play is where Down lands).
