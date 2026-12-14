@@ -138,7 +138,14 @@ object Basic {
         delay.onKey = { k -> if (k == "left" || k == "right") { Prefs.set("delay", Prefs.int("delay") + (if (k == "right") 50 else -50)); delay.sync(); true } else false }
         list.addView(delay)
         toggle(t("Предпочитать версии Explicit"), "explicit") { com.megarohas.amtv.data.Lyrics.forget() }
+        toggle(t("Анимированные обложки"), "anim")
         toggle(t("Показывать следующую песню"), "nextUp")
+        toggle(t("Анимированные миниатюры"), "motionUi", t("Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)"))
+        for ((key, label, def) in listOf(Triple("motionQThumb", "Миниатюры (главная и списки)", 720), Triple("motionQAlbum", "Обложка на странице альбома", 960),
+                Triple("motionQPlayer", "Плеер", 1080), Triple("motionQArtist", "Видео в профиле артиста", 1080))) {
+            cycle(t(label) + " · " + t("Качество анимаций"), key, listOf("auto" to t("Автоматически") + " (${def}p)") +
+                listOf("360", "480", "720", "960", "1080", "1440", "2160").map { it to it + "p · " + t("принудительно") })
+        }
         toggle(t("Логотип артиста"), "artistLogo", t("Имя в фирменном начертании, если артист загрузил его в Apple Music"))
         toggle(t("Полноэкранная обложка"), "full") { Tv.rebuildTab("now") }
         val atmos = SetRow("Dolby Atmos", { onoff(Prefs.bool("atmos")) + " · " + t("Пространственное аудио (E-AC-3 JOC)") }, { Prefs.bool("atmos") })

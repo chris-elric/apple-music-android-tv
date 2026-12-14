@@ -127,9 +127,25 @@ object Actions {
 
     // ---- resting on a card: its page is fetched ahead (350 ms); animated thumbnails come in a later stage
     private var dwellT: Runnable? = null
+    private var motionT: Runnable? = null
+
+    /** Focus resting on a card: its first requests (350 ms); with Animated thumbnails, its motion cover (900 ms). */
     fun dwell(x: Res, el: FItem) {
         Async.cancel(dwellT)
+        Async.cancel(motionT)
         dwellT = Async.later(350) { prefetch(x) }
+        if (el !is CardItem || !com.megarohas.amtv.data.Prefs.bool("motionUi") || !Regex("albums|playlists").containsMatchIn(x.type)) return
+        motionT = Async.later(900) {
+            Motion.find(x, false).then { url ->
+                if (url == null || Tv.cur !== el) return@then
+                val host = el.art.parent as android.view.ViewGroup
+                val mv = MotionView(el.context, Theme.dp(14f))
+                host.addView(mv, host.indexOfChild(el.art) + 1, android.widget.FrameLayout.LayoutParams(el.art.width, el.art.height))
+                mv.play(url, "thumb")
+                Tv.unfocus = { mv.stop(); host.removeView(mv) }
+                Tv.unfocusEl = el
+            }
+        }
     }
 
     /** The same first requests the album/playlist pages make (same keys → served from the cache). */

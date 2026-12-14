@@ -43,8 +43,17 @@ object Detail {
             s.tint = Res.color(x.artwork)
             val col = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
             cover.set(x.artwork, 460, 460)
-            cover.elevation = Theme.dp(18f)
-            col.addView(cover, LinearLayout.LayoutParams(dp(286), dp(286)))
+            val coverBox = FrameLayout(Tv.act).apply { elevation = Theme.dp(18f) }
+            coverBox.addView(cover, FrameLayout.LayoutParams(-1, -1))
+            col.addView(coverBox, LinearLayout.LayoutParams(dp(286), dp(286)))
+            // Animated thumbnails: the album's / playlist's motion cover over the still
+            com.megarohas.amtv.ui.Motion.find(x, false).then { url ->
+                if (url == null || s.closed) return@then
+                val mv = com.megarohas.amtv.ui.MotionView(Tv.act, Theme.dp(18f))
+                coverBox.addView(mv, FrameLayout.LayoutParams(-1, -1))
+                mv.play(url, "album")
+                s.off.add { mv.stop() }
+            }
             col.addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
             if (!by.isNullOrEmpty()) col.addView(byView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             col.addView(meta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })

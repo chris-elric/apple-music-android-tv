@@ -129,6 +129,19 @@ object Artist {
             Timeline.add("artista $name: logotipo en la API " + (apiLogo?.let { "sí (${it.first})" } ?: "no") +
                 ", video " + (a.optJSONObject("editorialVideo")?.let { "sí (" + it.keys().asSequence().joinToString(",") + ")" } ?: "no viene en la respuesta"))
             if (Prefs.bool("artistLogo")) logo(s, d.x.id, name, apiLogo?.second, hero)
+            // Animated thumbnails: the artist's motion portrait (from the API, else the public page)
+            if (Prefs.bool("motionUi")) {
+                com.megarohas.amtv.ui.Motion.find(Res(org.json.JSONObject().put("id", d.x.id).put("type", "artists").put("attributes", a)), true).map { u ->
+                    u ?: com.megarohas.amtv.ui.Motion.motionFromHtml(page("https://music.apple.com/" + Session.storefront + "/artist/" + d.x.id))
+                }.then { url ->
+                    Timeline.add("artista $name: " + if (url != null) "video encontrado, arranca" else "sin video animado")
+                    if (url == null || s.closed) return@then
+                    val mv = com.megarohas.amtv.ui.MotionView(Tv.act, 0f, .3f)
+                    hero.media.addView(mv, FrameLayout.LayoutParams(-1, -1))
+                    mv.play(url, "artist")
+                    s.off.add { mv.stop() }
+                }
+            }
 
             val bio = Res.plain(a.optString("artistBio").ifEmpty { Res.fullNotes(a) }).trim()
             val views = ArrayList<View?>()
@@ -187,6 +200,20 @@ object Artist {
      */
     private class Hero(c: Context, name: String, facts: String) : FrameLayout(c) {
         val image = HeroImage(c)
+        /** The photo (and the motion portrait over it), melting into the page. */
+        val media = object : FrameLayout(c) {
+            private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+            init { setLayerType(LAYER_TYPE_HARDWARE, null) }
+            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+                mask.shader = LinearGradient(0f, 0f, 0f, h.toFloat(),
+                    intArrayOf(Color.BLACK, Color.BLACK, Color.argb(128, 0, 0, 0), Color.argb(31, 0, 0, 0), Color.TRANSPARENT, Color.TRANSPARENT),
+                    floatArrayOf(0f, .46f, .70f, .86f, .96f, 1f), Shader.TileMode.CLAMP)
+            }
+            override fun dispatchDraw(cv: Canvas) {
+                super.dispatchDraw(cv)
+                cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mask)
+            }
+        }
         val nameBox = FrameLayout(c)
         val nameView = label(name, 54f, 700, Color.WHITE, 2).apply {
             letterSpacing = -1f / 54f
@@ -197,7 +224,8 @@ object Artist {
 
         init {
             clipChildren = false
-            addView(image, LayoutParams(-1, -1))
+            media.addView(image, LayoutParams(-1, -1))
+            addView(media, LayoutParams(-1, -1))
             addView(Scrim(c), LayoutParams(-1, -1))
             val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
             nameBox.addView(nameView, LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
@@ -279,10 +307,7 @@ object Artist {
             m.reset()
             m.postScale(sc, sc)
             m.postTranslate((W - dw) / 2f, (H - dh) * focusY)
-            val layer = cv.saveLayer(0f, 0f, W, H, null)
             cv.drawBitmap(b, m, paint)
-            cv.drawRect(0f, 0f, W, H, mask)
-            cv.restoreToCount(layer)
         }
     }
 

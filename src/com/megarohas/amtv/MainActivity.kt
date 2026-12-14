@@ -118,7 +118,7 @@ class MainActivity : Activity() {
         Session.load()
         scripts = Scripts(this, ::res)
         val logos = Logos(this).also { Logos.shared = it }
-        intercept = Intercept(assets, MotionClips(this), logos)
+        intercept = Intercept(assets, MotionClips(this).also { MotionClips.shared = it }, logos)
 
         root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)

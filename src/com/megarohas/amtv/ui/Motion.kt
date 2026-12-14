@@ -1,0 +1,361 @@
+package com.megarohas.amtv.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.Outline
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
+import android.view.View
+import android.view.ViewOutlineProvider
+import com.megarohas.amtv.data.Api
+import com.megarohas.amtv.data.Async
+import com.megarohas.amtv.data.Lyrics
+import com.megarohas.amtv.data.Net
+import com.megarohas.amtv.data.Prefs
+import com.megarohas.amtv.data.Res
+import com.megarohas.amtv.data.Session
+import com.megarohas.amtv.data.Task
+import com.megarohas.amtv.media.MotionClips
+import org.json.JSONObject
+import java.text.Normalizer
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Animated covers and stills (tv_lyrics.js T.art2 / T.motionUi): the exact edition's album is found through the
+ * catalogues of four stores, its motion cover read from the API (editorialVideo) or, if the API can't answer, its
+ * web page; the clip is downloaded once into an MP4 on disk (MotionClips) at the size the place needs, and looped
+ * muted by a light MediaPlayer on a TextureView. The sharpest still of the same edition replaces the cover.
+ */
+object Motion {
+    // ---------------------------------------------------------------- the exact edition
+
+    private fun fold(s: String) = Normalizer.normalize(s, Normalizer.Form.NFKD).lowercase().replace(Regex("\\p{M}+"), "")
+    private fun alnum(s: String?) = fold(s ?: "").replace(Regex("[^\\p{L}\\p{N}]+"), "")
+    private val EDITION = Regex("deluxe|expanded|edition|version|remaster|anniversary|bonus|special|collector|explicit|clean|complete|extended|platinum|super")
+    private fun albumKey(v: String) = alnum(Regex("[(\\[][^)\\]]*[)\\]]").replace(fold(v)) { m -> if (EDITION.containsMatchIn(m.value)) "" else m.value }
+        .replace(Regex("-\\s*(single|ep)\\s*$"), ""))
+    private fun isSingle(v: String) = Regex("-\\s*(single|ep)\\s*$").containsMatchIn(fold(v).trim())
+    private fun baseTitle(v: String) = alnum(v.replace(Regex("[(\\[]\\s*(?:feat\\.?|ft\\.?|featuring|with)\\b[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE), ""))
+    private val VNOISE = Regex("[\\[(][^\\])]*(?:feat|ft\\.?|remaster|version|edit|mix|live|acoustic|instrumental|karaoke)[^\\])]*[\\])]", RegexOption.IGNORE_CASE)
+    private val VTRAIL = Regex("\\s*[-–—:]\\s*(?:\\d{4}\\s+)?(?:remaster(?:ed)?|version|edit|mix|live|acoustic|instrumental|karaoke|radio).*?$", RegexOption.IGNORE_CASE)
+    private fun versionTag(t: String) = alnum((VNOISE.findAll(t).map { it.value } + VTRAIL.findAll(t).map { it.value }).joinToString(" "))
+    private fun credits(artist: String, title: String): Set<String> {
+        val feat = Regex("[(\\[]\\s*(?:feat\\.?|ft\\.?|featuring|with)\\s+([^)\\]]*)[)\\]]", RegexOption.IGNORE_CASE).findAll(title).joinToString(",") { it.groupValues[1] }
+        return "$artist,$feat".split(Regex("\\s*(?:,|&|\\band\\b|\\bx\\b|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b|/)\\s*", RegexOption.IGNORE_CASE))
+            .map { alnum(it) }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    class Song(val name: String, val artist: String, val album: String, val durationMs: Long, val template: String, val width: Int, val height: Int, val albumId: String)
+
+    private const val BAD = Int.MIN_VALUE
+    private fun scoreSong(s: Song, r: Lyrics.Req): Int {
+        val wt = baseTitle(r.title); val ct = baseTitle(s.name)
+        if (wt.isEmpty() || ct.isEmpty()) return BAD
+        var score = if (ct == wt) 100 else if (ct.contains(wt) || wt.contains(ct)) 40 else return BAD
+        val wtag = versionTag(r.title); val ctag = versionTag(s.name)
+        score += if (wtag == ctag) (if (wtag.isNotEmpty()) 60 else 0) else if (wtag.isNotEmpty() && ctag.isNotEmpty()) 0 else if (wtag.isNotEmpty()) -60 else -40
+        val wc = credits(r.artist, r.title); val cc = credits(s.artist, s.name)
+        if (wc.isEmpty() || wc.none { it in cc }) return BAD
+        val eq = wc.size == cc.size && wc.all { it in cc }
+        score += if (eq) 70 else if (wc.all { it in cc } || cc.all { it in wc }) 25 else 5
+        if (r.durationMs > 0 && s.durationMs > 0) {
+            val d = abs(r.durationMs - s.durationMs)
+            score += if (d <= 1000) 90 else if (d <= 2500) 55 else if (d <= 6000) 15 else if (d > 15000) -60 else 0
+        }
+        if (r.album.isNotEmpty()) {
+            val wk = albumKey(r.album); val ck = albumKey(s.album)
+            score += if (alnum(s.album) == alnum(r.album)) 170 else if (ck == wk && wk.isNotEmpty()) 140 else if (wk.isNotEmpty() && (ck.contains(wk) || wk.contains(ck))) 40 else -25
+            if (isSingle(r.album) != isSingle(s.album)) score -= 30
+        }
+        return score
+    }
+
+    private fun bestSong(songs: List<Song>, r: Lyrics.Req): Song? {
+        val sc = songs.map { it to scoreSong(it, r) }.filter { it.second != BAD && it.second >= 200 }
+        if (sc.isEmpty()) return null
+        val top = sc.maxOf { it.second }
+        return sc.filter { it.second >= top - 5 }.maxByOrNull { it.first.width }?.first
+    }
+
+    private fun albumIds(songs: List<Song>, r: Lyrics.Req): List<String> {
+        val best = bestSong(songs, r) ?: return emptyList()
+        val key = albumKey(best.album); val single = isSingle(best.album); val bs = scoreSong(best, r)
+        return songs.filter { it.albumId.isNotEmpty() && albumKey(it.album) == key && isSingle(it.album) == single && scoreSong(it, r) >= bs - 70 }
+            .sortedByDescending { scoreSong(it, r) }.map { it.albumId }.distinct()
+    }
+
+    private val songsCache = object : LinkedHashMap<String, List<Song>>(8, .75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, List<Song>>?) = size > 8
+    }
+
+    /** The song in four stores' catalogues (each edition with its cover template and album id). Background thread. */
+    private fun storeSongs(r: Lyrics.Req): List<Song> {
+        val k = r.artist + "\u0000" + r.title
+        synchronized(songsCache) { songsCache[k]?.let { return it } }
+        val term = (r.artist + " " + r.title).trim()
+        val jobs = listOf("us", "mx", "gb", "jp").map { sf ->
+            Task.run {
+                val res = Api.get("/v1/catalog/$sf/search", linkedMapOf("term" to term, "types" to "songs", "limit" to 25)).await()
+                Res.data(res.optJSONObject("results")?.optJSONObject("songs")).mapNotNull { d ->
+                    val a = d.a; val art = a.optJSONObject("artwork") ?: return@mapNotNull null
+                    val tpl = art.optString("url"); if (tpl.isEmpty()) return@mapNotNull null
+                    Song(a.optString("name"), a.optString("artistName"), a.optString("albumName"), a.optLong("durationInMillis"), tpl,
+                        art.optInt("width"), art.optInt("height"), Regex("/album/[^/?]+/(\\d+)").find(a.optString("url"))?.groupValues?.get(1).orEmpty())
+                }
+            }
+        }
+        val all = jobs.flatMap { try { it.await() } catch (e: Throwable) { emptyList() } }
+        synchronized(songsCache) { songsCache[k] = all }
+        return all
+    }
+
+    private fun edge(): Int {
+        val mem = Runtime.getRuntime().maxMemory() / (1024 * 1024)
+        return if (mem < 160) 1536 else if (mem >= 384) 3000 else 2048
+    }
+    private fun reqKey(r: Lyrics.Req) = listOf(r.title, r.artist, r.album, r.durationMs, Prefs.bool("explicit")).joinToString("\u0000").lowercase()
+
+    private val stillCache = HashMap<String, Task<List<String>>>()
+    private val motionCache = HashMap<String, Task<String?>>()
+
+    /** Addresses of the exact edition's catalogue cover, sharpest first (never above the master, nor what decodes safely). */
+    fun still(np: Res): Task<List<String>> {
+        val r = Lyrics.request(np); val k = reqKey(r)
+        synchronized(stillCache) {
+            stillCache[k]?.let { return it }
+            if (stillCache.size > 8) stillCache.clear()
+            return Task.run {
+                val best = if (r.title.isNotEmpty()) bestSong(storeSongs(r), r) else null
+                if (best == null) emptyList() else {
+                    val master = minOf(if (best.width > 0) best.width else 4000, if (best.height > 0) best.height else if (best.width > 0) best.width else 4000, 4000)
+                    val top = min(master, edge())
+                    listOf(top, 2048, 1400, 1000).filter { it <= max(top, 600) }.distinct()
+                        .map { n -> best.template.replace("{w}", n.toString()).replace("{h}", n.toString()).replace("{f}", "jpg") }
+                }
+            }.also { stillCache[k] = it }
+        }
+    }
+
+    // ---------------------------------------------------------------- motion covers
+
+    private val FL = listOf("motionSquareVideo1x1", "motionDetailSquare", "motionTallVideo3x4", "motionDetailTall", "motionWideVideo21x9", "motionMediumVideo16x9")
+    private val SQUARE = listOf("motionSquareVideo1x1", "motionDetailSquare", "motionTallVideo3x4", "motionDetailTall")
+    private val WIDE = listOf("motionArtistWide16x9", "motionArtistFullscreen16x9", "motionArtistSingular16x9", "motionWideVideo21x9", "motionMediumVideo16x9", "motionArtistSquare1x1")
+    private val MOTION_FLAVORS = listOf("motionDetailSquare", "motionSquareVideo1x1", "motionDetailTall", "motionTallVideo3x4", "motionWideVideo21x9",
+        "motionMediumVideo16x9", "motionArtistWide16x9", "motionArtistSingular16x9")
+
+    private fun pick(ev: JSONObject?, list: List<String>, anyKey: Boolean): String? {
+        if (ev == null) return null
+        fun of(k: String) = ev.optJSONObject(k)?.let { it.optString("video").ifEmpty { it.optString("url") } }?.takeIf { it.contains(".m3u8") }
+        for (f in list) of(f)?.let { return it }
+        if (anyKey) for (f in ev.keys()) of(f)?.let { return it }
+        return null
+    }
+
+    private fun trusted(raw: String): String? {
+        val u = raw.replace("\\u0026", "&").replace("\\/", "/").replace("&amp;", "&")
+        return try {
+            val x = java.net.URL(u)
+            if (x.protocol == "https" && Regex("(^|\\.)(itunes\\.apple\\.com|mzstatic\\.com|apple\\.com)$", RegexOption.IGNORE_CASE).containsMatchIn(x.host)) u else null
+        } catch (e: Exception) { null }
+    }
+
+    /** A flavor's balanced { … } objects in a page's serialized data. */
+    private fun flavorObjects(html: String, flavor: String): List<String> {
+        val out = ArrayList<String>()
+        val needle = "\"$flavor\""
+        var at = 0
+        while (at < html.length) {
+            val i = html.indexOf(needle, at)
+            if (i < 0) break
+            at = i + needle.length
+            val colon = html.indexOf(':', at)
+            if (colon < 0 || colon > at + 96) continue
+            var st = colon + 1
+            while (st < html.length && html[st].isWhitespace()) st++
+            if (st >= html.length || html[st] != '{') continue
+            var depth = 0; var str = false; var esc = false; var end = -1
+            var j = st
+            while (j < html.length && j < st + 60000) {
+                val ch = html[j]
+                if (str) { if (esc) esc = false else if (ch == '\\') esc = true else if (ch == '"') str = false }
+                else if (ch == '"') str = true
+                else if (ch == '{') depth++
+                else if (ch == '}' && --depth == 0) { end = j; break }
+                j++
+            }
+            if (end > 0) out.add(html.substring(st, end + 1))
+        }
+        return out
+    }
+
+    /** The motion cover in an album or artist page's data (any flavor, in order), else the page's ambient video. */
+    fun motionFromHtml(html0: String): String? {
+        var html = html0
+        if (html.isEmpty()) return null
+        if (!html.contains("\"motion") && html.contains("&quot;motion")) html = html.replace("&quot;", "\"")
+        val re = Regex("\"video\"\\s*:\\s*(?:\"([^\"]+?\\.m3u8[^\"]*)\"|\\{[\\s\\S]{0,5000}?\"url\"\\s*:\\s*\"([^\"]+?\\.m3u8[^\"]*)\")|\"assetUrl\"\\s*:\\s*\"([^\"]+?\\.m3u8[^\"]*)\"", RegexOption.IGNORE_CASE)
+        for (f in MOTION_FLAVORS) for (o in flavorObjects(html, f)) {
+            val m = re.find(o) ?: continue
+            trusted(m.groupValues[1].ifEmpty { m.groupValues[2] }.ifEmpty { m.groupValues[3] })?.let { return it }
+        }
+        val a = Regex("data-testid=\"video-artwork\"[\\s\\S]{0,3000}?<amp-ambient-video[^>]+src=\"([^\"]+?\\.m3u8[^\"]*)\"", RegexOption.IGNORE_CASE).find(html)
+        return a?.let { trusted(it.groupValues[1]) }
+    }
+
+    /** Now Playing's animated cover (Settings → Animated covers): only from the exact edition's albums. */
+    fun motion(np: Res): Task<String?> {
+        if (!Prefs.bool("anim")) return Task.of(null)
+        val r = Lyrics.request(np); val k = reqKey(r)
+        synchronized(motionCache) {
+            motionCache[k]?.let { return it }
+            if (motionCache.size > 8) motionCache.clear()
+            return Task.run run@{
+                if (r.title.isEmpty()) return@run null
+                val ids = albumIds(storeSongs(r), r)
+                Timeline.add("portada animada: álbumes " + ids.ifEmpty { listOf("ninguno") }.joinToString(","))
+                for (id in ids.take(2)) {
+                    var answered = false
+                    for (sf in linkedSetOf(Session.storefront, "us")) {
+                        try {
+                            val res = Api.get("/v1/catalog/$sf/albums/$id", linkedMapOf("extend" to "editorialVideo"), 30 * 60_000L).await()
+                            answered = true
+                            pick(Res.data(res).firstOrNull()?.a?.optJSONObject("editorialVideo"), FL, false)?.let { return@run it }
+                        } catch (e: Throwable) {}
+                    }
+                    if (answered) continue
+                    // the album's web page, only when the API could not answer at all (pages are megabytes)
+                    for (sf in linkedSetOf(Session.storefront, "us")) {
+                        val html = Net.text("https://music.apple.com/$sf/album/$id", 8000) ?: continue
+                        motionFromHtml(html)?.let { return@run it }
+                    }
+                }
+                null
+            }.also { motionCache[k] = it }
+        }
+    }
+
+    /** Animated thumbnails (Settings): an album's or playlist's square motion, an artist's wide portrait. */
+    fun find(x: Res, wide: Boolean): Task<String?> {
+        if (!Prefs.bool("motionUi") || x.id.isEmpty()) return Task.of(null)
+        val list = if (wide) WIDE else SQUARE
+        pick(x.a.optJSONObject("editorialVideo"), list, true)?.let { return Task.of(it) }
+        val t = x.type
+        val kind = if (t.contains("artists")) "artists" else if (t.contains("albums")) "albums" else if (t.contains("playlists")) "playlists" else ""
+        if (kind.isEmpty() || (Regex("^[lpri]\\.").containsMatchIn(x.id) && kind != "playlists")) return Task.of(null)
+        if (kind == "playlists" && !x.id.startsWith("pl.")) return Task.of(null)
+        return Api.get("/v1/catalog/{sf}/$kind/${x.id}", linkedMapOf("extend" to "editorialVideo"), 30 * 60_000L)
+            .map { r -> pick(Res.data(r).firstOrNull()?.a?.optJSONObject("editorialVideo"), list, true) }
+    }
+
+    // ---------------------------------------------------------------- the clip
+
+    /** Settings → Animation quality per place: automatic (these heights) or forced. */
+    private val QUALITY = mapOf("thumb" to ("motionQThumb" to 720), "album" to ("motionQAlbum" to 960), "player" to ("motionQPlayer" to 1080), "artist" to ("motionQArtist" to 1080))
+
+    /** The clip of [src] for [place] as a local file path (or the stream itself when it can't be kept as one file). */
+    fun clip(src: String, place: String): Task<String?> {
+        val q = QUALITY[place] ?: QUALITY.getValue("player")
+        val v = Prefs.str(q.first)
+        val forced = v.isNotEmpty() && v != "auto"
+        val need = if (forced) v.toIntOrNull() ?: q.second else q.second
+        val clips = MotionClips.shared ?: return Task.of(src)
+        val t = Task.pending<String?>()
+        clips.request(src, need, forced, 0) { r ->
+            val f = r?.optString("url")?.takeIf { it.isNotEmpty() }?.let { clips.file(it) }
+            if (f != null) Timeline.add("portada ($place): " + r.optInt("size") + "p, " + "%.1f".format(r.optDouble("mb")) + " MB " + if (r.optBoolean("cached")) "desde el disco" else "descargados")
+            t.resolve(f?.path ?: src)
+        }
+        return t
+    }
+}
+
+/**
+ * A muted, looping clip over a still (`.mot`): MediaPlayer on a TextureView, cropped to fill (focus point [focusY]),
+ * fading in (.6 s) once it moves. [onFail] if it can't play; [onPlaying] at its first frame.
+ */
+class MotionView(c: Context, private val radiusPx: Float = 0f, private val focusY: Float = .5f) : TextureView(c), TextureView.SurfaceTextureListener {
+    private var mp: MediaPlayer? = null
+    private var path: String? = null
+    private var surface: Surface? = null
+    var onPlaying: (() -> Unit)? = null
+    var onFail: (() -> Unit)? = null
+    var fadeMs = 600L
+    private var vw = 0; private var vh = 0
+    private var stopped = false
+
+    init {
+        alpha = 0f
+        isOpaque = false
+        surfaceTextureListener = this
+        if (radiusPx > 0) {
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, o: Outline) { o.setRoundRect(0, 0, view.width, view.height, radiusPx) }
+            }
+            clipToOutline = true
+        }
+    }
+
+    /** Find the clip for [place] and play it. */
+    fun play(src: String, place: String) {
+        Motion.clip(src, place).then { p -> if (!stopped && p != null) { path = p; if (isAvailable) start() } }
+    }
+
+    private fun start() {
+        val p = path ?: return
+        val st = surfaceTexture ?: return
+        release()
+        try {
+            val s = Surface(st).also { surface = it }
+            mp = MediaPlayer().apply {
+                setSurface(s)
+                setDataSource(p)
+                isLooping = true
+                setVolume(0f, 0f)
+                setOnPreparedListener { m -> vw = m.videoWidth; vh = m.videoHeight; fit(); m.start() }
+                setOnVideoSizeChangedListener { _, w, h -> vw = w; vh = h; fit() }
+                setOnInfoListener { _, what, _ ->
+                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { animate().alpha(1f).setDuration(fadeMs).start(); onPlaying?.invoke() }
+                    false
+                }
+                setOnErrorListener { _, _, _ -> fail(); true }
+                prepareAsync()
+            }
+        } catch (e: Exception) { fail() }
+    }
+
+    private fun fail() { release(); animate().alpha(0f).setDuration(200).start(); onFail?.invoke() }
+
+    /** Cover-crop the picture to the view. */
+    private fun fit() {
+        if (vw <= 0 || vh <= 0 || width <= 0 || height <= 0) return
+        val sc = max(width.toFloat() / vw, height.toFloat() / vh)
+        val sx = vw * sc / width; val sy = vh * sc / height
+        val m = Matrix()
+        m.setScale(sx, sy)
+        m.postTranslate((width - width * sx) / 2f, (height - height * sy) * focusY)
+        setTransform(m)
+    }
+
+    /** A frame of the clip as a small bitmap (Now Playing makes its colour field from it). */
+    fun frame(w: Int): Bitmap? = try { if (vw > 0 && vh > 0) getBitmap(w, max(2, w * vh / vw)) else null } catch (e: Exception) { null }
+
+    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f }
+
+    private fun release() {
+        try { mp?.release() } catch (e: Exception) {}
+        mp = null
+        surface?.release(); surface = null
+    }
+
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { if (!stopped && path != null) start() }
+    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = fit()
+    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { release(); return true }
+    override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); fit() }
+}

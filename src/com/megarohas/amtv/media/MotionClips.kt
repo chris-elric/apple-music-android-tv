@@ -115,15 +115,24 @@ class MotionClips(ctx: Context) {
             .put("parts", parts)
             .put("cached", cached)
 
+    /** The file behind a [request] answer's url (the native interface plays it directly). */
+    fun file(url: String): File? {
+        val name = url.substringAfterLast('/')
+        if (!name.matches(Regex("[0-9a-f]{40}\\.mp4"))) return null
+        return File(dir, name).takeIf { it.isFile }
+    }
+
     /** /amtv/clip/<name>.mp4 */
     fun serve(name: String, range: String?): WebResourceResponse {
         if (!name.matches(Regex("[0-9a-f]{40}\\.mp4"))) return NativeCache.status(404, "Not Found")
         return NativeCache.serve(File(dir, name), "video/mp4", range)
     }
 
-    private companion object {
-        const val TAG = "amtv.motion"
-        const val MAX_BYTES = 90_000_000L        // as before: a clip bigger than this is streamed instead
-        const val BUDGET = 300L * 1024 * 1024    // clips kept on disk, least recently shown let go first
+    companion object {
+        /** The app's one instance (the native interface asks it directly). */
+        var shared: MotionClips? = null
+        private const val TAG = "amtv.motion"
+        private const val MAX_BYTES = 90_000_000L        // as before: a clip bigger than this is streamed instead
+        private const val BUDGET = 300L * 1024 * 1024    // clips kept on disk, least recently shown let go first
     }
 }

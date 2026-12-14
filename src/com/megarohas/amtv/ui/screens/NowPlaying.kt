@@ -36,6 +36,7 @@ import com.megarohas.amtv.ui.FItem
 import com.megarohas.amtv.ui.FRow
 import com.megarohas.amtv.ui.IconDrawable
 import com.megarohas.amtv.ui.LyricsPane
+import com.megarohas.amtv.ui.MotionView
 import com.megarohas.amtv.ui.Icons
 import com.megarohas.amtv.ui.Playback
 import com.megarohas.amtv.ui.RowLayout
@@ -106,7 +107,11 @@ object NowPlaying {
 
         fun clear() { anim?.cancel(); cur = null; prev = null; invalidate() }
 
+        /** Held still (centred, 1.08) while an animated cover's band is cut from it. */
+        var held = false
+
         fun pose(a: Float) {
+            if (held) { tx = 0f; ty = 0f; rot = 0f; sc = 1.08f; invalidate(); return }
             tx = 1.3f * cos(a * 0.87f) / 100f
             ty = 1.5f * sin(a * 0.69f) / 100f
             rot = 0.08f * sin(a * 0.57f)
@@ -726,21 +731,120 @@ object NowPlaying {
             right.post { col.translationY = right.height * 0.2f }
         }
 
-        // ---- the cover and the colour field
+        // ---- the cover and the colour field; then the exact edition's sharpest still and its animated cover
         var front = paneA
         var artFor = ""
-        fun showImg(img: Bitmap) {
+        var motionView: MotionView? = null
+        val band = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_XY; visibility = View.GONE }
+        val ring = com.megarohas.amtv.ui.BusySpinner(c, 84, false).apply { background = null; visibility = View.GONE }
+        if (!std) {
+            s.el.addView(band, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+            s.el.addView(ring, FrameLayout.LayoutParams(ui(84f), ui(84f)).apply { leftMargin = (W * .31f - u(42f)).roundToInt(); topMargin = (H * .5f - u(42f)).roundToInt() })
+        }
+        var waiting = false
+        var waitTimer: Runnable? = null
+        var lastSoft: Bitmap? = null
+        var curArtUrl = ""
+        var motionFor = ""
+        fun front() {
+            if (std) return
+            motionView?.bringToFront(); band.bringToFront(); ring.bringToFront(); side.bringToFront(); scrimB.bringToFront(); s.page.bringToFront()
+        }
+        fun showImg(img: Bitmap, ambient: Boolean = true) {
             val back = if (front === paneA) paneB else paneA
             val old = front
-            Task.run { Pair(if (std) square(img) else pane(img), soft(img, std)) }.then { (pb, sf) ->
+            Task.run { Pair(if (std) square(img) else pane(img), if (ambient) soft(img, std) else null) }.then { (pb, sf) ->
                 back.setImageBitmap(pb)
                 back.bringToFront()
-                if (!std) { side.bringToFront(); scrimB.bringToFront(); s.page.bringToFront() }
+                front()
                 back.animate().alpha(1f).setDuration(900).start()
                 Async.later(1000) { if (front !== old) old.alpha = 0f }
                 front = back
-                if (sf != null) field.set(sf)
+                if (sf != null) { lastSoft = sf; field.set(sf) }
             }
+        }
+        fun setWaiting(on: Boolean) {
+            waiting = on
+            ring.visibility = if (on) View.VISIBLE else View.GONE
+            ring.show(on)
+            if (!on) Async.cancel(waitTimer)
+        }
+        fun dropVideo() {
+            motionView?.let { it.stop(); (it.parent as? android.view.ViewGroup)?.removeView(it) }
+            motionView = null
+            band.visibility = View.GONE
+            field.held = false
+        }
+        /** No animated cover (or it failed): the still, and the field made from it. */
+        fun fallbackStill(key: String) {
+            if (itemKey != key) return
+            val wasWaiting = waiting
+            setWaiting(false)
+            if (!wasWaiting && (paneA.alpha > 0f || paneB.alpha > 0f)) return
+            val url = curArtUrl
+            Images.load(url).then { img -> if (itemKey == key && curArtUrl == url) showImg(img, lastSoft == null || wasWaiting) }
+        }
+        /** The band that carries the video's right edge into the colour field: the field, opaque where the cover fades. */
+        fun makeBand(soft: Bitmap): Bitmap {
+            val bw = min(1280, (W * PANE).roundToInt()); val bh = min(1080, Theme.screenH)
+            val b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(b)
+            val fw = bw / PANE
+            cv.save(); cv.translate(fw / 2, bh / 2f); cv.scale(1.08f, 1.08f)
+            cv.drawBitmap(soft, null, RectF(-fw / 2, -bh / 2f, fw / 2, bh / 2f), Paint(Paint.FILTER_BITMAP_FLAG))
+            cv.restore()
+            val stops = floatArrayOf(0f) + PANE_FADE.map { it[0] }.toFloatArray()
+            val cols = intArrayOf(0) + PANE_FADE.map { Color.argb(((1 - it[1]) * 255).roundToInt(), 0, 0, 0) }.toIntArray()
+            cv.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint().apply {
+                shader = LinearGradient(0f, 0f, fw, 0f, cols, stops, Shader.TileMode.CLAMP)
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            })
+            return b
+        }
+        fun hqStill(np: Res, key: String) {
+            com.megarohas.amtv.ui.Motion.still(np).then { urls ->
+                fun next(i: Int) {
+                    val u = urls.getOrNull(i) ?: return
+                    if (itemKey != key) return
+                    Images.load(u).then { img -> if (itemKey == key && !waiting) showImg(img, false) }.catch { next(i + 1) }
+                }
+                next(0)
+            }
+        }
+        fun startMotion(np: Res, key: String) {
+            if (!com.megarohas.amtv.data.Prefs.bool("anim") || motionView != null) { if (motionView == null) fallbackStill(key); return }
+            com.megarohas.amtv.ui.Motion.motion(np).then { url ->
+                if (url == null) { fallbackStill(key); return@then }
+                if (itemKey != key || motionView != null || s.closed) return@then
+                motionFor = url
+                val mv = MotionView(c, if (std) u(16f) else 0f).apply { fadeMs = 900 }
+                motionView = mv
+                if (std) coverBox.addView(mv, FrameLayout.LayoutParams(-1, -1))
+                else { s.el.addView(mv, FrameLayout.LayoutParams((W * PANE * .965f).roundToInt(), -1)); front() }
+                mv.onFail = { if (motionView === mv) { dropVideo(); fallbackStill(key) } }
+                mv.onPlaying = playing@{
+                    if (motionView !== mv || itemKey != key || std) return@playing
+                    // nothing was drawn while the cover was looked for: the field is made once, from a frame of the video
+                    fun withField(sf: Bitmap) {
+                        lastSoft = sf; field.set(sf)
+                        setWaiting(false)
+                        Task.run { makeBand(sf) }.then { bb -> if (motionView === mv) { band.setImageBitmap(bb); band.visibility = View.VISIBLE; field.held = true; front() } }
+                    }
+                    val have = lastSoft
+                    if (!waiting && have != null) { withField(have); return@playing }
+                    // a frame a moment after the first one is on the texture; else the still's colours
+                    Async.later(250) {
+                        if (motionView !== mv || itemKey != key) return@later
+                        val fr = mv.frame(384)
+                        Task.run { fr?.let { soft(it, false) } }.then { sf ->
+                            if (motionView !== mv || itemKey != key) return@then
+                            if (sf != null) withField(sf)
+                            else Images.load(curArtUrl).map { soft(it, false) }.then { s2 -> if (s2 != null && motionView === mv) withField(s2) }
+                        }
+                    }
+                }
+                mv.play(url, "player")
+            }.catch { fallbackStill(key) }
         }
         fun paintArtwork(x: Res) {
             val art = x.artwork
@@ -754,6 +858,23 @@ object NowPlaying {
             val url = Res.art(art, 1080, 1080)
             if (url.isEmpty() || url == artFor) return
             artFor = url
+            curArtUrl = url
+            dropVideo()
+            motionFor = ""
+            lastSoft = null
+            val key = itemKey
+            if (!std && com.megarohas.amtv.data.Prefs.bool("anim")) {
+                // full screen with animated covers on: while the cover is looked for, only dark grey and a ring
+                field.clear()
+                paneA.animate().cancel(); paneB.animate().cancel(); paneA.alpha = 0f; paneB.alpha = 0f
+                setWaiting(true)
+                Async.cancel(waitTimer)
+                waitTimer = Async.later(25000) { fallbackStill(key) }
+                Async.later(400) { if (itemKey == key) startMotion(x, key) }
+                return
+            }
+            setWaiting(false)
+            Async.later(400) { if (itemKey == key) { hqStill(x, key); startMotion(x, key) } }
             Images.load(url).then { b -> if (artFor == url) showImg(b) }
         }
 
@@ -844,6 +965,7 @@ object NowPlaying {
             clockTick()
             driftStep()
             lyr.tick()
+            if (motionFor.isNotEmpty() && motionView == null) { val k = itemKey; val np = P.item; Async.later(300) { if (itemKey == k && np != null && !s.closed) startMotion(np, k) } }
             if (calmNext) {
                 calmNext = false
                 Async.cancel(idleTimer)
@@ -856,8 +978,11 @@ object NowPlaying {
             } else wake()
             if (!FocusPath.inside(s.el)) { if (Tv.inNav()) s.focusEl = bPlay else Tv.focus(bPlay) }
         }
-        s.onHide = { Async.cancel(driftTimer); lyr.stop() }
-        s.onDrop = { lyr.stop(); Async.cancel(idleTimer); Async.cancel(clockTimer); Async.cancel(driftTimer); Async.cancel(scrubTimer) }
+        s.onHide = {
+            Async.cancel(driftTimer); lyr.stop()
+            if (motionView != null) { dropVideo(); if (!waiting) { val k = itemKey; fallbackStill(k) } }
+        }
+        s.onDrop = { dropVideo(); lyr.stop(); Async.cancel(idleTimer); Async.cancel(clockTimer); Async.cancel(driftTimer); Async.cancel(scrubTimer) }
         onItem()
         s.focusEl = bPlay
         Tv.ready(s)
