@@ -70,7 +70,7 @@ object Shadows {
      * both squared the shadows off (the tab bar hiding, the album cover, the Cover|Video switch).
      */
     fun free(v: View) {
-        v.setHasOverlappingRendering(false)
+        v.forceHasOverlappingRendering(false)
         if (!freed.add(v)) return
         fun up() {
             var p = v.parent

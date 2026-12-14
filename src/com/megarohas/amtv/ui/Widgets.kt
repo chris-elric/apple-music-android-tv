@@ -532,7 +532,7 @@ class NavBar(c: Context) : FrameLayout(c) {
         // `.pill`: blur(28px) saturate(1.6), 0 6px 24px rgba(0,0,0,.18)
         shaded(pill, gl(pill, Theme.white(.16f), 999f, sat = 1.6f, blur = 28f), 999f, ShadowSpec.css(6f, 24f, .18f), null)
         clipChildren = false
-        setHasOverlappingRendering(false)            // its fade (hiding) must not cut the pill's shadow square
+        forceHasOverlappingRendering(false)            // its fade (hiding) must not cut the pill's shadow square
         pill.setPadding(dp(7), dp(5), dp(7), dp(5))
         addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         val list = listOf(
