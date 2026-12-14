@@ -186,7 +186,7 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            adb shell wm size 1920x1080 && adb shell wm density 240 && sleep 3 && adb install -r apk/amtv.apk && adb shell am start -n com.chriselric.encore.native/com.megarohas.amtv.MainActivity --ez glasslab true && sleep 15 && adb exec-out screencap -p > lab1.png && sleep 2 && adb exec-out screencap -p > lab2.png && adb shell dumpsys gfxinfo com.chriselric.encore.native > gfx.txt; adb logcat -d -t 400 '*:W' > log.txt; ls -la
+            adb shell wm size 1920x1080 && adb shell wm density 240 && sleep 3 && adb install -r apk/amtv.apk && adb shell am start -n com.chriselric.encore.native/com.megarohas.amtv.MainActivity --ez glasslab true && sleep 15 && adb exec-out screencap -p > lab1.png && sleep 2 && adb exec-out screencap -p > lab2.png && adb shell dumpsys gfxinfo com.chriselric.encore.native > gfx.txt; adb logcat -d -t 1500 > log.txt; ls -la
       - name: Publish the screenshots
         env:
           GH_TOKEN: ${{ github.token }}

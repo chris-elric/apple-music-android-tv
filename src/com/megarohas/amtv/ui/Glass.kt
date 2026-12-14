@@ -219,6 +219,8 @@ internal object Gpu {
     private val skip = HashSet<View>()
     private val zOrder = Comparator<View> { a, b -> a.z.compareTo(b.z) }
     private val framePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var logged = 0
+    var drawLog = 0
 
     private fun blurNode(name: String, css: Float): android.graphics.RenderNode {
         val n = android.graphics.RenderNode(name)
@@ -271,6 +273,7 @@ internal object Gpu {
             rc.drawColor(Theme.BASE)
             walk(root, rc, true)
         } catch (e: Throwable) {
+            if (logged++ < 5) android.util.Log.w("amtv.glass", "record failed", e)
         } finally {
             c.endRecording()
         }
@@ -362,6 +365,7 @@ class GlassDrawable(
         c.save()
         c.clipPath(clip)
         val node = if (Gpu.ok && c is android.graphics.RecordingCanvas) (if (heavy) Gpu.heavy else Gpu.light) ?: Gpu.light else null
+        if (Gpu.drawLog++ < 6) android.util.Log.i("amtv.glass", "draw rc=${c is android.graphics.RecordingCanvas} hw=${c.isHardwareAccelerated} node=${node != null} cls=${c.javaClass.name}")
         if (node != null) {
             // the live picture, placed where this surface is on screen (its own scale and every parent's move undone)
             host.transformMatrixToGlobal(toGlobal)
