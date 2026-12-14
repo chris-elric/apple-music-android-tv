@@ -37,6 +37,7 @@ import com.megarohas.amtv.ui.FRow
 import com.megarohas.amtv.ui.IconDrawable
 import com.megarohas.amtv.ui.LyricsPane
 import com.megarohas.amtv.ui.MotionView
+import com.megarohas.amtv.ui.Viewport
 import com.megarohas.amtv.ui.Icons
 import com.megarohas.amtv.ui.Playback
 import com.megarohas.amtv.ui.RowLayout
@@ -107,7 +108,7 @@ object NowPlaying {
 
         fun clear() { anim?.cancel(); cur = null; prev = null; invalidate() }
 
-        /** Held still (centred, 1.08) while an animated cover's band is cut from it. */
+        /** Held still (centred, 1.08). */
         var held = false
 
         fun pose(a: Float) {
@@ -236,7 +237,7 @@ object NowPlaying {
     }
 
     /** A column whose top and bottom fade out (the lyrics side's mask). */
-    class Masked(c: Context) : FrameLayout(c) {
+    class Masked(c: Context) : Viewport(c) {
         private val p = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         init { setLayerType(LAYER_TYPE_HARDWARE, null) }
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -254,42 +255,45 @@ object NowPlaying {
      * to Video (.32 s, overshoot) and the video opens. Focus: scale 1.08 and a white ring.
      */
     class Switch(c: Context) : FRow(c) {
-        private val knob = View(c)
         private val a = seg(c, "songs", t("Обложка"))
         private val b = seg(c, "video", t("Видео"))
-        private val row = LinearLayout(c)
+        private val row = LinearLayout(c).apply { isMeasureWithLargestChildEnabled = true }
         private var vid = false
+        /** The knob's left edge from the row's (0: Cover, half the row: Video), drawn under the words. */
+        private var knobX = 0f
+        private val knobP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.white(.95f) }
+        private var knobAnim: android.animation.ValueAnimator? = null
 
         private fun seg(c: Context, ic: String, word: String): LinearLayout = LinearLayout(c).apply {
             gravity = Gravity.CENTER
             setPadding(ui(26f), ui(11f), ui(26f), ui(11f))
-            minimumWidth = ui(150f)
             val iv = ImageView(c).apply { setImageDrawable(Icons.drawable(ic, ui(26f), Theme.white(.78f))) }
             addView(iv, LinearLayout.LayoutParams(ui(26f), ui(26f)).apply { marginEnd = ui(10f) })
             addView(text(24f, 650, Theme.white(.78f)).apply { text = word })
         }
 
         init {
-            clipChildren = false
+            setWillNotDraw(false)
             setPadding(ui(6f), ui(6f), ui(6f), ui(6f))
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Theme.white(.16f), Theme.white(.07f))).apply {
                 cornerRadius = 999f; setStroke(1, Theme.white(.18f))
             }
             elevation = u(14f)
-            knob.background = GradientDrawable().apply { setColor(Theme.white(.95f)); cornerRadius = 999f }
-            knob.elevation = u(4f)
-            addView(knob, FrameLayout.LayoutParams(0, -1))
-            row.addView(a, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(a, LinearLayout.LayoutParams(0, -2, 1f).apply { width = ui(150f) })
+            row.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { width = ui(150f) })
+            a.minimumWidth = ui(150f); b.minimumWidth = ui(150f)
             addView(row, FrameLayout.LayoutParams(-2, -2))
             paintSegs()
         }
 
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, bt: Int) {
-            super.onLayout(changed, l, t, r, bt)
-            val half = row.width / 2
-            if (knob.width != half) knob.layoutParams = (knob.layoutParams as FrameLayout.LayoutParams).also { it.width = half }
-            knob.translationX = if (vid) half.toFloat() else 0f
+        override fun dispatchDraw(cv: Canvas) {
+            val half = row.width / 2f
+            if (half > 0) {
+                val x = paddingLeft + (if (knobAnim?.isRunning == true) knobX else if (vid) half else 0f)
+                val h = row.height.toFloat()
+                cv.drawRoundRect(RectF(x, paddingTop.toFloat(), x + half, paddingTop + h), h / 2, h / 2, knobP)
+            }
+            super.dispatchDraw(cv)
         }
 
         private fun paintSegs() {
@@ -302,11 +306,20 @@ object NowPlaying {
         }
 
         fun setVideo(on: Boolean, animate: Boolean) {
+            val half = row.width / 2f
+            val from = if (vid) half else 0f
             vid = on
-            val to = if (on) row.width / 2f else 0f
-            if (animate) knob.animate().translationX(to).setDuration(320).setInterpolator(android.view.animation.PathInterpolator(.3f, .9f, .3f, 1.1f)).start()
-            else { knob.animate().cancel(); knob.translationX = to }
+            knobAnim?.cancel()
+            if (animate && half > 0) {
+                knobAnim = android.animation.ValueAnimator.ofFloat(from, if (on) half else 0f).apply {
+                    duration = 320
+                    interpolator = android.view.animation.PathInterpolator(.3f, .9f, .3f, 1.1f)
+                    addUpdateListener { knobX = it.animatedValue as Float; invalidate() }
+                    start()
+                }
+            }
             paintSegs()
+            invalidate()
         }
 
         override fun focusChanged(on: Boolean) {
@@ -735,11 +748,25 @@ object NowPlaying {
         var front = paneA
         var artFor = ""
         var motionView: MotionView? = null
-        val band = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_XY; visibility = View.GONE }
+        // the animated cover's box: faded to the right exactly like the still panes (no copy of the field over it)
+        val motionPane = object : FrameLayout(c) {
+            private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+            init { setLayerType(LAYER_TYPE_HARDWARE, null) }
+            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+                val stops = floatArrayOf(0f) + PANE_FADE.map { it[0] }.toFloatArray()
+                val colors = intArrayOf(Color.BLACK) + PANE_FADE.map { Color.argb((it[1] * 255).roundToInt(), 0, 0, 0) }.toIntArray()
+                mask.shader = LinearGradient(0f, 0f, w / PANE, 0f, colors, stops, Shader.TileMode.CLAMP)
+            }
+            override fun dispatchDraw(cv: Canvas) {
+                super.dispatchDraw(cv)
+                cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mask)
+            }
+        }
         val ring = com.megarohas.amtv.ui.BusySpinner(c, 84, false).apply { background = null; visibility = View.GONE }
         if (!std) {
-            s.el.addView(band, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
-            s.el.addView(ring, FrameLayout.LayoutParams(ui(84f), ui(84f)).apply { leftMargin = (W * .31f - u(42f)).roundToInt(); topMargin = (H * .5f - u(42f)).roundToInt() })
+            // under the side tint and the page (lyrics, buttons): nothing of the cover may ever cover the text
+            s.el.addView(motionPane, s.el.indexOfChild(side), FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+            s.el.addView(ring, s.el.indexOfChild(side), FrameLayout.LayoutParams(ui(84f), ui(84f)).apply { leftMargin = (W * .31f - u(42f)).roundToInt(); topMargin = (H * .5f - u(42f)).roundToInt() })
         }
         var waiting = false
         var waitTimer: Runnable? = null
@@ -748,7 +775,7 @@ object NowPlaying {
         var motionFor = ""
         fun front() {
             if (std) return
-            motionView?.bringToFront(); band.bringToFront(); ring.bringToFront(); side.bringToFront(); scrimB.bringToFront(); s.page.bringToFront()
+            motionPane.bringToFront(); ring.bringToFront(); side.bringToFront(); scrimB.bringToFront(); s.page.bringToFront()
         }
         fun showImg(img: Bitmap, ambient: Boolean = true) {
             val back = if (front === paneA) paneB else paneA
@@ -772,8 +799,6 @@ object NowPlaying {
         fun dropVideo() {
             motionView?.let { it.stop(); (it.parent as? android.view.ViewGroup)?.removeView(it) }
             motionView = null
-            band.visibility = View.GONE
-            field.held = false
         }
         /** No animated cover (or it failed): the still, and the field made from it. */
         fun fallbackStill(key: String) {
@@ -783,23 +808,6 @@ object NowPlaying {
             if (!wasWaiting && (paneA.alpha > 0f || paneB.alpha > 0f)) return
             val url = curArtUrl
             Images.load(url).then { img -> if (itemKey == key && curArtUrl == url) showImg(img, lastSoft == null || wasWaiting) }
-        }
-        /** The band that carries the video's right edge into the colour field: the field, opaque where the cover fades. */
-        fun makeBand(soft: Bitmap): Bitmap {
-            val bw = min(1280, (W * PANE).roundToInt()); val bh = min(1080, Theme.screenH)
-            val b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-            val cv = Canvas(b)
-            val fw = bw / PANE
-            cv.save(); cv.translate(fw / 2, bh / 2f); cv.scale(1.08f, 1.08f)
-            cv.drawBitmap(soft, null, RectF(-fw / 2, -bh / 2f, fw / 2, bh / 2f), Paint(Paint.FILTER_BITMAP_FLAG))
-            cv.restore()
-            val stops = floatArrayOf(0f) + PANE_FADE.map { it[0] }.toFloatArray()
-            val cols = intArrayOf(0) + PANE_FADE.map { Color.argb(((1 - it[1]) * 255).roundToInt(), 0, 0, 0) }.toIntArray()
-            cv.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint().apply {
-                shader = LinearGradient(0f, 0f, fw, 0f, cols, stops, Shader.TileMode.CLAMP)
-                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-            })
-            return b
         }
         fun hqStill(np: Res, key: String) {
             com.megarohas.amtv.ui.Motion.still(np).then { urls ->
@@ -820,7 +828,7 @@ object NowPlaying {
                 val mv = MotionView(c, if (std) u(16f) else 0f).apply { fadeMs = 900 }
                 motionView = mv
                 if (std) coverBox.addView(mv, FrameLayout.LayoutParams(-1, -1))
-                else { s.el.addView(mv, FrameLayout.LayoutParams((W * PANE * .965f).roundToInt(), -1)); front() }
+                else { motionPane.addView(mv, FrameLayout.LayoutParams(-1, -1)); front() }
                 mv.onFail = { if (motionView === mv) { dropVideo(); fallbackStill(key) } }
                 mv.onPlaying = playing@{
                     if (motionView !== mv || itemKey != key || std) return@playing
@@ -828,7 +836,6 @@ object NowPlaying {
                     fun withField(sf: Bitmap) {
                         lastSoft = sf; field.set(sf)
                         setWaiting(false)
-                        Task.run { makeBand(sf) }.then { bb -> if (motionView === mv) { band.setImageBitmap(bb); band.visibility = View.VISIBLE; field.held = true; front() } }
                     }
                     val have = lastSoft
                     if (!waiting && have != null) { withField(have); return@playing }

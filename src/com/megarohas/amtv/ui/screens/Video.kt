@@ -114,7 +114,7 @@ object Video {
         /** Styles a subtitle line. */
         fun apply(tv: SubText, st: St = get()) {
             tv.typeface = typeface(st)
-            tv.textSize = st.size.toFloat()
+            tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Theme.dp(st.size.toFloat()))
             tv.setTextColor(color(st.color))
             val glass = st.bg == "glass"
             tv.background = if (st.bg == "transparent") null else round(if (glass) Theme.rgba(40, 40, 46, .45f) else color(st.bg), 10f)
@@ -260,7 +260,7 @@ object Video {
         }
         val loader = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         val spin = BusySpinner(c, 44, false).apply { background = null; show(true) }
-        val loadText = label(t("Загрузка видео…"), 15f, 400, Theme.white(.85f), 4).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.5f) }
+        val loadText = label(t("Загрузка видео…"), 15f, 400, Theme.white(.85f), 4).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.5f); maxWidth = (Theme.screenW * .8f).toInt() }
         loader.addView(spin, LinearLayout.LayoutParams(dp(44), dp(44)))
         loader.addView(loadText, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18) })
         s.el.addView(loader, 2, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
@@ -392,7 +392,12 @@ object Video {
                         ((ev.optDouble("x") + ev.optDouble("w")) * sx).toFloat(), ((ev.optDouble("y") + ev.optDouble("h")) * sy).toFloat())
                     bars.invalidate()
                 }
-                "retry" -> { shown = false; say(t("Пробую другой способ…") + " (" + ev.optInt("step") + "/" + ev.optInt("of") + ")", true) }
+                "retry" -> {
+                    shown = false
+                    // why the last way failed, under the spinner (one line): a photo of it says what went wrong
+                    val why = ev.optString("reason").removePrefix("ERROR_CODE_")
+                    say(t("Пробую другой способ…") + " (" + ev.optInt("step") + "/" + ev.optInt("of") + ")" + if (why.isNotEmpty()) "\n$why" else "", true)
+                }
                 "tracks" -> {
                     val h = ev.optJSONArray("heights"); qualities = if (h == null) emptyList() else (0 until h.length()).map { h.optInt(it) }
                     val ss = ev.optJSONArray("subtitles")
@@ -413,7 +418,10 @@ object Video {
                 "error" -> {
                     // e.g. "ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED ← …": the code alone on screen
                     val code = ev.optString("message").split(" ← ")[0].split(":")[0].removePrefix("ERROR_CODE_")
-                    say(t("Не получилось включить") + " · " + code, false)
+                    // the player's last steps under it, so a photo of the screen shows what failed
+                    val steps = try { player.getDiagDump().split("\n").filter { it.contains("VIDEO") || it.contains("ERROR") || it.contains("FALLBACK") || it.contains("DRM") }.takeLast(4) } catch (e: Exception) { emptyList() }
+                    say(t("Не получилось включить") + " · " + code + (if (steps.isNotEmpty()) "\n\n" + steps.joinToString("\n") else ""), false)
+                    loadText.maxLines = 10
                     wake()
                 }
             }
@@ -421,7 +429,11 @@ object Video {
         val me = current
         s.onDrop = { if (current === me) current = null; player.stop() }
 
-        player.playVideo(JSONObject().put("id", item.id).put("storefront", Session.storefront).put("devToken", Session.dev).put("userToken", Session.user).toString())
+        // animated covers stop first and their decoders are given back before the video asks for one
+        com.megarohas.amtv.ui.MotionView.stopAll()
+        Async.later(350) {
+            if (!s.closed) player.playVideo(JSONObject().put("id", item.id).put("storefront", Session.storefront).put("devToken", Session.dev).put("userToken", Session.user).toString())
+        }
         s.focusEl = bPlay
         wake()
         Tv.ready(s)

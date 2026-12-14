@@ -45,7 +45,7 @@ object Keyboard {
         this.hint = hint
         setHintTextColor(Color.argb(115, Color.red(color), Color.green(color), Color.blue(color)))
         setTextColor(color)
-        textSize = sizeDp
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Theme.dp(sizeDp))
         typeface = Theme.regular
         isFocusable = false
         isFocusableInTouchMode = false

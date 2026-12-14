@@ -280,6 +280,16 @@ object Motion {
  * fading in (.6 s) once it moves. [onFail] if it can't play; [onPlaying] at its first frame.
  */
 class MotionView(c: Context, private val radiusPx: Float = 0f, private val focusY: Float = .5f) : TextureView(c), TextureView.SurfaceTextureListener {
+    companion object {
+        private val live = java.util.Collections.newSetFromMap(java.util.WeakHashMap<MotionView, Boolean>())
+
+        /**
+         * Every animated cover stops and lets go of its decoder (a music video is about to start: these boxes have
+         * very few video decoders, and the protected one for Widevine must find one free).
+         */
+        fun stopAll() { for (v in live.toList()) v.stop() }
+    }
+
     private var mp: MediaPlayer? = null
     private var path: String? = null
     private var surface: Surface? = null
@@ -290,6 +300,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     private var stopped = false
 
     init {
+        live.add(this)
         alpha = 0f
         isOpaque = false
         surfaceTextureListener = this

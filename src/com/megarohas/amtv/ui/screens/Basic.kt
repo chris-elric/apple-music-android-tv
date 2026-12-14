@@ -201,7 +201,7 @@ object Basic {
             onOk = { Tv.menu(t("Выйти из Apple ID?"), listOf(Tv.MenuItem(t("Отмена")) {}, Tv.MenuItem(t("Выйти")) { signOut?.invoke() })) }
         })
         rows.add(list)
-        rows.add(Common.msg(t("Регион: ") + com.megarohas.amtv.data.Session.storefront.uppercase() + " · encore native").apply { setPadding(dp(48), dp(30), dp(48), dp(30)); textSize = 13f })
+        rows.add(Common.msg(t("Регион: ") + com.megarohas.amtv.data.Session.storefront.uppercase() + " · encore native").apply { setPadding(dp(48), dp(30), dp(48), dp(30)); setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Theme.dp(13f)) })
         s.setContent(rows)
         Tv.ready(s)
     }

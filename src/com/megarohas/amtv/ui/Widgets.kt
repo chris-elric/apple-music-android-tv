@@ -314,11 +314,8 @@ object Common {
 }
 
 /** A vertical box that clips to [maxH] and scrolls so the focused child stays in view (menus). */
-class ClipScroll(c: Context, private val maxH: Int) : FrameLayout(c) {
+class ClipScroll(c: Context, maxH: Int) : Viewport(c, maxH) {
     init { clipChildren = true }
-    override fun onMeasure(w: Int, h: Int) {
-        super.onMeasure(w, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST))
-    }
     fun reveal(v: View) {
         val ch = getChildAt(0) ?: return
         val top = FocusTree.topIn(v, ch)

@@ -81,6 +81,9 @@ class Track(c: Context, val padDp: Int = 48, val gapDp: Int = 14) : LinearLayout
         setPadding(Theme.dp(padDp), 0, Theme.dp(padDp), 0)
     }
 
+    // as wide as its cards: the viewport shows a part of it and it slides (a page's overflow, not a squeeze)
+    override fun onMeasure(wSpec: Int, hSpec: Int) = super.onMeasure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), hSpec)
+
     fun addItem(v: View, lp: LayoutParams) {
         if (childCount > 0) lp.marginStart = Theme.dp(gapDp)
         addView(v, lp)
@@ -193,5 +196,52 @@ internal object FocusTree {
         val loc = IntArray(2)
         v.getLocationOnScreen(loc)
         return loc[0] + v.width * v.scaleX / 2f
+    }
+}
+
+/**
+ * A box whose children keep their natural height however tall (a page, a menu, a sheet, the lyrics): Android's
+ * FrameLayout would hand a wrap-content child at most the box's own height, and a LinearLayout given that squeezes
+ * whatever comes after to nothing — the web page's overflow simply ran on. Children asking for the box's full height
+ * (match_parent) get exactly it; the box itself is as tall as its parent allows, or [maxH], or its content.
+ */
+open class Viewport(c: Context, var maxH: Int = Int.MAX_VALUE) : android.widget.FrameLayout(c) {
+    override fun onMeasure(wSpec: Int, hSpec: Int) {
+        val wMode = MeasureSpec.getMode(wSpec); val wSize = MeasureSpec.getSize(wSpec)
+        val innerW = (wSize - paddingLeft - paddingRight).coerceAtLeast(0)
+        fun cw(lp: LayoutParams): Int = when {
+            lp.width >= 0 -> MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY)
+            wMode == MeasureSpec.UNSPECIFIED -> MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            lp.width == LayoutParams.MATCH_PARENT -> MeasureSpec.makeMeasureSpec((innerW - lp.leftMargin - lp.rightMargin).coerceAtLeast(0), MeasureSpec.EXACTLY)
+            else -> MeasureSpec.makeMeasureSpec((innerW - lp.leftMargin - lp.rightMargin).coerceAtLeast(0), MeasureSpec.AT_MOST)
+        }
+        var content = 0
+        var maxW = 0
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            if (v.visibility == GONE) continue
+            val lp = v.layoutParams as LayoutParams
+            if (lp.height == LayoutParams.MATCH_PARENT) continue
+            val ch = if (lp.height >= 0) MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            v.measure(cw(lp), ch)
+            content = maxOf(content, v.measuredHeight + lp.topMargin + lp.bottomMargin)
+            maxW = maxOf(maxW, v.measuredWidth + lp.leftMargin + lp.rightMargin)
+        }
+        val want = content + paddingTop + paddingBottom
+        val hMode = MeasureSpec.getMode(hSpec); val hSize = MeasureSpec.getSize(hSpec)
+        val H = when (hMode) {
+            MeasureSpec.EXACTLY -> hSize
+            MeasureSpec.AT_MOST -> minOf(want, hSize, maxH)
+            else -> minOf(want, maxH)
+        }
+        val W = if (wMode == MeasureSpec.UNSPECIFIED) maxW + paddingLeft + paddingRight else wSize
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            if (v.visibility == GONE) continue
+            val lp = v.layoutParams as LayoutParams
+            if (lp.height != LayoutParams.MATCH_PARENT) continue
+            v.measure(cw(lp), MeasureSpec.makeMeasureSpec((H - paddingTop - paddingBottom - lp.topMargin - lp.bottomMargin).coerceAtLeast(0), MeasureSpec.EXACTLY))
+        }
+        setMeasuredDimension(W, H)
     }
 }

@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
 
 /** A screen: its own layer, the page that slides inside it, what to do when it shows, hides or goes. */
 class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
-    val el = FrameLayout(c)
+    val el: FrameLayout = Viewport(c)
     val page = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     var tint: String? = null
     var focusEl: FItem? = null
@@ -49,7 +49,7 @@ class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
     private var yAnim: ValueAnimator? = null
 
     init {
-        el.clipChildren = false
+        el.clipChildren = true                                // `.screen { overflow: hidden }`: the page runs on under it
         page.setPadding(0, Theme.dp(24), 0, Theme.dp(100))
         el.addView(page, FrameLayout.LayoutParams(-1, -2))
     }
@@ -144,7 +144,11 @@ object Tv {
     // ---------------------------------------------------------------- backdrop
 
     fun tint(color: String?) = tintView.set(color)
-    fun backdropVisible(on: Boolean) { tintView.visibility = if (on) View.VISIBLE else View.INVISIBLE }
+    /** Off for the video screen: the shell turns see-through so the video surface under it shows (as the page did). */
+    fun backdropVisible(on: Boolean) {
+        tintView.visibility = if (on) View.VISIBLE else View.INVISIBLE
+        root.setBackgroundColor(if (on) Theme.BASE else Color.TRANSPARENT)
+    }
 
     // ---------------------------------------------------------------- focus
 
@@ -157,6 +161,7 @@ object Tv {
         val old = cur
         if (old != null && old !== el) { old.setFocused(false); old.onBlur?.invoke() }
         cur = el
+        unclip(el)
         el.setFocused(true)
         nav.hasFocus(inNav(el))
         val row = FocusTree.rowOf(el)
@@ -167,6 +172,19 @@ object Tv {
         unfocus?.let { u -> if (unfocusEl !== el) { unfocus = null; unfocusEl = null; try { u() } catch (ignored: Exception) {} } }
         el.onFocusIn?.invoke()
         Eq.step()
+    }
+
+    /**
+     * A focused item grows (scale, a taller label): the boxes it sits in must not cut it, as the page's overflow did
+     * not. Boxes that clip on purpose (a screen, a menu, a sheet, the lyrics) are left as they are.
+     */
+    private fun unclip(el: View) {
+        var p = el.parent
+        while (p is ViewGroup && p !== root) {
+            if (p !is Viewport) { p.clipChildren = false; p.clipToPadding = false }
+            if (p is Viewport && p.clipChildren) break
+            p = p.parent
+        }
     }
 
     /** Called once focus leaves [el] (an animated thumbnail stops). */

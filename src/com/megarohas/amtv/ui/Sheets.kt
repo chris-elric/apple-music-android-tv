@@ -85,7 +85,7 @@ object androidx_compat {
  * fades at its edges; ↑/↓ scroll 70 % of its height, ←/→ swallowed, OK and Back close.
  */
 class SheetView(title: String, sub: String?, art: JSONObject?, body: View) : FRow(Tv.act) {
-    private val scroll = FrameLayout(Tv.act)
+    private val scroll = Viewport(Tv.act)
     private var y = 0f
 
     init {
@@ -111,8 +111,10 @@ class SheetView(title: String, sub: String?, art: JSONObject?, body: View) : FRo
         onKey = { k ->
             when (k) {
                 "down", "up" -> {
-                    val maxY = (body.height - scroll.height + scroll.paddingTop + scroll.paddingBottom).coerceAtLeast(0).toFloat()
-                    y = (y + (if (k == "down") 1 else -1) * scroll.height * 0.7f).coerceIn(0f, maxY)
+                    // the box shows (its height − padding) of the text: the text's bottom can come up to its bottom
+                    val shown = ((scroll.parent as View).height - scroll.paddingTop - scroll.paddingBottom).coerceAtLeast(1)
+                    val maxY = (body.height - shown).coerceAtLeast(0).toFloat()
+                    y = (y + (if (k == "down") 1 else -1) * shown * 0.7f).coerceIn(0f, maxY)
                     body.animate().translationY(-y).setDuration(300).start()
                     true
                 }
@@ -123,9 +125,8 @@ class SheetView(title: String, sub: String?, art: JSONObject?, body: View) : FRo
     }
 
     /** A box of at most [maxH] px. */
-    private class ClipBox(child: View, private val maxH: Int) : FrameLayout(Tv.act) {
+    private class ClipBox(child: View, maxH: Int) : Viewport(Tv.act, maxH) {
         init { addView(child, LayoutParams(-1, -2)); clipChildren = true }
-        override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST))
     }
 
     companion object {

@@ -81,7 +81,8 @@ object Detail {
             setPadding(0, dp(8), 0, dp(10))
             minimumHeight = dp(48 + 18)
         }
-        fun add(v: FItem) = row.addView(v, LinearLayout.LayoutParams(-2, dp(48)).apply { if (row.childCount > 0) marginStart = dp(8) })
+        // as tall as the button itself (42, 48 focused): a fixed 48 made the round ones oval
+        fun add(v: FItem) = row.addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (row.childCount > 0) marginStart = dp(8) })
         add(IcoBtn(Tv.act, "play", t("Слушать"), primary = true).apply { onOk = { Actions.play(x) } })
         add(IcoBtn(Tv.act, "shuffle", t("Перемешать")).apply { onOk = { Actions.play(x, shuffle = true) } })
         if (artist != null) add(IcoBtn(Tv.act, "person", t("Артист")).apply { onOk = { Tv.open("artist", mapOf("item" to artist)) } })
