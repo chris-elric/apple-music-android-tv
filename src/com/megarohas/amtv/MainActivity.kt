@@ -135,7 +135,7 @@ class MainActivity : Activity() {
         player = NativePlayer(this, videoSurface, object : NativePlayer.EventSink {
             override fun onEvent(jsObject: String) {
                 val o = try { JSONObject(jsObject) } catch (e: Exception) { return }
-                runOnUiThread { if (!player.isVideoActive()) Playback.onEvent(o) }
+                runOnUiThread { val v = com.megarohas.amtv.ui.screens.Video.current; if (v != null) v(o) else if (!player.isVideoActive()) Playback.onEvent(o) }
             }
             override fun onVideoMode(active: Boolean) {
                 runOnUiThread { videoSurface.visibility = if (active) View.VISIBLE else View.GONE }
@@ -146,7 +146,7 @@ class MainActivity : Activity() {
         Prefs.listen { k -> if (k == "atmos" || k == "audioQuality") player.updateAudioSettings(Prefs.bool("atmos"), Prefs.str("audioQuality")) }
         wirePlayback()
         com.megarohas.amtv.ui.NextUp.init()
-        Editorial.register(); Detail.register(); NowPlaying.register(); Basic.register(); Library.register(); Artist.register()
+        Editorial.register(); Detail.register(); NowPlaying.register(); Basic.register(); Library.register(); Artist.register(); com.megarohas.amtv.ui.screens.Video.register()
         Basic.authorize = { authorize() }
         Basic.signOut = { signOut() }
         Basic.restart = { recreate() }

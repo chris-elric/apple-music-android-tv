@@ -383,6 +383,15 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
         background = round(if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
     }
 
+    /** A new word (and icon) in place: Pause ↔ Play. */
+    fun setLabel(text: String, iconName: String? = null) {
+        tv.text = text
+        if (iconName != null) ic?.let { v ->
+            val col = (v.drawable as? IconDrawable)?.color ?: Theme.TEXT
+            v.setImageDrawable(Icons.drawable(iconName, v.layoutParams.width, col))
+        }
+    }
+
     override fun focusChanged(on: Boolean) {
         scaleOn(this, on, 1.08f)
         background = round(if (on || primary) (if (on) Color.WHITE else Theme.white(.92f)) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)

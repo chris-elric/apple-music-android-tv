@@ -244,6 +244,128 @@ object NowPlaying {
         }
     }
 
+    /**
+     * The "Обложка | Видео" switch (`.npsw`): a glass pill with a white knob under the side shown; OK slides the knob
+     * to Video (.32 s, overshoot) and the video opens. Focus: scale 1.08 and a white ring.
+     */
+    class Switch(c: Context) : FRow(c) {
+        private val knob = View(c)
+        private val a = seg(c, "songs", t("Обложка"))
+        private val b = seg(c, "video", t("Видео"))
+        private val row = LinearLayout(c)
+        private var vid = false
+
+        private fun seg(c: Context, ic: String, word: String): LinearLayout = LinearLayout(c).apply {
+            gravity = Gravity.CENTER
+            setPadding(ui(26f), ui(11f), ui(26f), ui(11f))
+            minimumWidth = ui(150f)
+            val iv = ImageView(c).apply { setImageDrawable(Icons.drawable(ic, ui(26f), Theme.white(.78f))) }
+            addView(iv, LinearLayout.LayoutParams(ui(26f), ui(26f)).apply { marginEnd = ui(10f) })
+            addView(text(24f, 650, Theme.white(.78f)).apply { text = word })
+        }
+
+        init {
+            clipChildren = false
+            setPadding(ui(6f), ui(6f), ui(6f), ui(6f))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Theme.white(.16f), Theme.white(.07f))).apply {
+                cornerRadius = 999f; setStroke(1, Theme.white(.18f))
+            }
+            elevation = u(14f)
+            knob.background = GradientDrawable().apply { setColor(Theme.white(.95f)); cornerRadius = 999f }
+            knob.elevation = u(4f)
+            addView(knob, FrameLayout.LayoutParams(0, -1))
+            row.addView(a, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(row, FrameLayout.LayoutParams(-2, -2))
+            paintSegs()
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, bt: Int) {
+            super.onLayout(changed, l, t, r, bt)
+            val half = row.width / 2
+            if (knob.width != half) knob.layoutParams = (knob.layoutParams as FrameLayout.LayoutParams).also { it.width = half }
+            knob.translationX = if (vid) half.toFloat() else 0f
+        }
+
+        private fun paintSegs() {
+            for ((seg, on) in listOf(a to !vid, b to vid)) {
+                val col = if (on) 0xFF17131F.toInt() else Theme.white(.78f)
+                ((seg.getChildAt(0) as ImageView).drawable as? IconDrawable)?.color = col
+                (seg.getChildAt(1) as TextView).setTextColor(col)
+                seg.getChildAt(0).invalidate()
+            }
+        }
+
+        fun setVideo(on: Boolean, animate: Boolean) {
+            vid = on
+            val to = if (on) row.width / 2f else 0f
+            if (animate) knob.animate().translationX(to).setDuration(320).setInterpolator(android.view.animation.PathInterpolator(.3f, .9f, .3f, 1.1f)).start()
+            else { knob.animate().cancel(); knob.translationX = to }
+            paintSegs()
+        }
+
+        override fun focusChanged(on: Boolean) {
+            animate().scaleX(if (on) 1.08f else 1f).scaleY(if (on) 1.08f else 1f).setDuration(180).start()
+            (background as GradientDrawable).setStroke(if (on) ui(3f) else 1, if (on) Theme.white(.55f) else Theme.white(.18f))
+        }
+    }
+
+    private fun vnorm(t: String?): String = java.text.Normalizer.normalize((t ?: "").lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("[\\u0300-\\u036f]"), "")
+        .replace(Regex("\\s*[(\\[].*?[)\\]]"), " ").replace(Regex("\\s+[-–—]\\s+.*$"), "").replace(Regex("\\s+-$"), "")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
+    /** The song's music video: the one Apple links, else a real match from searching music videos (official first). */
+    private fun findVideo(id: String, np: Res): Res? {
+        val linked = try { Res.data(Api.get("/v1/catalog/{sf}/songs/$id/music-videos", emptyMap(), 30 * 60_000L).await()) } catch (e: Throwable) { emptyList() }
+        var vids = linked.filter { it.isVideo }
+        val song = try { Res.data(Api.get("/v1/catalog/{sf}/songs/$id", linkedMapOf("include" to "albums,artists"), 30 * 60_000L).await()).firstOrNull() } catch (e: Throwable) { null }
+        val title = song?.s("name")?.ifEmpty { null } ?: np.title
+        val artist = song?.s("artistName")?.ifEmpty { null } ?: np.s("artistName")
+        if (vids.isEmpty()) vids = searchVideos(title, artist)
+        return pickVideo(vids, title)
+    }
+
+    private fun searchVideos(title: String, artist: String): List<Res> {
+        val tt = vnorm(title); val ar = vnorm(artist)
+        if (tt.isEmpty() || ar.isEmpty()) return emptyList()
+        // every artist on the song ("A & B", "A, B y C", "A feat. B"): the video may be credited to any of them
+        val artists = ar.split(Regex(" (?:feat|ft|featuring|with|con|and|y|e|x) | & |, ")).map { it.trim() }.filter { it.length > 1 }
+        val raw = artist.split(Regex("\\s+(?:feat\\.?|ft\\.?|featuring|with|con)\\s+|\\s*&\\s*|\\s*,\\s*", RegexOption.IGNORE_CASE))[0].ifEmpty { artist }
+        fun titlesOf(name: String) = (listOf(vnorm(name)) + name.split(Regex("\\s+[-–—]\\s+")).map { vnorm("$it -") }).filter { it.isNotEmpty() }
+        fun sameArtist(xr: String) = artists.any { xr.contains(it) } || ar.contains(xr)
+        val found = LinkedHashMap<String, Res>()
+        for (term in listOf("$title $raw", title)) {
+            try {
+                val r = Api.get("/v1/catalog/{sf}/search", linkedMapOf("term" to term.take(120), "types" to "music-videos", "limit" to 25), 30 * 60_000L).await()
+                for (x in Res.data(r.optJSONObject("results")?.optJSONObject("music-videos"))) {
+                    if (titlesOf(x.s("name")).contains(tt) && sameArtist(vnorm(x.s("artistName")))) found[x.id] = x
+                }
+            } catch (e: Throwable) {}
+            if (found.isNotEmpty()) break
+        }
+        return found.values.toList()
+    }
+
+    /** Official first; lyric videos, visualizers, live versions only when nothing else; ties: the song's own title. */
+    private fun pickVideo(list: List<Res>, songName: String): Res? {
+        val name = songName.lowercase().replace(Regex("\\s*[(\\[].*$"), "").trim()
+        val KIND = listOf(
+            Regex("lyric|letra|paroles|liedtext|歌詞|가사|歌词", RegexOption.IGNORE_CASE) to 40,
+            Regex("visuali[sz]er|visualizador|audio(?! ?visual)|sped up|slowed|8d", RegexOption.IGNORE_CASE) to 30,
+            Regex("\\blive\\b|en vivo|ao vivo|en directo|session|acoustic|acústic|performance|behind|making of|teaser|trailer", RegexOption.IGNORE_CASE) to 20,
+            Regex("vertical", RegexOption.IGNORE_CASE) to 10,
+        )
+        fun score(x: Res): Int {
+            val t = x.s("name")
+            var sc = KIND.filter { it.first.containsMatchIn(t) }.sumOf { it.second }
+            if (Regex("official (music )?video|video oficial|videoclip oficial", RegexOption.IGNORE_CASE).containsMatchIn(t)) sc -= 5
+            if (name.isNotEmpty() && t.lowercase().replace(Regex("\\s*[(\\[].*$"), "").trim() != name) sc += 3
+            return sc
+        }
+        return list.filter { it.isVideo }.withIndex().sortedWith(compareBy({ score(it.value) }, { it.index })).firstOrNull()?.value
+    }
+
     // ---------------------------------------------------------------- the screen
 
     fun build(s: Screen) {
@@ -392,6 +514,9 @@ object NowPlaying {
             foot.addView(pr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(26f) })
         }
 
+        // the "Cover | Video" switch, when the song has a music video
+        val sw = Switch(c)
+        sw.visibility = View.INVISIBLE
         val clock = text(30f, 500, Theme.white(.8f))
         if (std) clock.visibility = View.GONE
         val empty = text(36f, 400, Theme.white(.5f)).apply { text = t("Сейчас ничего не играет"); gravity = Gravity.CENTER }
@@ -415,6 +540,8 @@ object NowPlaying {
             })
             page.addView(clock, FrameLayout.LayoutParams(-2, -2, Gravity.END).apply { rightMargin = ui(56f); topMargin = ui(48f) })
         }
+        if (std) page.addView(sw, FrameLayout.LayoutParams(cs, -2).apply { leftMargin = cl; topMargin = ct - ui(96f) })
+        else page.addView(sw, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = (W * .585f).roundToInt(); topMargin = ui(34f) })
         page.addView(empty, FrameLayout.LayoutParams(-1, -1))
         s.page.addView(page, LinearLayout.LayoutParams(-1, Theme.screenH))
 
@@ -498,6 +625,7 @@ object NowPlaying {
             foot.animate().alpha(0f).translationY(u(26f)).setDuration(900).withEndAction { if (idle) foot.visibility = View.INVISIBLE }.start()
             clock.animate().alpha(0f).setDuration(900).start()
             scrimB.animate().alpha(0f).setDuration(900).start()
+            if (sw.visibility == View.VISIBLE) sw.animate().alpha(0f).setDuration(900).withEndAction { if (idle) sw.visibility = View.INVISIBLE }.start()
             if (FocusPath.inside(s.el)) Tv.focus(bPlay)
         }
         fun wake() {
@@ -506,6 +634,7 @@ object NowPlaying {
             foot.animate().alpha(1f).translationY(0f).setDuration(450).setInterpolator(android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)).start()
             clock.animate().alpha(1f).setDuration(450).start()
             scrimB.animate().alpha(1f).setDuration(450).start()
+            if (video != null) { sw.visibility = View.VISIBLE; sw.animate().alpha(1f).setDuration(450).start() }
             lastFill = -1f; paintProgress()
             Async.cancel(idleTimer)
             idleTimer = Async.later(if (Tv.cur === pr) 15000 else CHROME_MS) { goIdle() }
@@ -555,6 +684,17 @@ object NowPlaying {
 
         // ---- the catalogue's view of the song playing (for "•••")
         var songInfo: Triple<Res?, Res?, List<Res>>? = null
+        var video: Res? = null
+        sw.onOk = ok@{
+            val v = video ?: return@ok
+            val snap = P.snapshot()
+            sw.setVideo(true, true)
+            Async.later(300) {
+                Tv.open("video", mapOf("item" to v, "resume" to snap))
+                Async.later(900) { Tv.toast(t("«Назад» — вернуться к песне")) }
+                Async.later(600) { sw.setVideo(false, false) }
+            }
+        }
         bMore.onOk = more@{
             val np = P.item ?: return@more
             val items = ArrayList<Tv.MenuItem>()
@@ -651,9 +791,15 @@ object NowPlaying {
             if (favId.isNotEmpty()) Actions.isFavorite(favId).then { on -> if (itemKey == key) bFav.on = on }
             songInfo = null
             val id = favId
-            if (id.isNotEmpty()) Api.get("/v1/catalog/{sf}/songs/$id", linkedMapOf("include" to "albums,artists"), 30 * 60_000L).then { r ->
-                val d = Res.data(r).firstOrNull()
-                if (itemKey == key) songInfo = Triple(d, d?.rel("albums")?.firstOrNull(), d?.rel("artists") ?: emptyList())
+            video = null
+            sw.visibility = View.INVISIBLE
+            sw.setVideo(false, false)
+            if (id.isNotEmpty()) {
+                Api.get("/v1/catalog/{sf}/songs/$id", linkedMapOf("include" to "albums,artists"), 30 * 60_000L).then { r ->
+                    val d = Res.data(r).firstOrNull()
+                    if (itemKey == key) songInfo = Triple(d, d?.rel("albums")?.firstOrNull(), d?.rel("artists") ?: emptyList())
+                }
+                Task.run { findVideo(id, x) }.then { v -> if (itemKey == key && v != null) { video = v; sw.visibility = if (idle) View.INVISIBLE else View.VISIBLE } }
             }
         }
 
@@ -705,6 +851,7 @@ object NowPlaying {
                 foot.animate().cancel(); foot.alpha = 0f; foot.translationY = u(26f); foot.visibility = View.INVISIBLE
                 clock.alpha = 0f
                 scrimB.alpha = 0f
+                sw.alpha = 0f; sw.visibility = View.INVISIBLE
                 Tv.focus(bPlay)
             } else wake()
             if (!FocusPath.inside(s.el)) { if (Tv.inNav()) s.focusEl = bPlay else Tv.focus(bPlay) }

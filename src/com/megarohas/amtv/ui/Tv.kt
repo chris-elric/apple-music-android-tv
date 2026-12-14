@@ -150,7 +150,7 @@ object Tv {
 
     fun inNav(v: View? = cur): Boolean = v != null && FocusTree.contains(nav, v)
     fun active(): Screen? = tab?.let { stacks[it]?.lastOrNull() }
-    private fun menuOpen() = layer.visibility == View.VISIBLE
+    fun menuOpen() = layer.visibility == View.VISIBLE
 
     fun focus(el: FItem?) {
         if (el == null) return

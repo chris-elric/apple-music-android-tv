@@ -184,7 +184,6 @@ object Basic {
     }
 
     fun register() {
-        Tv.builders["video"] = { later(it, t("Клипы"), 4) }
         Tv.builders["settings"] = ::settings
         Tv.builders["signin"] = ::signin
     }
