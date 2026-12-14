@@ -363,7 +363,12 @@ object Lyrics {
         fun missing(res: Result) = (wantTr && res.lines.none { it.tr.isNotEmpty() }) || (wantRm && res.lines.none { it.rm.isNotEmpty() })
         // a song of the user's library (an upload has no catalogue twin): the library's own words first
         val paths = ArrayList<String>()
-        if (r.libId.isNotEmpty()) paths.add("/v1/me/library/songs/${r.libId}/")
+        if (r.libId.isNotEmpty()) {
+            // the words the user set on a library song in Apple Music: asked for under the library id, by both
+            // the library's path and the catalogue's (the one MusicKit's song id led the old page to)
+            paths.add("/v1/me/library/songs/${r.libId}/")
+            paths.add("/v1/catalog/{sf}/songs/${r.libId}/")
+        }
         for (id in ids.take(5)) paths.add("/v1/catalog/{sf}/songs/$id/")
         for (base in paths) {
             for (kind in listOf("syllable-lyrics", "lyrics")) {

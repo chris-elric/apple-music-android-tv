@@ -190,7 +190,7 @@ object Tv {
         var p = el.parent
         while (p is ViewGroup && p !== root) {
             if (p !is Viewport) { p.clipChildren = false; p.clipToPadding = false }
-            if (p is Viewport && p.clipChildren) break
+            if (p is Viewport && p.clips) break
             p = p.parent
         }
     }

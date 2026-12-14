@@ -37,6 +37,12 @@ object Glass {
     /** The two strengths, in CSS px: a surface takes the one nearest its own blur. */
     const val LIGHT_CSS = 20f
     const val HEAVY_CSS = 38f
+    /**
+     * How strong the page's blur(N px) really looked on the TV: its WebView drew the backdrop far less blurred than
+     * N px (through the tab bar the buildings of a video stayed recognisable, through the player's panel the
+     * lyrics stayed readable) — about a tenth. That light blur over the moving picture is what read as liquid glass.
+     */
+    const val STRENGTH = .1f
 
     @Volatile var light: Bitmap? = null
         private set
@@ -123,8 +129,8 @@ object Glass {
         busy = true
         val dens = Theme.density
         worker.execute {
-            val l = blurred(px, w, h, LIGHT_CSS * dens / S)
-            val hv = blurred(px, w, h, HEAVY_CSS * dens / S)
+            val l = blurred(px, w, h, LIGHT_CSS * STRENGTH * dens / S)
+            val hv = blurred(px, w, h, HEAVY_CSS * STRENGTH * dens / S)
             main.post {
                 busy = false
                 light = l; heavy = hv
@@ -198,7 +204,7 @@ object Glass {
  */
 internal object Gpu {
     val ok = android.os.Build.VERSION.SDK_INT >= 31
-    const val K = 4f                                            // the picture at a quarter size (blurred anyway)
+    const val K = 2f                                            // the picture at half size (the blur is light: no less)
     private const val MIN_GAP = 50L                             // at most 20 new pictures a second
     private var lastRec = 0L
     private var trailing = false
@@ -216,7 +222,7 @@ internal object Gpu {
 
     private fun blurNode(name: String, css: Float): android.graphics.RenderNode {
         val n = android.graphics.RenderNode(name)
-        val sigma = css * Theme.density / K
+        val sigma = css * Theme.density * Glass.STRENGTH / K
         val r = max(.5f, (sigma - .5f) / .57735f)
         n.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP))
         return n

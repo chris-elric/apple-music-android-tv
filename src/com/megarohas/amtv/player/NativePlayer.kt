@@ -125,6 +125,7 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
     /** The last song's file when Apple gave no HLS stream for it (a song the user uploaded to their library). */
     @Volatile private var lastDirectAudio: String? = null
     @Volatile private var lastWebPlaybackError: String = ""
+    @Volatile private var entryLyrics: String? = null
 
     // Playback statistics (Settings → Playback statistics): what is really playing, sent to the page.
     private var streamSource = ""
@@ -495,6 +496,7 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
                             lastAdamId = id
                             sink.onVideoMode(false)
                             startDirect(direct, devToken, userToken)
+                            entryLyrics?.let { sink.onEvent(JSONObject().put("type", "lyrics").put("id", id).put("text", it).toString()) }
                         }
                         return@execute
                     }
@@ -1011,6 +1013,17 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
             // a cloud upload: MusicKit plays assets[0] as it is (or the entry's own URL)
             lastDirectAudio = assets?.optJSONObject(0)?.optString("URL")?.takeIf { it.startsWith("http") }
                 ?: entry.optString("URL").takeIf { it.startsWith("http") }
+        }
+        if (isLibrary) {
+            // a library song's own words, if Apple sends them with it (Get Info → Lyrics in Apple Music)
+            entryLyrics = null
+            val keys = entry.keys().asSequence().toList()
+            diag("AUD_KEYS", keys.joinToString(","))
+            for (k in keys) if (k.contains("lyric", true)) {
+                val v = entry.opt(k)
+                val txt = when (v) { is String -> v; is JSONObject -> v.optString("text").ifEmpty { v.optString("lyrics") }; else -> "" }
+                if (txt.length > 20) { entryLyrics = txt; break }
+            }
         }
         if (isLibrary) diag("AUD_ASSETS", "lib=$adamId assets=[" + (assets?.let { arr -> (0 until arr.length()).joinToString(",") { i -> arr.optJSONObject(i)?.optString("flavor", "?") ?: "?" } } ?: "") + "] hls=" + entry.has("hls-playlist-url") + " file=" + (lastDirectAudio != null))
         val fallback = if (entry.has("hls-playlist-url")) entry.optString("hls-playlist-url", "") else firstM3u8

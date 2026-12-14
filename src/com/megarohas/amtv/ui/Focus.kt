@@ -206,6 +206,24 @@ internal object FocusTree {
  * (match_parent) get exactly it; the box itself is as tall as its parent allows, or [maxH], or its content.
  */
 open class Viewport(c: Context, var maxH: Int = Int.MAX_VALUE) : android.widget.FrameLayout(c) {
+    /**
+     * Whether it cuts what runs past its edges (`overflow: hidden`). Done with its outline, not clipChildren:
+     * clipChildren cuts every child to the child's own box, which squared off the soft shadows drawn around
+     * covers, cards and buttons inside it.
+     */
+    var clips = true
+        private set
+
+    init {
+        outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+        clipChildren = true
+    }
+
+    override fun setClipChildren(clip: Boolean) {
+        clips = clip
+        super.setClipChildren(false)
+        clipToOutline = clip
+    }
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val wMode = MeasureSpec.getMode(wSpec); val wSize = MeasureSpec.getSize(wSpec)
         val innerW = (wSize - paddingLeft - paddingRight).coerceAtLeast(0)

@@ -62,6 +62,30 @@ object Shadows {
     }
 
     private val drawP = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val freed = java.util.Collections.newSetFromMap(WeakHashMap<View, Boolean>())
+
+    /**
+     * Lets [v]'s shadow reach outside its box: every parent up to the scrolling area stops cutting its children
+     * to their boxes, and a fade (alpha) is applied per drawing instead of through a layer the size of the box —
+     * both squared the shadows off (the tab bar hiding, the album cover, the Cover|Video switch).
+     */
+    fun free(v: View) {
+        v.setHasOverlappingRendering(false)
+        if (!freed.add(v)) return
+        fun up() {
+            var p = v.parent
+            while (p is android.view.ViewGroup) {
+                if (p is Viewport) break
+                p.clipChildren = false; p.clipToPadding = false
+                p = p.parent
+            }
+        }
+        if (v.isAttachedToWindow) up()
+        v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(x: View) = up()
+            override fun onViewDetachedFromWindow(x: View) {}
+        })
+    }
 
     /** Draws [s] for a shape at [box] with [alpha] multiplied in. */
     fun draw(cv: Canvas, box: Rect, radius: Float, s: ShadowSpec, alpha: Float) {
@@ -143,12 +167,14 @@ fun shaded(v: View, inner: Drawable?, radius: Float, rest: ShadowSpec?, focus: S
     val s = Shade.of(v, radius, rest, focus)
     v.outlineProvider = null
     v.background = ShadeDrawable(s, inner)
+    Shadows.free(v)
     return s
 }
 
 /** A view that only draws a [Shade] under a sibling's box (cards: the artwork clips itself to its shape). */
 class ShadeView(c: android.content.Context) : View(c) {
     var shade: Shade? = null
+        set(v) { field = v; Shadows.free(this) }
     private val box = Rect()
     init { outlineProvider = null }
     override fun onDraw(cv: Canvas) {
