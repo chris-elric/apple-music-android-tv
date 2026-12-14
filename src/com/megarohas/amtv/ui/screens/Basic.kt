@@ -113,9 +113,6 @@ object Basic {
     }
 
     fun register() {
-        Tv.builders["library"] = { later(it, t("Медиатека"), 2) }
-        Tv.builders["search"] = { later(it, t("Поиск"), 2) }
-        Tv.builders["artist"] = { s -> s.full = true; later(s, (s.params["item"] as? com.megarohas.amtv.data.Res)?.title ?: "", 2) }
         Tv.builders["video"] = { later(it, t("Клипы"), 4) }
         Tv.builders["settings"] = ::settings
         Tv.builders["signin"] = ::signin

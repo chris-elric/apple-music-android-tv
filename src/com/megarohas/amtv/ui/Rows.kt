@@ -190,7 +190,8 @@ class SpotCard(c: Context) : FItem(c) {
  * Focus: warm white, black text. The playing song is marked with a dot and bold title.
  */
 class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Boolean = false, subLine: Boolean = true,
-              album: Boolean = false, pop: Boolean? = null) : FRow(c) {
+              album: Boolean = false, pop: Boolean? = null, private val ownRow: Boolean = true) : FRow(c) {
+    override val isRow: Boolean get() = ownRow
     private val title = label(item.title, 14f, 400, Theme.TEXT)
     private val sub = label(listOfNotNull(item.s("artistName").ifEmpty { null }, if (album) item.s("albumName").ifEmpty { null } else null).joinToString(" — "), 11.5f, 400, Theme.white(.6f))
     private val n = label((item.a.optInt("trackNumber", 0).takeIf { it > 0 } ?: (i + 1)).toString(), 13f, 400, Theme.white(.5f))
@@ -241,6 +242,8 @@ class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Bool
     }
 
     companion object {
+        private val marked = java.util.WeakHashMap<Screen, Boolean>()
+
         /** Mark the playing track in every list of a screen (by id and catalogue id), now and on every change. */
         fun markNow(s: Screen) {
             val upd = {
@@ -253,7 +256,7 @@ class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Bool
                 }
                 walk(s.page)
             }
-            s.off.add(Playback.on(Playback.Ev.ITEM, upd))
+            if (marked.put(s, true) == null) s.off.add(Playback.on(Playback.Ev.ITEM, upd))
             upd()
         }
     }

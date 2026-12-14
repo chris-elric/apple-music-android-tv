@@ -4,6 +4,8 @@ PKG       := com.chriselric.encore
 SDK       ?= $(HOME)/Library/Android/sdk
 BT        ?= $(SDK)/build-tools/36.0.0
 PLATFORM  ?= $(SDK)/platforms/android-36/android.jar
+# R8=1: R8 (shrink + optimise, tools/r8-rules.pro) instead of a plain d8. R8 ships inside build-tools' d8.jar.
+R8        ?=
 KEYSTORE  ?= $(HOME)/.android/debug.keystore
 JAVA_HOME ?= $(shell /usr/libexec/java_home -v 17)
 export JAVA_HOME
@@ -81,6 +83,7 @@ $(DEPS_DIR)/.done: Makefile $(wildcard $(LIBS_DIR)/*.aar) $(wildcard $(LIBS_DIR)
 	  [ -f "$$a" ] || continue; \
 	  base="$$(basename "$$a" .aar)"; \
 	  unzip -qo -j "$$a" classes.jar -d "$(DEPS_DIR)" && mv "$(DEPS_DIR)/classes.jar" "$(DEPS_DIR)/$$base.jar"; \
+	  if unzip -qo -j "$$a" proguard.txt -d "$(DEPS_DIR)" 2>/dev/null; then mv "$(DEPS_DIR)/proguard.txt" "$(DEPS_DIR)/$$base.pro"; fi; \
 	  unzip -qo "$$a" 'jni/*' -d "$(DEPS_DIR)" 2>/dev/null || true; \
 	done
 	touch $@
@@ -101,14 +104,21 @@ rust/out/.done: $(RUST_SRC)
 rust-test:
 	cargo test --manifest-path rust/encore-core/Cargo.toml
 
-$(APK): $(DEPS_DIR)/.done rust/out/.done AndroidManifest.xml $(SRC) $(RES) $(ASSETS) tools/build-js.mjs
+D8_STEP = $(BT)/d8 --release --min-api 29 --lib $(PLATFORM) --output $(B) $$(find $(B)/classes -name '*.class') $$JARS \
+	  $(if $(strip $(KT_SRC)),$(KOTLIN_STDLIB))
+R8_STEP = (cd $(B)/classes && zip -qr ../app-classes.jar .); \
+	java -Xmx3g -cp $(BT)/lib/d8.jar com.android.tools.r8.R8 --release --min-api 29 --lib $(PLATFORM) --output $(B) \
+	  --pg-conf tools/r8-rules.pro --pg-conf $(B)/aapt-rules.pro $$(for f in $(DEPS_DIR)/*.pro; do [ -f "$$f" ] && printf -- '--pg-conf %s ' "$$f"; done) \
+	  $(B)/app-classes.jar $$JARS $(if $(strip $(KT_SRC)),$(KOTLIN_STDLIB))
+
+$(APK): $(DEPS_DIR)/.done tools/r8-rules.pro rust/out/.done AndroidManifest.xml $(SRC) $(RES) $(ASSETS) tools/build-js.mjs
 	rm -rf $(B) && mkdir -p $(B)/classes
 	# The scripts minified and the translations split per language (tools/build-js.mjs), then the resources.
 	cp -R res $(B)/res && rm -rf $(B)/res/raw && node tools/build-js.mjs res/raw $(B)/res/raw
 	$(BT)/aapt2 compile --dir $(B)/res -o $(B)/res.zip
 	sed $(if $(DEV),'s|android:label="@string/app_name"|android:label="$(DEV_LABEL)"|','') AndroidManifest.xml > $(B)/AndroidManifest.xml
 	$(BT)/aapt2 link -I $(PLATFORM) --manifest $(B)/AndroidManifest.xml --rename-manifest-package $(PKG) \
-		-A assets -o $(B)/app.unsigned.apk $(B)/res.zip
+		-A assets -o $(B)/app.unsigned.apk $(B)/res.zip $(if $(R8),--proguard $(B)/aapt-rules.pro)
 	# Kotlin (with any Java beside it), then javac for the Java files against the Kotlin classes, then d8.
 	set -e; JARS=$$(find $(DEPS_DIR) -maxdepth 1 -name '*.jar' | tr '\n' ' '); \
 	CP=$$(echo "$$JARS" | tr ' ' ':' | sed 's/:$$//'); \
@@ -120,8 +130,7 @@ $(APK): $(DEPS_DIR)/.done rust/out/.done AndroidManifest.xml $(SRC) $(RES) $(ASS
 	  javac -source 8 -target 8 -parameters -Xlint:-options -encoding UTF-8 \
 	    -bootclasspath $(PLATFORM):$(BT)/core-lambda-stubs.jar -classpath "$$CP:$(KOTLIN_STDLIB):$(B)/classes" -d $(B)/classes $(JAVA_SRC); \
 	fi; \
-	$(BT)/d8 --release --min-api 29 --lib $(PLATFORM) --output $(B) $$(find $(B)/classes -name '*.class') $$JARS \
-	  $(if $(strip $(KT_SRC)),$(KOTLIN_STDLIB))
+	$(if $(R8),$(R8_STEP),$(D8_STEP))
 	cd $(B) && zip -q app.unsigned.apk classes*.dex
 	# Native libraries: FFmpeg (from the decoder AAR) and libencore.so (Rust), stored uncompressed.
 	mkdir -p $(B)/lib

@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
  * artist seen before shows theirs at once, and served to the page as https://music.apple.com/amtv/img/<name>.
  */
 class Logos(ctx: Context) {
+
     private val dir = File(ctx.cacheDir, "logos").apply { mkdirs() }
     private val pool = Executors.newFixedThreadPool(2)
 
@@ -103,6 +104,13 @@ class Logos(ctx: Context) {
 
     private fun url(name: String) = "https://music.apple.com/amtv/img/$name"
 
+    /** The file behind a [request] answer's src when the logo was kept here (null: a remote address). */
+    fun file(src: String): File? {
+        val p = "https://music.apple.com/amtv/img/"
+        if (!src.startsWith(p)) return null
+        return File(dir, src.substring(p.length).substringBefore('?')).takeIf { it.isFile }
+    }
+
     /** The picture at most [maxW] px wide (exactly that when it is wider), as ARGB_8888; null if it can't be read. */
     private fun decode(bytes: ByteArray, maxW: Int): Bitmap? {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -138,9 +146,11 @@ class Logos(ctx: Context) {
         return NativeCache.serve(File(dir, name), mime, null)
     }
 
-    private companion object {
-        const val TAG = "amtv.logo"
-        const val MEMO_MS = 7L * 24 * 3600 * 1000
-        const val BUDGET = 40L * 1024 * 1024
+    companion object {
+        /** The app's one instance (the native interface asks it directly). */
+        var shared: Logos? = null
+        private const val TAG = "amtv.logo"
+        private const val MEMO_MS = 7L * 24 * 3600 * 1000
+        private const val BUDGET = 40L * 1024 * 1024
     }
 }

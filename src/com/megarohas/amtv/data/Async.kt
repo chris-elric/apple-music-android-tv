@@ -94,7 +94,9 @@ class Task<T> private constructor() {
 object Async {
     private val mainH = Handler(Looper.getMainLooper())
     private val n = AtomicInteger()
-    private val pool = Executors.newFixedThreadPool(6, ThreadFactory { r -> Thread(r, "amtv-io-" + n.incrementAndGet()).apply { isDaemon = true } })
+    // Not a fixed pool: background work waits on other background work (a screen's fetch awaits its API calls), and
+    // a fixed number of threads could all end up waiting on tasks queued behind them. Idle threads are reused.
+    private val pool = Executors.newCachedThreadPool(ThreadFactory { r -> Thread(r, "amtv-io-" + n.incrementAndGet()).apply { isDaemon = true } })
 
     fun io(fn: () -> Unit) { pool.execute(fn) }
     fun main(fn: () -> Unit) { if (Looper.myLooper() == Looper.getMainLooper()) fn() else mainH.post(fn) }

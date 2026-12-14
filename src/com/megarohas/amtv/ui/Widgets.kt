@@ -369,6 +369,8 @@ class TickView(c: Context) : View(c) {
 
 /** `.btn` (white "red" variant for the main action): icon + word, pill; focus white, scale 1.08. */
 open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean) : FRow(c) {
+    /** Buttons sit side by side in a row of their own (`.btns.row`). */
+    override val isRow: Boolean get() = false
     protected val box = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
     protected val ic = iconName?.let { icon(it, 16f, if (primary) Color.BLACK else Theme.TEXT) }
     protected val tv = label(text, 14f, 600, if (primary) Color.BLACK else Theme.TEXT)
@@ -395,8 +397,12 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
  * The buttons over a list (`.btns.acts`): Play keeps its word; the others are round icons whose label opens to its
  * own width when focused (.26 s), growing in the row (no scale), so neighbours move along with it.
  */
-class IcoBtn(c: Context, iconName: String, text: String, val primary: Boolean = false) : FItem(c) {
-    private val box = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boolean = false) : FItem(c) {
+    protected val box = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+    /** The widest the label opens (the Find button's query: 160). */
+    var maxLabel = Int.MAX_VALUE
+    /** The label stays open without focus (a Find button holding a query). */
+    var pinned = false
     private val ic = icon(iconName, if (primary) 16f else 17f, if (primary) Color.BLACK else Theme.TEXT)
     val tv = label(text, 14f, 600, if (primary) Color.BLACK else Theme.TEXT)
     private var anim: ValueAnimator? = null
@@ -410,11 +416,11 @@ class IcoBtn(c: Context, iconName: String, text: String, val primary: Boolean = 
         background = round(if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
     }
 
-    fun setText(s: String) { tv.text = s; if (focused) open(true, false) }
+    fun setText(s: String) { tv.text = s; if (!primary) open(focused || pinned, false) }
 
-    private fun open(on: Boolean, animate: Boolean = true) {
+    protected fun open(on: Boolean, animate: Boolean = true) {
         val lp = tv.layoutParams as LinearLayout.LayoutParams
-        val target = if (on) Math.ceil(tv.paint.measureText(tv.text.toString()).toDouble()).toInt() else 0
+        val target = if (on) minOf(maxLabel, Math.ceil(tv.paint.measureText(tv.text.toString()).toDouble()).toInt()) else 0
         val fromW = if (lp.width < 0) tv.width else lp.width
         val fromM = lp.marginStart
         val toM = if (on) dp(8) else 0
@@ -451,7 +457,7 @@ class IcoBtn(c: Context, iconName: String, text: String, val primary: Boolean = 
                 start()
             }
             box.setPadding(if (on) dp(18) else dp(16), 0, if (on) dp(22) else dp(16), 0)
-        } else open(on)
+        } else open(on || pinned)
         background = round(if (on) Color.WHITE else if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)
         val fg = if (on || primary) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)

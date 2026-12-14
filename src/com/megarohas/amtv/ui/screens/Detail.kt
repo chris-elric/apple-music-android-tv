@@ -12,6 +12,8 @@ import com.megarohas.amtv.data.t
 import com.megarohas.amtv.ui.Actions
 import com.megarohas.amtv.ui.ArtView
 import com.megarohas.amtv.ui.Common
+import com.megarohas.amtv.ui.FindBtn
+import com.megarohas.amtv.ui.filterRows
 import com.megarohas.amtv.ui.FItem
 import com.megarohas.amtv.ui.IcoBtn
 import com.megarohas.amtv.ui.Playback
@@ -62,8 +64,8 @@ object Detail {
         }
     }
 
-    /** The buttons over a list: Play, Shuffle, Artist (when known), Description (when there is one), More. */
-    fun actions(x: Res, artist: Res?, side: Side?): RowLayout {
+    /** The buttons over a list: Play, Shuffle, Artist (when known), Find (over [list]), Description (when there is one), More. */
+    fun actions(x: Res, artist: Res?, side: Side?, list: LinearLayout? = null, onFind: ((String) -> Unit)? = null): RowLayout {
         val row = RowLayout(Tv.act).apply {
             clipChildren = false
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -74,6 +76,7 @@ object Detail {
         add(IcoBtn(Tv.act, "play", t("Слушать"), primary = true).apply { onOk = { Actions.play(x) } })
         add(IcoBtn(Tv.act, "shuffle", t("Перемешать")).apply { onOk = { Actions.play(x, shuffle = true) } })
         if (artist != null) add(IcoBtn(Tv.act, "person", t("Артист")).apply { onOk = { Tv.open("artist", mapOf("item" to artist)) } })
+        if (list != null) add(FindBtn(Tv.act) { q -> filterRows(list, q); onFind?.invoke(q) })
         side?.sheet?.let { sh -> add(IcoBtn(Tv.act, "info", t("Описание")).apply { onOk = sh; tag = "info" }) }
         add(IcoBtn(Tv.act, "more", t("Ещё")).apply { onOk = { Actions.itemMenu(x) } })
         return row
@@ -115,7 +118,8 @@ object Detail {
             val lib = d.libAlbum
             if (lib != null) {
                 val rows = d.libTracks.mapIndexed { i, t -> SongRow(Tv.act, t, i, num = true, subLine = false).apply { onOk = { Actions.playSongs(d.libTracks, i) }; onHold = { Actions.itemMenu(t) } } }
-                return@load listOf(actions(lib, null, side), list(rows))
+                val l = list(rows)
+                return@load listOf(actions(lib, null, side, l), l)
             }
             val album = d.album!!
             val a = album.a
@@ -132,13 +136,14 @@ object Detail {
                 SongRow(Tv.act, t, i, num = true, subLine = t.s("artistName") != a.optString("artistName"), pop = t.a.optDouble("popularity", -1.0) >= cut)
                     .apply { onOk = { Actions.playSongs(d.tracks, i) }; onHold = { Actions.itemMenu(t) } }
             }
-            val btns = actions(album, artist, side)
+            val listEl = list(rows)
+            val btns = actions(album, artist, side, listEl)
             if (Res.fullNotes(a).isEmpty()) askNotes(s, side, album, btns)
             val vids = LinkedHashMap<String, Res>()
             for (v in d.videos + (d.views["related-videos"] ?: emptyList())) vids.putIfAbsent(v.id, v)
             SongRow.markNow(s)
             listOf(
-                btns, list(rows),
+                btns, listEl,
                 Common.shelf(t("Клипы"), vids.values.toList(), 220, 124),
                 Common.shelf(t("Ещё от ") + a.optString("artistName"), d.views["more-by-artist"] ?: emptyList()),
                 Common.shelf(t("Другие версии"), d.views["other-versions"] ?: emptyList()),
@@ -200,13 +205,14 @@ object Detail {
             fun row(t: Res, i: Int) = SongRow(Tv.act, t, i, art = true, album = true).apply { onOk = { Actions.playSongs(d.tracks, i) }; onHold = { Actions.itemMenu(t) } }
             d.tracks.forEachIndexed { i, t -> listEl.addView(row(t, i), LinearLayout.LayoutParams(-1, -2)) }
             SongRow.markNow(s)
-            if (d.next != null) more(s, d, listEl, ::row, ::count)
-            listOf(actions(d.pl, null, side), listEl)
+            var query = ""
+            if (d.next != null) more(s, d, listEl, ::row, ::count) { if (query.isNotEmpty()) filterRows(listEl, query) }
+            listOf(actions(d.pl, null, side, listEl) { q -> query = q }, listEl)
         }
     }
 
     /** The rest of a long playlist, a page every 60 ms, rows appended; stops when the screen closes. */
-    private fun more(s: Screen, d: PlaylistData, listEl: LinearLayout, row: (Res, Int) -> View, count: () -> Unit) {
+    private fun more(s: Screen, d: PlaylistData, listEl: LinearLayout, row: (Res, Int) -> View, count: () -> Unit, added: () -> Unit) {
         var guard = 0
         fun step() {
             val n = d.next
@@ -216,8 +222,11 @@ object Detail {
                 val from = d.tracks.size
                 d.tracks.addAll(add)                                    // the same list: the queue sees every song
                 d.next = r.optString("next").takeIf { it.isNotEmpty() }
-                add.forEachIndexed { k, t -> listEl.addView(row(t, from + k), LinearLayout.LayoutParams(-1, -2)) }
+                // new rows go before a "nothing found" line, and follow the filter being typed
+                val at = (0 until listEl.childCount).firstOrNull { listEl.getChildAt(it).tag == "nofind" } ?: listEl.childCount
+                add.forEachIndexed { k, t -> listEl.addView(row(t, from + k), at + k, LinearLayout.LayoutParams(-1, -2)) }
                 count()
+                added()
                 Async.later(60) { step() }
             }.catch { d.next = null; count() }
         }

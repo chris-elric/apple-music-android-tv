@@ -51,6 +51,8 @@ interface Row {
     val track: Track? get() = null
     /** Rows that land 12 dp from the top when they get focus (data-snap). */
     val snap: Boolean get() = isShelf
+    /** False for an item that is a row on its own elsewhere but sits inside another row here (two columns). */
+    val isRow: Boolean get() = true
 }
 
 /** A plain row container (horizontal or vertical layout of items). */
@@ -140,7 +142,7 @@ internal object FocusTree {
         val out = ArrayList<View>()
         fun walk(v: View) {
             if (v.visibility != View.VISIBLE) return
-            if (v is Row && (v is FItem || focusables(v).isNotEmpty())) out.add(v)
+            if (v is Row && v.isRow && (v is FItem || focusables(v).isNotEmpty())) out.add(v)
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
         walk(scope)
@@ -150,7 +152,7 @@ internal object FocusTree {
     fun rowOf(v: View?): View? {
         var p: View? = v
         while (p != null) {
-            if (p is Row) return p
+            if (p is Row && p.isRow) return p
             p = p.parent as? View
         }
         return null

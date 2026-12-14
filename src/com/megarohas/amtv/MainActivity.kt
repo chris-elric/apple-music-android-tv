@@ -47,6 +47,9 @@ import com.megarohas.amtv.data.Res
 import com.megarohas.amtv.data.Session
 import com.megarohas.amtv.data.t
 import com.megarohas.amtv.media.Logos
+import com.megarohas.amtv.ui.Keyboard
+import com.megarohas.amtv.ui.screens.Artist
+import com.megarohas.amtv.ui.screens.Library
 import com.megarohas.amtv.media.MotionClips
 import com.megarohas.amtv.player.NativePlayer
 import com.megarohas.amtv.ui.Playback
@@ -114,7 +117,8 @@ class MainActivity : Activity() {
         Images.init(this)
         Session.load()
         scripts = Scripts(this, ::res)
-        intercept = Intercept(assets, MotionClips(this), Logos(this))
+        val logos = Logos(this).also { Logos.shared = it }
+        intercept = Intercept(assets, MotionClips(this), logos)
 
         root = FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
@@ -141,7 +145,7 @@ class MainActivity : Activity() {
         player.updateAudioSettings(Prefs.bool("atmos"), Prefs.str("audioQuality"))
         Prefs.listen { k -> if (k == "atmos" || k == "audioQuality") player.updateAudioSettings(Prefs.bool("atmos"), Prefs.str("audioQuality")) }
         wirePlayback()
-        Editorial.register(); Detail.register(); NowPlaying.register(); Basic.register()
+        Editorial.register(); Detail.register(); NowPlaying.register(); Basic.register(); Library.register(); Artist.register()
         Basic.authorize = { authorize() }
         Basic.signOut = { signOut() }
         Basic.restart = { recreate() }
@@ -474,6 +478,15 @@ class MainActivity : Activity() {
                     if (p != null) { if (p.canGoBack()) p.goBack() else closePopup(p) } else { showSite(false); Tv.signin() }
                 }
                 return true
+            }
+            return super.dispatchKeyEvent(e)
+        }
+        // Typing in a field: ↑ ↓ and Back still belong to the interface (they leave the field); the rest is the field's.
+        if (Keyboard.field != null) {
+            val down = e.action == KeyEvent.ACTION_DOWN
+            when (k) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) Tv.key(if (k == KeyEvent.KEYCODE_DPAD_UP) "up" else "down"); return true }
+                KeyEvent.KEYCODE_BACK -> { if (!down && !e.isCanceled) Tv.key("back"); return true }
             }
             return super.dispatchKeyEvent(e)
         }
