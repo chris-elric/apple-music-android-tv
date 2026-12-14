@@ -124,6 +124,7 @@ object Tv {
         act = a
         root = FrameLayout(a)
         root.setBackgroundColor(Theme.BASE)
+        root.clipChildren = false          // the tab bar's soft shadow reaches below the bar's own 64 dp
         tintView = TintView(a)
         nav = NavBar(a)
         stage = FrameLayout(a)

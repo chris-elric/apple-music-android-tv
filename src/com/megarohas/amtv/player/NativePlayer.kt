@@ -124,6 +124,7 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
     @Volatile private var lastVideoAltUrl: String? = null
     /** The last song's file when Apple gave no HLS stream for it (a song the user uploaded to their library). */
     @Volatile private var lastDirectAudio: String? = null
+    @Volatile private var lastWebPlaybackError: String = ""
 
     // Playback statistics (Settings → Playback statistics): what is really playing, sent to the page.
     private var streamSource = ""
@@ -457,6 +458,7 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
                 audioQuality = quality
 
                 // 1) The standard Widevine HLS stream from webPlayback (also the safe fallback)
+                lastWebPlaybackError = ""
                 val standardUrl = resolveWebPlayback(id, catalogId, isLibrary, devToken, userToken, false, quality)
                 val standardKeys = if (standardUrl != null) Keys.collectWidevineKeyUris(standardUrl, devToken, userToken) else emptyList()
                 val standardKeyUri = standardKeys.firstOrNull()
@@ -497,7 +499,7 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
                     }
                     Log.w(TAG, "No playable HLS stream for song $id")
                     diag("AUDIO_NONE", "id=$id lib=$isLibrary: webPlayback sin ningún stream")
-                    sink.onEvent("{\"type\":\"error\",\"reason\":\"nostream\"}")
+                    sink.onEvent(JSONObject().put("type", "error").put("reason", "nostream").put("message", "webPlayback: " + lastWebPlaybackError.ifEmpty { "sin stream" }).toString())
                     return@execute
                 }
                 val fallback = if (standardUrl != null && standardUrl != primaryUrl) standardUrl else null
@@ -929,7 +931,13 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
         }
         val resp = AppleHttp.postJson(WEB_PLAYBACK_URL, body, devToken, userToken)
         val songList = resp.optJSONArray("songList")
-        if (songList == null || songList.length() == 0) return null
+        if (songList == null || songList.length() == 0) {
+            // what Apple said instead (failureType / customerMessage), shown to the user for a library song
+            lastWebPlaybackError = listOf(resp.optString("failureType"), resp.optString("customerMessage"), resp.optString("dialog").take(80))
+                .filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { resp.toString().take(120) }
+            diag("WEBPLAYBACK", "id=$adamId lib=$isLibrary sin songList: $lastWebPlaybackError")
+            return null
+        }
         val entry = songList.getJSONObject(0)
 
         if (isVideo) {
