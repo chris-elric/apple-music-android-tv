@@ -12,7 +12,7 @@ object Prefs {
     val DEF: Map<String, Any> = linkedMapOf(
         "mxm" to "", "extra" to "none", "trlang" to "es", "delay" to 0, "explicit" to true, "anim" to true, "full" to true,
         "atmos" to false, "audioQuality" to "aac_256", "stats" to false, "videoEngine" to "native", "subfont" to "",
-        "verboseDiag" to false, "videoScale" to "fit", "devMenu" to false, "videoBars" to "black", "motionUi" to false,
+        "verboseDiag" to false, "videoScale" to "fit", "devMenu" to false, "videoBars" to "black", "motionUi" to false, "gpuGlass" to true,
         "artistLogo" to false, "nextUp" to false, "motionQThumb" to "auto", "motionQAlbum" to "auto",
         "motionQPlayer" to "auto", "motionQArtist" to "auto",
     )

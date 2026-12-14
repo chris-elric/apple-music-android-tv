@@ -112,6 +112,10 @@ class MainActivity : Activity() {
         checkScreenReader()
         Theme.init(this)
         Prefs.init(this)
+        CrashLog.install(this)
+        val lastCrash = CrashLog.take(this)
+        com.megarohas.amtv.ui.Gpu.enabled = Prefs.bool("gpuGlass")
+        if (lastCrash != null) Timeline.add("cierre anterior: $lastCrash")
         I18n.init(this)
         Api.init(this)
         Images.init(this)
@@ -189,6 +193,10 @@ class MainActivity : Activity() {
             openPage(if (Session.signedIn) "refresh" else "signin")
         }
         playFrom(intent)
+        // what closed the app last time, on screen for a photo (no other way to see it on a TV)
+        if (lastCrash != null) com.megarohas.amtv.data.Async.later(6000) {
+            com.megarohas.amtv.ui.Notice.show(null, "La app se cerró la última vez", lastCrash.take(600), 30000)
+        }
         val f = IntentFilter(Intent.ACTION_DREAMING_STARTED).apply { addAction(Intent.ACTION_DREAMING_STOPPED) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(dreams, f, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(dreams, f)
         Async.later(4000) { if (!Playback.active) NativePlayer.warmUp(applicationContext) }

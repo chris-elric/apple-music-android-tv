@@ -199,7 +199,12 @@ object Glass {
  * would make a loop.
  */
 internal object Gpu {
-    val ok = android.os.Build.VERSION.SDK_INT >= 31
+    /** Off after a crash in drawing (CrashLog): the glass falls back to the picture taken on the CPU. */
+    @Volatile var enabled = true
+    val ok: Boolean get() = enabled && android.os.Build.VERSION.SDK_INT >= 31
+    /** True while the interface is being recorded: a surface reached anyway draws no picture (never a loop). */
+    var recording = false
+        private set
     const val K = 4f                                            // the picture at a quarter size: blurred this much, no loss
     private const val MIN_GAP = 50L                             // at most 20 new pictures a second
     private var lastRec = 0L
@@ -268,10 +273,12 @@ internal object Gpu {
         try {
             rc.scale(1f / K, 1f / K)
             rc.drawColor(Theme.BASE)
+            recording = true
             walk(root, rc, true)
         } catch (e: Throwable) {
             if (logged++ < 5) android.util.Log.w("amtv.glass", "record failed", e)
         } finally {
+            recording = false
             c.endRecording()
         }
     }
@@ -361,7 +368,7 @@ class GlassDrawable(
         clip.addRoundRect(dst, r, r, Path.Direction.CW)
         c.save()
         c.clipPath(clip)
-        val node = if (Gpu.ok && c is android.graphics.RecordingCanvas) (if (heavy) Gpu.heavy else Gpu.light) ?: Gpu.light else null
+        val node = if (Gpu.ok && !Gpu.recording && c is android.graphics.RecordingCanvas) (if (heavy) Gpu.heavy else Gpu.light) ?: Gpu.light else null
         if (node != null) {
             // the live picture, placed where this surface is on screen (its own scale and every parent's move undone)
             toGlobal.reset(); host.transformMatrixToGlobal(toGlobal)    // it multiplies into the matrix given: reset first
