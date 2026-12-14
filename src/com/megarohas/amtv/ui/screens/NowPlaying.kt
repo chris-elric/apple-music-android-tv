@@ -1,0 +1,644 @@
+package com.megarohas.amtv.ui.screens
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.os.SystemClock
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.megarohas.amtv.Core
+import com.megarohas.amtv.data.Api
+import com.megarohas.amtv.data.Async
+import com.megarohas.amtv.data.Images
+import com.megarohas.amtv.data.Res
+import com.megarohas.amtv.data.Task
+import com.megarohas.amtv.data.t
+import com.megarohas.amtv.ui.Actions
+import com.megarohas.amtv.ui.AtmosLogo
+import com.megarohas.amtv.ui.FItem
+import com.megarohas.amtv.ui.FRow
+import com.megarohas.amtv.ui.IconDrawable
+import com.megarohas.amtv.ui.Icons
+import com.megarohas.amtv.ui.Playback
+import com.megarohas.amtv.ui.RowLayout
+import com.megarohas.amtv.ui.Screen
+import com.megarohas.amtv.ui.SheetView
+import com.megarohas.amtv.ui.Theme
+import com.megarohas.amtv.ui.Tv
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Now Playing, full layout (tv_player.js build, "Airplay Speaker" look): the cover fills the left of the screen and
+ * dissolves into a blurred colour field made from the same cover, which drifts slowly; title, the right-hand column
+ * (Up next until lyrics arrive in stage 4) and the controls on the right. The controls live on a glass panel that
+ * appears on the first key and fades away after a few seconds. Sizes in 1080p pixels (u).
+ */
+object NowPlaying {
+    private const val CHROME_MS = 5000L
+    private const val PANE = 0.62f
+    private val PANE_FADE = arrayOf(floatArrayOf(.28f, 1f), floatArrayOf(.32f, .98f), floatArrayOf(.36f, .91f), floatArrayOf(.40f, .78f), floatArrayOf(.44f, .58f),
+        floatArrayOf(.48f, .34f), floatArrayOf(.52f, .14f), floatArrayOf(.56f, .03f), floatArrayOf(.60f, 0f))
+
+    /** Opened because something started playing: controls hidden at once, focus on Play. */
+    var calmNext = false
+
+    private val u get() = Theme.u
+    private fun u(v: Float) = v * Theme.u
+    private fun ui(v: Float) = (v * Theme.u).roundToInt()
+
+    private fun text(size: Float, weight: Int, color: Int): TextView = TextView(Tv.act).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, u(size))
+        typeface = Theme.weight(weight)
+        setTextColor(color)
+        includeFontPadding = false
+        isSingleLine = true
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    // ---------------------------------------------------------------- the colour field
+
+    /** The field: the soft cover stretched over the screen, its pose drifting (40 s period), cross-fading 1.65 s. */
+    class Field(c: Context) : View(c) {
+        private var cur: Bitmap? = null
+        private var prev: Bitmap? = null
+        private var k = 1f
+        private var anim: ValueAnimator? = null
+        private val p = Paint(Paint.FILTER_BITMAP_FLAG)
+        var tx = 0f; var ty = 0f; var rot = 0f; var sc = 1.08f
+        private val dst = RectF()
+
+        fun set(b: Bitmap?) {
+            prev = cur
+            cur = b
+            anim?.cancel()
+            k = 0f
+            anim = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1650
+                addUpdateListener { v -> k = 1 - (1 - v.animatedFraction).pow(3); invalidate() }
+                start()
+            }
+        }
+
+        fun clear() { anim?.cancel(); cur = null; prev = null; invalidate() }
+
+        fun pose(a: Float) {
+            tx = 1.3f * cos(a * 0.87f) / 100f
+            ty = 1.5f * sin(a * 0.69f) / 100f
+            rot = 0.08f * sin(a * 0.57f)
+            sc = 1.08f + 0.018f * sin(a * 0.71f)
+            invalidate()
+        }
+
+        override fun onDraw(cv: Canvas) {
+            cv.drawColor(0xFF1B1C21.toInt())
+            val w = width.toFloat(); val h = height.toFloat()
+            cv.save()
+            cv.translate(w * tx, h * ty)
+            cv.rotate(rot, w / 2, h / 2)
+            cv.scale(sc, sc, w / 2, h / 2)
+            dst.set(0f, 0f, w, h)
+            prev?.let { p.alpha = 255; cv.drawBitmap(it, null, dst, p) }
+            cur?.let { p.alpha = (k * 255).roundToInt(); cv.drawBitmap(it, null, dst, p) }
+            cv.restore()
+        }
+    }
+
+    /** The soft cover of the field (Rust: encore-core field.rs), from a 192 px wide copy of the cover. */
+    private fun soft(img: Bitmap): Bitmap? {
+        if (!Core.loaded) return null
+        val w = 192
+        val h = (img.height * w / max(1, img.width).toFloat()).roundToInt().coerceIn(48, 384)
+        val small = Bitmap.createScaledBitmap(img, w, h, true)
+        val buf = java.nio.ByteBuffer.allocate(w * h * 4)
+        small.copyPixelsToBuffer(buf)
+        if (small !== img) small.recycle()
+        val out = Core.softField(buf.array(), w, h, false, (Math.random() * Int.MAX_VALUE).toInt()) ?: return null
+        val b = Bitmap.createBitmap(576, 324, Bitmap.Config.ARGB_8888)
+        b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(out))
+        return b
+    }
+
+    /** The cover for the left pane: cropped to fill, its right side faded across the screen (PANE_FADE). */
+    private fun pane(img: Bitmap): Bitmap {
+        val W = min(1280, (Theme.screenW * PANE).roundToInt())
+        val H = min(1080, Theme.screenH)
+        val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val sc = max(W / img.width.toFloat(), H / img.height.toFloat())
+        val sw = W / sc; val sh = H / sc
+        val src = Rect(((img.width - sw) / 2).roundToInt(), ((img.height - sh) / 2).roundToInt(), ((img.width + sw) / 2).roundToInt(), ((img.height + sh) / 2).roundToInt())
+        c.drawBitmap(img, src, Rect(0, 0, W, H), Paint(Paint.FILTER_BITMAP_FLAG))
+        val stops = floatArrayOf(0f) + PANE_FADE.map { it[0] }.toFloatArray()
+        val colors = intArrayOf(Color.BLACK) + PANE_FADE.map { Color.argb((it[1] * 255).roundToInt(), 0, 0, 0) }.toIntArray()
+        val g = Paint().apply {
+            shader = LinearGradient(0f, 0f, W / PANE, 0f, colors, stops, Shader.TileMode.CLAMP)
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        }
+        c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), g)
+        return b
+    }
+
+    // ---------------------------------------------------------------- pieces
+
+    /** A round control (`.tb`): 84 u (big 108, small 70); "on" lighter; focus white, dark glyph, scale 1.14. */
+    class Tb(c: Context, iconName: String, val size: String) : FItem(c) {
+        private val px = ui(if (size == "big") 108f else if (size == "sm") 70f else 84f)
+        private val ip = ui(if (size == "big") 56f else if (size == "sm") 34f else 42f)
+        private val iv = ImageView(c)
+        private val base = if (size == "sm") Theme.white(.72f) else Theme.white(.92f)
+        var on = false
+            set(v) { field = v; paint() }
+
+        init {
+            setIcon(iconName)
+            addView(iv, FrameLayout.LayoutParams(ip, ip, Gravity.CENTER))
+            layoutParams = LinearLayout.LayoutParams(px, px)
+            paint()
+        }
+
+        fun setIcon(name: String) { iv.setImageDrawable(Icons.drawable(name, ip, base)) }
+
+        private fun paint() {
+            val bg = when { focused -> Theme.white(.95f); on -> Theme.white(.27f); else -> Theme.white(.13f) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg); if (!focused) setStroke(1, if (on) Theme.white(.32f) else Theme.white(.14f)) }
+            (iv.drawable as? IconDrawable)?.color = if (focused) 0xFF0B0C10.toInt() else if (on) Color.WHITE else base
+        }
+
+        override fun focusChanged(on: Boolean) {
+            animate().scaleX(if (on) 1.14f else 1f).scaleY(if (on) 1.14f else 1f).setDuration(180).start()
+            elevation = if (on) u(14f) else 0f
+            paint()
+        }
+    }
+
+    /** Lays its children out with the space between them shared out (justify-content: space-between). */
+    class Spread(c: Context) : RowLayout(c) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val n = childCount
+            if (n == 0) return
+            val total = (0 until n).sumOf { getChildAt(it).measuredWidth }
+            val gap = if (n > 1) ((r - l) - total) / (n - 1f) else 0f
+            var x = 0f
+            for (i in 0 until n) {
+                val v = getChildAt(i)
+                val top = ((b - t) - v.measuredHeight) / 2
+                v.layout(x.roundToInt(), top, x.roundToInt() + v.measuredWidth, top + v.measuredHeight)
+                x += v.measuredWidth + gap
+            }
+        }
+    }
+
+    /** A column whose top and bottom fade out (the lyrics side's mask). */
+    class Masked(c: Context) : FrameLayout(c) {
+        private val p = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+        init { setLayerType(LAYER_TYPE_HARDWARE, null) }
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+            p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(0, Color.argb(128, 0, 0, 0), Color.BLACK, Color.BLACK, 0),
+                floatArrayOf(0f, .06f, .17f, .88f, 1f), Shader.TileMode.CLAMP)
+        }
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
+        }
+    }
+
+    // ---------------------------------------------------------------- the screen
+
+    fun build(s: Screen) {
+        s.full = true
+        s.ghostNav = true
+        s.page.setPadding(0, 0, 0, 0)
+        val W = Theme.screenW.toFloat()
+        val c = Tv.act
+
+        // layers, bottom to top: field, shade, cover panes, side tint, page
+        val field = Field(c)
+        s.el.addView(field, 0, FrameLayout.LayoutParams(-1, -1))
+        val shadeP = Paint()
+        val shadeV = object : View(c) {
+            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+                shadeP.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(Theme.black(.16f), 0, 0, Theme.black(.2f)), floatArrayOf(0f, .22f, .78f, 1f), Shader.TileMode.CLAMP)
+            }
+            override fun onDraw(cv: Canvas) { cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shadeP) }
+        }
+        s.el.addView(shadeV, 1, FrameLayout.LayoutParams(-1, -1))
+        val paneA = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_XY; alpha = 0f }
+        val paneB = ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_XY; alpha = 0f }
+        s.el.addView(paneA, 2, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+        s.el.addView(paneB, 3, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+        val sideP = Paint()
+        var tintRgb = intArrayOf(22, 24, 44)
+        val side = object : View(c) {
+            override fun onDraw(cv: Canvas) {
+                sideP.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, intArrayOf(0, 0, Color.argb(31, tintRgb[0], tintRgb[1], tintRgb[2])), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
+                cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), sideP)
+            }
+        }
+        s.el.addView(side, 4, FrameLayout.LayoutParams(-1, -1))
+
+        // head: title, artist, Dolby Atmos
+        val ti = text(39f, 700, Color.WHITE).apply { setShadowLayer(u(14f), 0f, 2f, Theme.black(.35f)); letterSpacing = -0.01f; setPadding(0, 2, 0, ui(6f)) }
+        val ar = text(26f, 500, Theme.white(.82f))
+        val atmos = ImageView(c).apply { setImageDrawable(AtmosLogo(Theme.white(.78f))); visibility = View.GONE }
+        val head = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        head.addView(ti)
+        val sub = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+        sub.addView(ar, LinearLayout.LayoutParams(-2, -2, 0f))
+        sub.addView(atmos, LinearLayout.LayoutParams((u(26f) * AtmosLogo.RATIO).roundToInt(), ui(26f)).apply { marginStart = ui(20f) })
+        head.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(2f) })
+
+        // the right-hand column: Up next (lyrics come in stage 4)
+        val right = Masked(c)
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(ui(70f), 0, ui(40f), 0) }
+        right.addView(col, FrameLayout.LayoutParams(-1, -2))
+
+        // controls
+        val bFav = Tb(c, "favorite", "sm")
+        val bShuffle = Tb(c, "shuffle", "sm")
+        val bPrev = Tb(c, "prev", "")
+        val bPlay = Tb(c, "pause", "big")
+        val bNext = Tb(c, "next", "")
+        val bRepeat = Tb(c, "repeat", "sm")
+        val bLyr = Tb(c, "lyrics", "sm")
+        val bMore = Tb(c, "more", "sm")
+        val tr = Spread(c)
+        for (b in listOf(bFav, bShuffle, bPrev, bPlay, bNext, bRepeat, bLyr, bMore)) tr.addView(b)
+        val fill = View(c).apply { background = GradientDrawable().apply { setColor(Theme.white(.96f)); cornerRadius = 999f }; pivotX = 0f; scaleX = 0f }
+        val bar = FrameLayout(c).apply { background = GradientDrawable().apply { setColor(Theme.white(.28f)); cornerRadius = 999f }; clipToOutline = true }
+        bar.addView(fill, FrameLayout.LayoutParams(-1, -1))
+        val tNow = text(22f, 500, Theme.white(.72f)).apply { fontFeatureSettings = "tnum"; text = "0:00" }
+        val tDur = text(22f, 500, Theme.white(.72f)).apply { fontFeatureSettings = "tnum"; text = "0:00"; gravity = Gravity.END }
+        val pr = FRow(c)
+        val prCol = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui(10f), 0, ui(10f)) }
+        val barH = max(3, ui(7f))
+        prCol.addView(bar, LinearLayout.LayoutParams(-1, barH))
+        val tm = LinearLayout(c)
+        tm.addView(tNow, LinearLayout.LayoutParams(0, -2, 1f)); tm.addView(tDur, LinearLayout.LayoutParams(0, -2, 1f))
+        prCol.addView(tm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(10f) })
+        pr.addView(prCol, FrameLayout.LayoutParams(-1, -2))
+        val foot = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui(40f), ui(34f), ui(40f), ui(26f))
+            elevation = u(26f)
+        }
+        fun footBg() {
+            val glass = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Theme.white(.17f), Theme.white(.07f))).apply { cornerRadius = u(54f); setStroke(1, Theme.white(.2f)) }
+            val tint = GradientDrawable().apply { cornerRadius = u(54f); setColor(Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2])) }
+            foot.background = LayerDrawable(arrayOf(tint, glass))
+        }
+        footBg()
+        foot.addView(tr, LinearLayout.LayoutParams(-1, ui(108f)))
+        foot.addView(pr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(26f) })
+
+        val clock = text(30f, 500, Theme.white(.8f))
+        val empty = text(36f, 400, Theme.white(.5f)).apply { text = t("Сейчас ничего не играет"); gravity = Gravity.CENTER }
+
+        val page = FrameLayout(c)
+        page.addView(head, FrameLayout.LayoutParams((W - W * .585f - u(70f)).roundToInt(), -2).apply { leftMargin = (W * .585f).roundToInt(); topMargin = ui(112f) })
+        page.addView(right, FrameLayout.LayoutParams((W - (W * .585f - u(70f)) - (W * .039f - u(40f))).roundToInt(), -1).apply {
+            leftMargin = (W * .585f - u(70f)).roundToInt(); topMargin = ui(228f)
+        })
+        page.addView(foot, FrameLayout.LayoutParams((W - (W * .585f - u(40f)) - (W * .039f - u(40f))).roundToInt(), -2, Gravity.BOTTOM).apply {
+            leftMargin = (W * .585f - u(40f)).roundToInt(); bottomMargin = ui(48f)
+        })
+        page.addView(clock, FrameLayout.LayoutParams(-2, -2, Gravity.END).apply { rightMargin = ui(56f); topMargin = ui(48f) })
+        page.addView(empty, FrameLayout.LayoutParams(-1, -1))
+        s.page.addView(page, LinearLayout.LayoutParams(-1, Theme.screenH))
+
+        // ---- state
+        val P = Playback
+        var itemKey = ""
+        var favId = ""
+        var idle = false
+        var idleTimer: Runnable? = null
+
+        fun sync() {
+            bShuffle.on = P.shuffle == 1
+            bRepeat.on = P.repeat != 0
+            bPlay.setIcon(if (P.state == 2) "pause" else "play")
+            empty.visibility = if (P.item == null) View.VISIBLE else View.GONE
+            head.visibility = if (P.item == null) View.INVISIBLE else View.VISIBLE
+            atmos.visibility = if (P.item != null && com.megarohas.amtv.data.Prefs.bool("atmos") && !P.noAtmos && P.state == 2) View.VISIBLE else View.GONE
+        }
+
+        // ---- playback clock: anchored to the player, interpolated between its updates; never steps back by a correction
+        var anchorPos = 0.0; var anchorWall = 0L; var shownPos = -1.0
+        var scrubTo: Double? = null; var scrubTimer: Runnable? = null; var seekingTo: Double? = null; var seekUntil = 0L
+        fun pos() = anchorPos + if (P.state == 2) (SystemClock.uptimeMillis() - anchorWall).toDouble() else 0.0
+        fun anchor(ms: Double? = null) { anchorPos = ms ?: P.time * 1000; anchorWall = SystemClock.uptimeMillis() }
+        fun shown(): Double {
+            val p = pos()
+            if (seekingTo == null && shownPos >= 0 && p < shownPos && shownPos - p < 1500) return shownPos
+            shownPos = p
+            return p
+        }
+        var lastFill = -1f
+        fun paintProgress() {
+            if (scrubTo != null || idle) return
+            val dur = P.duration * 1000
+            val at = shown()
+            val f = if (dur > 0) min(1.0, at / dur).toFloat() else 0f
+            if (abs(f - lastFill) * 320 >= 0.25f) { lastFill = f; fill.scaleX = f }
+            val now = Res.dur(at.toLong())
+            if (tNow.text != now) tNow.text = now
+            val left = if (dur > 0) "-" + Res.dur(max(0.0, dur - at).toLong()) else ""
+            if (tDur.text != left) tDur.text = left
+        }
+        anchor()
+
+        pr.onKey = key@{ k ->
+            if (k != "left" && k != "right") return@key false
+            val dur = P.duration
+            if (dur <= 0) return@key true
+            val from = scrubTo ?: seekingTo ?: (pos() / 1000)
+            val to = (from + if (k == "right") 5 else -5).coerceIn(0.0, dur - 1)
+            scrubTo = to
+            fill.animate().scaleX((to / dur).toFloat()).setDuration(250).start()
+            tNow.text = Res.dur((to * 1000).toLong())
+            tDur.text = "-" + Res.dur(((dur - to) * 1000).toLong())
+            Async.cancel(scrubTimer)
+            scrubTimer = Async.later(600) {
+                val tt = scrubTo ?: return@later
+                scrubTo = null
+                seekingTo = tt; seekUntil = SystemClock.uptimeMillis() + 6000
+                anchor(tt * 1000); shownPos = -1.0
+                P.seekTo(tt)
+                lastFill = -1f; paintProgress()
+            }
+            true
+        }
+        pr.onOk = { P.toggle() }
+        pr.onFocusIn = { bar.layoutParams = (bar.layoutParams as LinearLayout.LayoutParams).also { it.height = max(3, ui(13f)) } }
+        pr.onBlur = { bar.layoutParams = (bar.layoutParams as LinearLayout.LayoutParams).also { it.height = barH } }
+
+        // ---- idle chrome: the controls fade after a while; the first key only brings them back
+        fun goIdle() {
+            idle = true
+            foot.animate().alpha(0f).translationY(u(26f)).setDuration(900).withEndAction { if (idle) foot.visibility = View.INVISIBLE }.start()
+            clock.animate().alpha(0f).setDuration(900).start()
+            if (FocusPath.inside(s.el)) Tv.focus(bPlay)
+        }
+        fun wake() {
+            idle = false
+            foot.visibility = View.VISIBLE
+            foot.animate().alpha(1f).translationY(0f).setDuration(450).setInterpolator(android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)).start()
+            clock.animate().alpha(1f).setDuration(450).start()
+            lastFill = -1f; paintProgress()
+            Async.cancel(idleTimer)
+            idleTimer = Async.later(if (Tv.cur === pr) 15000 else CHROME_MS) { goIdle() }
+        }
+        s.onKey = key@{ k ->
+            if (k == "back") return@key false
+            if (idle) {
+                if (k == "left" || k == "right") {                  // controls hidden: arrows switch tracks
+                    if (k == "right") P.next() else P.prev()
+                    return@key true
+                }
+                wake()
+                return@key k == "ok" || k == "hold"                // OK only shows them; up/down also move on
+            }
+            wake()
+            false
+        }
+
+        // ---- buttons
+        bShuffle.onOk = { P.shuffle = if (P.shuffle == 1) 0 else 1; sync(); Tv.toast(if (P.shuffle == 1) t("Перемешивание включено") else t("Перемешивание выключено")) }
+        bPrev.onOk = { P.prev() }
+        bPlay.onOk = { P.toggle() }
+        bNext.onOk = { P.next() }
+        bRepeat.onOk = {
+            P.repeat = (P.repeat + 1) % 3; sync()
+            Tv.toast(listOf(t("Повтор выключен"), t("Повтор песни"), t("Повтор всего"))[P.repeat])
+        }
+        bFav.onOk = fav@{
+            if (favId.isEmpty()) return@fav
+            val on = !bFav.on
+            Actions.setFavorite(favId, on).then {
+                bFav.on = on
+                Tv.toast(if (on) t("Добавлено в избранное") else t("Убрано из избранного"))
+            }.catch { e -> Tv.toast(t("Не получилось: ") + Res.plain(e.toString())) }
+        }
+        bLyr.on = true
+        bLyr.onOk = { Tv.toast(t("Текст")) }
+
+        // ---- the catalogue's view of the song playing (for "•••")
+        var songInfo: Triple<Res?, Res?, List<Res>>? = null
+        bMore.onOk = more@{
+            val np = P.item ?: return@more
+            val items = ArrayList<Tv.MenuItem>()
+            if (favId.isNotEmpty()) items.add(Tv.MenuItem(t("Создать станцию")) { Actions.play(Res(org.json.JSONObject().put("type", "stations").put("id", "ra.$favId"))) })
+            songInfo?.second?.let { al -> items.add(Tv.MenuItem(t("Перейти к альбому")) { Tv.open("album", mapOf("item" to al)) }) }
+            val arts = songInfo?.third ?: emptyList()
+            if (arts.isNotEmpty()) items.add(Tv.MenuItem(t("Перейти к артисту")) {
+                if (arts.size == 1) Tv.open("artist", mapOf("item" to arts[0]))
+                else Tv.menu(t("Артист"), arts.map { x -> Tv.MenuItem(x.s("name")) { Tv.open("artist", mapOf("item" to x)) } })
+            })
+            items.add(Tv.MenuItem(t("Показать авторов")) { credits(np, songInfo) })
+            Tv.menu(np.title, items)
+        }
+
+        fun upNext() {
+            col.removeAllViews()
+            val next = P.items.drop(P.position + 1).take(6)
+            if (next.isEmpty()) return
+            col.addView(text(24f, 700, Theme.white(.54f)).apply { text = t("Далее").uppercase(); letterSpacing = .09f },
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui(24f) })
+            for (it in next) {
+                val qi = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui(14f), 0, ui(14f)) }
+                qi.addView(text(36f, 700, Theme.white(.92f)).apply { text = it.title })
+                qi.addView(text(26f, 500, Theme.white(.58f)).apply { text = it.s("artistName") }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2 })
+                col.addView(qi)
+            }
+            right.post { col.translationY = right.height * 0.2f }
+        }
+
+        // ---- the cover and the colour field
+        var front = paneA
+        var artFor = ""
+        fun showImg(img: Bitmap) {
+            val back = if (front === paneA) paneB else paneA
+            val old = front
+            Task.run { Pair(pane(img), soft(img)) }.then { (pb, sf) ->
+                back.setImageBitmap(pb)
+                back.bringToFront(); side.bringToFront(); s.page.bringToFront()
+                back.animate().alpha(1f).setDuration(900).start()
+                Async.later(1000) { if (front !== old) old.alpha = 0f }
+                front = back
+                if (sf != null) field.set(sf)
+            }
+        }
+        fun paintArtwork(x: Res) {
+            val art = x.artwork
+            val raw = Theme.parse(Res.color(art), 0xFF1C1C1E.toInt())
+            val rgb = intArrayOf(Color.red(raw), Color.green(raw), Color.blue(raw))
+            val mx = rgb.max() / 255f
+            tintRgb = if (mx >= .52f) rgb else IntArray(3) { min(255, (rgb[it] * (.52f / max(mx, .1f))).roundToInt()) }
+            side.invalidate(); footBg()
+            val url = Res.art(art, 1080, 1080)
+            if (url.isEmpty() || url == artFor) return
+            artFor = url
+            Images.load(url).then { b -> if (artFor == url) showImg(b) }
+        }
+
+        fun onItem() {
+            val x = P.item
+            sync()
+            if (x == null) return
+            val key = x.id
+            if (key == itemKey) return
+            itemKey = key
+            ti.text = x.title
+            ar.text = x.s("artistName")
+            anchor(0.0); shownPos = -1.0
+            paintArtwork(x)
+            upNext()
+            favId = x.catalogId
+            bFav.on = false
+            if (favId.isNotEmpty()) Actions.isFavorite(favId).then { on -> if (itemKey == key) bFav.on = on }
+            songInfo = null
+            val id = favId
+            if (id.isNotEmpty()) Api.get("/v1/catalog/{sf}/songs/$id", linkedMapOf("include" to "albums,artists"), 30 * 60_000L).then { r ->
+                val d = Res.data(r).firstOrNull()
+                if (itemKey == key) songInfo = Triple(d, d?.rel("albums")?.firstOrNull(), d?.rel("artists") ?: emptyList())
+            }
+        }
+
+        s.off.add(P.on(Playback.Ev.ITEM) { onItem() })
+        s.off.add(P.on(Playback.Ev.QUEUE) { upNext() })
+        s.off.add(P.on(Playback.Ev.STATE) { anchor(); sync() })
+        s.off.add(P.on(Playback.Ev.TIME) {
+            val t0 = P.time * 1000
+            val sk = seekingTo
+            if (sk != null) {
+                if (abs(t0 - sk * 1000) < 1500 || SystemClock.uptimeMillis() > seekUntil) { seekingTo = null; anchor() }
+            } else anchor()
+        })
+
+        // ---- clock, drift (burn-in care) and the field's pose, ten steps a second
+        var clockTimer: Runnable? = null
+        fun clockTick() {
+            val d = java.util.Calendar.getInstance()
+            clock.text = d.get(java.util.Calendar.HOUR_OF_DAY).toString() + ":" + d.get(java.util.Calendar.MINUTE).toString().padStart(2, '0')
+            Async.cancel(clockTimer)
+            clockTimer = Async.later((60 - d.get(java.util.Calendar.SECOND)) * 1000L + 50) { clockTick() }
+        }
+        val floatFrom = SystemClock.uptimeMillis() - (Math.random() * 3600e3).toLong()
+        var driftTimer: Runnable? = null
+        fun driftStep() {
+            Async.cancel(driftTimer)
+            if (s.closed || s.el.visibility != View.VISIBLE) return
+            val tt = (SystemClock.uptimeMillis() - floatFrom) / 1000.0
+            val x = (12 * sin(2 * PI * tt / 97)).toFloat() * Theme.density
+            val y = (8 * sin(2 * PI * tt / 131 + 1.3)).toFloat() * Theme.density
+            for (v in listOf(head, right, clock)) { v.translationX = x; v.translationY = y }
+            field.pose((2 * PI * tt / 40).toFloat())
+            paintProgress()
+            driftTimer = Async.later(100) { driftStep() }
+        }
+
+        s.onShow = {
+            clockTick()
+            driftStep()
+            if (calmNext) {
+                calmNext = false
+                Async.cancel(idleTimer)
+                idle = true
+                foot.animate().cancel(); foot.alpha = 0f; foot.translationY = u(26f); foot.visibility = View.INVISIBLE
+                clock.alpha = 0f
+                Tv.focus(bPlay)
+            } else wake()
+            if (!FocusPath.inside(s.el)) { if (Tv.inNav()) s.focusEl = bPlay else Tv.focus(bPlay) }
+        }
+        s.onHide = { Async.cancel(driftTimer) }
+        s.onDrop = { Async.cancel(idleTimer); Async.cancel(clockTimer); Async.cancel(driftTimer); Async.cancel(scrubTimer) }
+        onItem()
+        s.focusEl = bPlay
+        Tv.ready(s)
+    }
+
+    /** Credits: Apple's own list where the catalogue has it; otherwise what is known about the song. */
+    private fun credits(np: Res, info: Triple<Res?, Res?, List<Res>>?) {
+        val id = np.catalogId
+        val sa = info?.first?.a ?: np.a
+        val al = info?.second?.a ?: org.json.JSONObject()
+        Task.run {
+            val secs = ArrayList<Pair<String, List<Pair<String, String>>>>()
+            if (id.isNotEmpty()) try {
+                val j = Api.send("GET", "/v1/catalog/{sf}/songs/$id/credits").await()
+                for (cr in Res.data(j)) {
+                    val people = ArrayList<Pair<String, String>>()
+                    val rels = cr.o.optJSONObject("relationships")
+                    rels?.keys()?.forEach { k ->
+                        for (p in Res.list(rels.optJSONObject(k)?.optJSONArray("data"))) {
+                            val roles = p.a.optJSONArray("roleNames") ?: p.a.optJSONArray("roles")
+                            people.add(p.s("name").ifEmpty { p.s("title") } to (0 until (roles?.length() ?: 0)).joinToString(", ") { roles!!.optString(it) })
+                        }
+                    }
+                    if (people.isNotEmpty()) secs.add(cr.s("title").ifEmpty { cr.s("name") } to people)
+                }
+            } catch (e: Throwable) { android.util.Log.i("amtv.ui", "credits $e") }
+            if (secs.isEmpty()) {
+                secs.add(t("Исполнение") to listOf((sa.optString("artistName").ifEmpty { np.s("artistName") }) to t("Исполнитель")))
+                val writers = sa.optString("composerName").split(Regex("\\s*(?:,|&)\\s*")).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                if (writers.isNotEmpty()) secs.add(t("Авторы песни") to writers.map { it to "" })
+                val genres = (0 until (sa.optJSONArray("genreNames")?.length() ?: 0)).map { sa.optJSONArray("genreNames")!!.optString(it) }.filter { it != "Music" && it != "Música" }
+                secs.add(t("О записи") to listOf(
+                    sa.optString("albumName").ifEmpty { al.optString("name") } to t("Альбом"), al.optString("recordLabel") to t("Лейбл"),
+                    (sa.optString("releaseDate").ifEmpty { al.optString("releaseDate") }).take(4) to t("Год"), genres.joinToString(", ") to t("Жанр"),
+                    sa.optString("isrc") to "ISRC", al.optString("copyright") to "",
+                ).filter { it.first.isNotEmpty() })
+            }
+            secs.filter { it.second.isNotEmpty() }
+        }.then { secs ->
+            if (secs.isEmpty()) { Tv.toast(t("Нет сведений об авторах")); return@then }
+            val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
+            secs.forEachIndexed { i, (name, rows) ->
+                body.addView(TextView(Tv.act).apply { Theme.text(this, 11f, 700, Theme.white(.5f)); letterSpacing = .12f; isAllCaps = true; text = name },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = Theme.dp(if (i == 0) 2 else 18); bottomMargin = Theme.dp(6) })
+                rows.forEachIndexed { k, (n, r) ->
+                    val rr = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL; setPadding(0, Theme.dp(8), 0, Theme.dp(8)) }
+                    rr.addView(TextView(Tv.act).apply { Theme.text(this, 15f, 600, Theme.white(.94f)); text = n })
+                    if (r.isNotEmpty()) rr.addView(TextView(Tv.act).apply { Theme.text(this, 12.5f, 400, Theme.white(.58f)); text = r }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Theme.dp(2) })
+                    body.addView(rr)
+                    if (k < rows.size - 1) body.addView(View(Tv.act).apply { setBackgroundColor(Theme.white(.07f)) }, LinearLayout.LayoutParams(-1, 1))
+                }
+            }
+            Tv.sheet(SheetView(t("Авторы песни"), np.title + " · " + np.s("artistName"), np.artwork, body))
+        }
+    }
+
+    fun register() { Tv.builders["now"] = ::build }
+}
+
+/** Whether focus is inside a view. */
+internal object FocusPath {
+    fun inside(v: View): Boolean {
+        var p: View? = Tv.cur
+        while (p != null) { if (p === v) return true; p = p.parent as? View }
+        return false
+    }
+}

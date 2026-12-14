@@ -5,6 +5,7 @@
 pub mod b64;
 pub mod cenc;
 pub mod clip;
+pub mod field;
 pub mod hls;
 pub mod logo;
 pub mod url;

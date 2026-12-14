@@ -4,7 +4,7 @@
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use encore_core::{cenc, clip, hls, logo};
+use encore_core::{cenc, clip, field, hls, logo};
 use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jboolean, jbyteArray, jfloat, jint, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
@@ -236,4 +236,28 @@ pub extern "system" fn Java_com_megarohas_amtv_Core_logoUnflatten<'l>(
 #[no_mangle]
 pub extern "system" fn Java_com_megarohas_amtv_Core_version<'l>(mut env: JNIEnv<'l>, _c: JClass<'l>) -> jstring {
     guard(std::ptr::null_mut(), || new_string(&mut env, concat!("encore-core ", env!("CARGO_PKG_VERSION"))))
+}
+
+/// Now Playing's colour field from the cover drawn [w]×[h] (192 wide): 576×324 RGBA (tv_player.js softOf).
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_softField<'l>(
+    env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    rgba: JByteArray<'l>,
+    w: jint,
+    h: jint,
+    classic: jboolean,
+    seed: jint,
+) -> jbyteArray {
+    guard(std::ptr::null_mut(), || {
+        if w <= 0 || h <= 0 {
+            return None;
+        }
+        let px = bytes(&env, &rgba)?;
+        if px.len() < (w * h * 4) as usize {
+            return None;
+        }
+        let out = field::soft_field(&px, w as usize, h as usize, classic != JNI_FALSE, seed as u32);
+        new_bytes(&env, &out)
+    })
 }

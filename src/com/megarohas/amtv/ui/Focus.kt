@@ -1,0 +1,195 @@
+package com.megarohas.amtv.ui
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+
+/**
+ * Something the remote can land on (the JS interface's `.f`): OK, a held OK, its own keys, what happens when focus
+ * arrives or leaves, and the artwork colour it tints the backdrop with.
+ */
+open class FItem(c: Context) : FrameLayout(c) {
+    var onOk: (() -> Unit)? = null
+    var onHold: (() -> Unit)? = null
+    var onFocusIn: (() -> Unit)? = null
+    var onBlur: (() -> Unit)? = null
+    /** Keys this item handles itself (true = handled); Back is offered too. */
+    var onKey: ((String) -> Boolean)? = null
+    var tint: String? = null
+    /** Tracks this item stands for (lists mark the one playing). */
+    var songId: String = ""
+    var songCatalogId: String = ""
+
+    var focused = false
+        private set
+
+    fun setFocused(on: Boolean) {
+        if (on == focused) return
+        focused = on
+        focusChanged(on)
+    }
+
+    /** How the item looks focused / not (scale, colours). */
+    open fun focusChanged(on: Boolean) {}
+
+    /** The busy spinner sits on this view (a card's artwork) — the item itself unless said. */
+    open val spinnerHost: ViewGroup get() = this
+    open fun loadingChanged(on: Boolean) { alpha = if (on) 0.4f else 1f }
+}
+
+/** A row of the focus engine (`.row`): up/down moves between rows; left/right within one. */
+interface Row {
+    /** Its remembered item (shelves come back to it). */
+    var mem: FItem?
+    /** A shelf: comes back to its remembered card; its cards slide on [track]. */
+    val isShelf: Boolean get() = false
+    /** The horizontally sliding strip (shelves), else null. */
+    val track: Track? get() = null
+    /** Rows that land 12 dp from the top when they get focus (data-snap). */
+    val snap: Boolean get() = isShelf
+}
+
+/** A plain row container (horizontal or vertical layout of items). */
+open class RowLayout(c: Context, horizontal: Boolean = true) : LinearLayout(c), Row {
+    override var mem: FItem? = null
+    var snapRow = false
+    override val snap: Boolean get() = snapRow
+    init { orientation = if (horizontal) HORIZONTAL else VERTICAL }
+}
+
+/** A single focusable that is its own row (`.row.f`). */
+open class FRow(c: Context) : FItem(c), Row {
+    override var mem: FItem? = null
+}
+
+/** The strip of a shelf: cards side by side, slid with translationX (.22 s ease-out) so the focused one shows. */
+class Track(c: Context, val padDp: Int = 48, val gapDp: Int = 14) : LinearLayout(c) {
+    private var anim: ValueAnimator? = null
+    var x = 0f
+        private set
+
+    init {
+        orientation = HORIZONTAL
+        clipChildren = false
+        clipToPadding = false
+        setPadding(Theme.dp(padDp), 0, Theme.dp(padDp), 0)
+    }
+
+    fun addItem(v: View, lp: LayoutParams) {
+        if (childCount > 0) lp.marginStart = Theme.dp(gapDp)
+        addView(v, lp)
+    }
+
+    fun slideTo(nx: Float, animate: Boolean = true) {
+        if (nx == x) return
+        x = nx
+        anim?.cancel()
+        if (!animate) { translationX = -nx; return }
+        anim = ValueAnimator.ofFloat(translationX, -nx).apply {
+            duration = 220
+            interpolator = DecelerateInterpolator(1.4f)
+            addUpdateListener { translationX = it.animatedValue as Float }
+            start()
+        }
+    }
+}
+
+/** A shelf (`.shelf.row`): optional heading, then a viewport clipping its [Track]. */
+open class ShelfRow(c: Context, override val track: Track) : LinearLayout(c), Row {
+    override var mem: FItem? = null
+    override val isShelf = true
+    init { orientation = VERTICAL; clipChildren = false; clipToPadding = false }
+}
+
+/** One row of a multi-row shelf (song tiles): slides like a shelf; only the first one snaps. */
+class TrackRow(c: Context, override val track: Track, private val snapIt: Boolean) : FrameLayout(c), Row {
+    override var mem: FItem? = null
+    override val isShelf = true
+    override val snap: Boolean get() = snapIt
+    init { clipChildren = false; clipToPadding = false }
+}
+
+internal object FocusTree {
+    fun visible(v: View?): Boolean {
+        var p: View? = v ?: return false
+        while (p != null) {
+            if (p.visibility != View.VISIBLE) return false
+            p = p.parent as? View
+        }
+        return v.isAttachedToWindow
+    }
+
+    /** Every visible item in [scope] (scope included), in document order. */
+    fun focusables(scope: View): List<FItem> {
+        val out = ArrayList<FItem>()
+        fun walk(v: View) {
+            if (v.visibility != View.VISIBLE) return
+            if (v is FItem) out.add(v)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(scope)
+        return out.filter { visible(it) }
+    }
+
+    /** Every visible row in [scope] that is an item or holds one, in document order. */
+    fun rows(scope: View): List<View> {
+        val out = ArrayList<View>()
+        fun walk(v: View) {
+            if (v.visibility != View.VISIBLE) return
+            if (v is Row && (v is FItem || focusables(v).isNotEmpty())) out.add(v)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(scope)
+        return out.filter { visible(it) }
+    }
+
+    fun rowOf(v: View?): View? {
+        var p: View? = v
+        while (p != null) {
+            if (p is Row) return p
+            p = p.parent as? View
+        }
+        return null
+    }
+
+    fun contains(parent: View, v: View?): Boolean {
+        var p: View? = v
+        while (p != null) {
+            if (p === parent) return true
+            p = p.parent as? View
+        }
+        return false
+    }
+
+    /** Top of [v] inside [ancestor] (sum of tops and translations of the parents in between, untranslated page). */
+    fun topIn(v: View, ancestor: View): Float {
+        var y = 0f
+        var p: View? = v
+        while (p != null && p !== ancestor) {
+            y += p.top
+            p = p.parent as? View
+        }
+        return y
+    }
+
+    fun leftIn(v: View, ancestor: View): Float {
+        var x = 0f
+        var p: View? = v
+        while (p != null && p !== ancestor) {
+            x += p.left
+            p = p.parent as? View
+        }
+        return x
+    }
+
+    /** Horizontal centre on screen. */
+    fun centreX(v: View): Float {
+        val loc = IntArray(2)
+        v.getLocationOnScreen(loc)
+        return loc[0] + v.width * v.scaleX / 2f
+    }
+}

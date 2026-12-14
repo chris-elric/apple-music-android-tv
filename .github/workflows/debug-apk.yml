@@ -6,6 +6,7 @@ on:
       - now-playing-airplay-style
       - video-atmos-alac
       - kotlin-rust
+      - native-ui
     paths:
       - '.github/workflows/debug-apk.yml'
       - 'AndroidManifest.xml'
@@ -110,7 +111,11 @@ jobs:
 
       - name: Build APK using repository Makefile
         run: |
-          if [ "$GITHUB_REF_NAME" = "kotlin-rust" ]; then
+          if [ "$GITHUB_REF_NAME" = "native-ui" ]; then
+            # The native interface (Kotlin views): "encore native", next to the everyday app.
+            make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" DEV=1 DEV_PKG=com.chriselric.encore.native DEV_LABEL="encore native" all
+            cp build-dev/amtv-dev.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.chriselric.encore.native" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF_NAME" = "kotlin-rust" ]; then
             # Side-by-side test install of the Kotlin + Rust rewrite: "encore dev", next to the everyday app.
             make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/debug.keystore" DEV=1 DEV_PKG=com.chriselric.encore.dev DEV_LABEL="encore dev" all
             cp build-dev/amtv-dev.apk "$RUNNER_TEMP/out.apk"; echo "APK_PKG=com.chriselric.encore.dev" >> "$GITHUB_ENV"

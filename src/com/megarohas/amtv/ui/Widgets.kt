@@ -1,0 +1,614 @@
+package com.megarohas.amtv.ui
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.megarohas.amtv.data.Async
+import com.megarohas.amtv.data.Images
+import com.megarohas.amtv.data.Res
+import com.megarohas.amtv.data.t
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private fun ctx() = Tv.act
+private fun dp(v: Int) = Theme.dp(v)
+private fun dpf(v: Float) = Theme.dp(v)
+
+/** Rounded background with a colour (and an optional stroke). */
+fun round(color: Int, radiusDp: Float, stroke: Int = 0, strokeDp: Float = 0f) = GradientDrawable().apply {
+    setColor(color); cornerRadius = dpf(radiusDp)
+    if (stroke != 0) setStroke(dpf(strokeDp).roundToInt(), stroke)
+}
+
+fun label(text: CharSequence, size: Float, weight: Int, color: Int, lines: Int = 1): TextView = TextView(ctx()).apply {
+    Theme.text(this, size, weight, color)
+    this.text = text
+    if (lines == 1) { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END } else { maxLines = lines; ellipsize = TextUtils.TruncateAt.END }
+}
+
+/** A glyph view of [sizeDp]. */
+fun icon(name: String, sizeDp: Float, color: Int, flip: Boolean = false): ImageView = ImageView(ctx()).apply {
+    val px = dpf(sizeDp).roundToInt()
+    setImageDrawable(Icons.drawable(name, px, color, flip))
+    layoutParams = LinearLayout.LayoutParams(px, px)
+}
+
+fun setIconColor(v: ImageView, color: Int) { (v.drawable as? IconDrawable)?.color = color }
+
+/**
+ * A picture from Apple's artwork template: placeholder colour (the art's own bgColor) until it loads; rounded
+ * corners or a circle; cropped to fill.
+ */
+class ArtView(c: Context, private val radiusDp: Float, private val circle: Boolean = false) : ImageView(c) {
+    private var url = ""
+
+    init {
+        scaleType = ScaleType.CENTER_CROP
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                if (circle) outline.setOval(0, 0, view.width, view.height)
+                else outline.setRoundRect(0, 0, view.width, view.height, dpf(radiusDp))
+            }
+        }
+        setBackgroundColor(Theme.white(.1f))
+    }
+
+    fun set(art: org.json.JSONObject?, wPx: Int, hPx: Int, crop: String? = null) {
+        Res.color(art)?.let { setBackgroundColor(Theme.parse(it)) }
+        load(Res.art(art, wPx, hPx, crop))
+    }
+
+    fun load(u: String) {
+        url = u
+        if (u.isEmpty()) { setImageDrawable(null); setBackgroundColor(Theme.white(.12f)); return }
+        Images.cached(u)?.let { setImageBitmap(it); return }
+        setImageDrawable(null)
+        Images.load(u).then { b -> if (url == u) { setImageBitmap(b); alpha = 0f; animate().alpha(1f).setDuration(200).start() } }
+    }
+}
+
+/** The Apple-style activity spinner: eight spokes stepping round (.9 s per turn, 8 steps). */
+class BusySpinner(c: Context, private val sizeDp: Int, private val box: Boolean) : View(c) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private var step = 0
+    private var running = false
+    private val tick = object : Runnable { override fun run() { step = (step + 1) % 8; invalidate(); if (running) postDelayed(this, 112) } }
+
+    init {
+        alpha = 0f
+        background = if (box) round(Theme.rgba(50, 50, 56, .8f), 16f) else GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Theme.black(.55f)) }
+    }
+
+    fun show(on: Boolean) {
+        animate().alpha(if (on) 1f else 0f).setDuration(150).start()
+        if (on && !running) { running = true; post(tick) } else if (!on) { running = false; removeCallbacks(tick) }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val s = width / sizeDp.toFloat()
+        val cx = width / 2f; val cy = height / 2f
+        val (sw, sh, r) = if (box) Triple(3f, 9f, 18f) else Triple(3f, 7f, 12f)
+        for (k in 0 until 8) {
+            p.alpha = ((1 - ((k - step + 8) % 8) * 0.11f) * 255).roundToInt()
+            canvas.save()
+            canvas.rotate(k * 45f, cx, cy)
+            val top = cy - r * s
+            canvas.drawRoundRect(RectF(cx - sw * s / 2, top, cx + sw * s / 2, top + sh * s), sw * s / 2, sw * s / 2, p)
+            canvas.restore()
+        }
+    }
+}
+
+/** The mini spinner on a pressed card / row / button (counted; cleared after 25 s). */
+object Busy {
+    private class St(var n: Int, var spin: BusySpinner?, var show: Runnable?, var guard: Runnable?)
+    private val state = java.util.WeakHashMap<FItem, St>()
+
+    fun on(el: FItem, on: Boolean) {
+        val st = state.getOrPut(el) { St(0, null, null, null) }
+        if (on) {
+            st.n++
+            if (st.n > 1) return
+            st.show = Async.later(120) {
+                el.loadingChanged(true)
+                val host = el.spinnerHost
+                val small = el !is CardItem
+                val sz = if (small) 28 else 40
+                val sp = BusySpinner(el.context, sz, false)
+                host.addView(sp, FrameLayout.LayoutParams(dp(sz), dp(sz), Gravity.CENTER))
+                sp.show(true)
+                st.spin = sp
+            }
+            st.guard = Async.later(25000) { clear(el, st) }
+        } else if (st.n > 0 && --st.n == 0) clear(el, st)
+    }
+
+    private fun clear(el: FItem, st: St) {
+        st.n = 0
+        Async.cancel(st.show); Async.cancel(st.guard)
+        el.loadingChanged(false)
+        st.spin?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        st.spin = null
+    }
+}
+
+/** Grows a view's scale on focus (.15 s). */
+fun scaleOn(v: View, on: Boolean, to: Float, ms: Long = 150) {
+    v.animate().scaleX(if (on) to else 1f).scaleY(if (on) to else 1f).setDuration(ms).start()
+}
+
+// ---------------------------------------------------------------- cards and shelves
+
+/** `.card`: artwork (rounded or round), a title and a caption under it. */
+class CardItem(c: Context, val w: Int, val h: Int, round: Boolean) : FItem(c) {
+    val art = ArtView(c, 14f, round)
+    private val ring = View(c)
+    val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+    val t1 = label("", 13f, 600, Theme.TEXT)
+    val t2 = label("", 11f, 400, Theme.white(.58f))
+    val badges = FrameLayout(c)
+
+    init {
+        clipChildren = false
+        val artBox = FrameLayout(c)
+        artBox.addView(art, FrameLayout.LayoutParams(-1, -1))
+        artBox.addView(badges, FrameLayout.LayoutParams(-1, -1))
+        ring.background = if (round) GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), Theme.white(.9f)) } else round(0, 14f, Theme.white(.9f), 2f)
+        ring.alpha = 0f
+        artBox.addView(ring, FrameLayout.LayoutParams(-1, -1))
+        art.elevation = dpf(4f)
+        col.addView(artBox, LinearLayout.LayoutParams(dp(w), dp(h)))
+        col.addView(t1, LinearLayout.LayoutParams(dp(w), -2).apply { topMargin = dp(8) })
+        col.addView(t2, LinearLayout.LayoutParams(dp(w), -2).apply { topMargin = dp(2) })
+        addView(col, FrameLayout.LayoutParams(dp(w), -2))
+        pivotY = dpf(h / 2f)
+        pivotX = dpf(w / 2f)
+    }
+
+    override val spinnerHost: ViewGroup get() = (art.parent as ViewGroup)
+    override fun loadingChanged(on: Boolean) { art.alpha = if (on) .45f else 1f }
+
+    override fun focusChanged(on: Boolean) {
+        scaleOn(this, on, 1.09f)
+        ring.animate().alpha(if (on) 1f else 0f).setDuration(150).start()
+        art.animate().translationZ(if (on) dpf(10f) else 0f).setDuration(150).start()
+    }
+
+    fun badge(text: String) {
+        val b = label(text, 9f, 700, Color.WHITE)
+        b.background = round(Theme.black(.45f), 5f)
+        b.setPadding(dp(6), dp(2), dp(6), dp(2))
+        badges.addView(b, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6); topMargin = dp(6) })
+    }
+}
+
+object Common {
+    /** T.card */
+    fun card(x: Res, w0: Int? = null, h0: Int? = null, round: Boolean = false, wide: Boolean = false, sub: String? = null): CardItem {
+        val isVid = x.isVideo
+        val w = w0 ?: if (isVid) 220 else 130
+        val h = h0 ?: if (isVid) 124 else w
+        val ea = x.a.optJSONObject("editorialArtwork")
+        val artwork = (if (wide) ea?.optJSONObject("superHeroWide") ?: ea?.optJSONObject("subscriptionHero") else null) ?: x.artwork
+        val caption = sub ?: x.s("artistName").ifEmpty { x.s("curatorName").ifEmpty { if (x.isStation) t("Станция") else "" } }
+        val card = CardItem(Tv.act, w, h, round || x.type.contains("artists"))
+        card.art.set(artwork, w * 2, h * 2)                // twice the CSS size, as the page asked for
+        card.t1.text = x.title
+        card.t2.text = caption
+        card.t2.visibility = if (caption.isEmpty()) View.GONE else View.VISIBLE
+        if (x.isStation && x.a.optBoolean("isLive")) card.badge("LIVE")
+        if (isVid) card.badge("VIDEO")
+        card.tint = Res.color(artwork)
+        card.onOk = { Actions.activate(x) }
+        card.onHold = { Actions.itemMenu(x) }
+        card.onFocusIn = { Actions.dwell(x, card) }
+        return card
+    }
+
+    /** T.shelf: optional heading + a sliding track of cards; null when there is nothing. */
+    fun shelf(title: String?, items: List<Res>, w: Int? = null, h: Int? = null, round: Boolean = false, more: FItem? = null, subs: List<String>? = null): View? {
+        val cards = items.mapIndexed { i, x -> card(x, w, h, round, sub = subs?.getOrNull(i)) }
+        if (cards.isEmpty()) return null
+        return shelfOf(title, cards + listOfNotNull(more))
+    }
+
+    fun shelfOf(title: String?, items: List<View>): ShelfRow {
+        val track = Track(Tv.act)
+        for (c in items) track.addItem(c, LinearLayout.LayoutParams(-2, -2))
+        val row = ShelfRow(Tv.act, track)
+        if (!title.isNullOrEmpty()) row.addView(h2(title), LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(48); rightMargin = dp(48); bottomMargin = dp(2) })
+        val vp = FrameLayout(Tv.act).apply { clipChildren = false; setPadding(0, dp(12), 0, dp(10)) }
+        vp.addView(track, FrameLayout.LayoutParams(-2, -2))
+        row.addView(vp, LinearLayout.LayoutParams(-1, -2))
+        row.setPadding(0, 0, 0, dp(18))
+        return row
+    }
+
+    fun h1(text: String) = label(text, 26f, 700, Theme.TEXT).apply { letterSpacing = -0.4f / 26f; setPadding(dp(48), dp(4), dp(48), dp(18)) }
+    fun h2(text: String) = label(text, 20f, 700, Color.WHITE).apply { letterSpacing = -0.2f / 20f }
+
+    /** `.msg` (error: red). */
+    fun msg(text: String, err: Boolean = false) = label(text, 16f, 400, if (err) 0xFFFF6B5E.toInt() else Theme.white(.6f), 6).apply {
+        setPadding(dp(48), dp(60), dp(48), dp(60))
+    }
+
+    /** Two rows of six grey tiles while a screen loads. */
+    fun skeleton(rows: Int = 2, n: Int = 6): List<View> = (0 until rows).map {
+        LinearLayout(Tv.act).apply {
+            setPadding(dp(48), dp(12), dp(48), dp(12))
+            for (i in 0 until n) addView(View(Tv.act).apply { background = round(Theme.white(.08f), 14f) },
+                LinearLayout.LayoutParams(dp(130), dp(130)).apply { if (i > 0) marginStart = dp(14) })
+        }
+    }
+
+    /**
+     * Load, render, and handle errors the same way everywhere (tv_screens.js load): skeleton first; [fetch] runs in
+     * the background (its API calls may block); [render] makes the views on the main thread; nothing focusable →
+     * "Здесь пока пусто"; a failure → the error and Retry.
+     */
+    fun <D> load(s: Screen, fetch: () -> D, render: (D) -> List<View?>) {
+        s.setContent(skeleton())
+        fun run() {
+            com.megarohas.amtv.data.Task.run(fetch).then { d ->
+                if (s.closed) return@then
+                try {
+                    s.setContent(render(d).filterNotNull())
+                    if (FocusTree.focusables(s.page).isEmpty()) s.page.addView(msg(t("Здесь пока пусто")))
+                    Tv.ready(s)
+                } catch (e: Throwable) {
+                    fail(s, e) { s.setContent(skeleton()); run() }
+                }
+            }.catch { e -> if (!s.closed) fail(s, e) { s.setContent(skeleton()); run() } }
+        }
+        run()
+    }
+
+    fun fail(s: Screen, e: Throwable?, retry: (() -> Unit)?) {
+        android.util.Log.w("amtv.ui", "fail ${s.name}", e)
+        val views = mutableListOf<View>(msg(t("Не удалось загрузить. ") + Res.plain(e?.toString()), true))
+        if (retry != null) {
+            val row = RowLayout(Tv.act).apply { setPadding(dp(48), 0, dp(48), 0) }
+            row.addView(Btn(Tv.act, null, t("Повторить"), false).apply { onOk = retry }, LinearLayout.LayoutParams(-2, -2))
+            views.add(row)
+        }
+        s.setContent(views)
+        Tv.ready(s)
+    }
+
+    /** The menu box (`.menu`): optional header, items (current one ticked). */
+    fun menuBox(title: String?, items: List<Tv.MenuItem>, pick: (Tv.MenuItem) -> Unit): View {
+        val box = LinearLayout(Tv.act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(Theme.rgba(50, 50, 56, .78f), 22f)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+        }
+        if (!title.isNullOrEmpty()) {
+            val hd = label(title, 13f, 400, 0xFF999999.toInt())
+            hd.setPadding(dp(12), dp(10), dp(12), dp(10))
+            box.addView(hd)
+            box.addView(View(Tv.act).apply { setBackgroundColor(0xFF2E2E30.toInt()) }, LinearLayout.LayoutParams(-1, 1).apply { bottomMargin = dp(6) })
+        }
+        val list = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
+        for (it in items) list.addView(MenuRow(Tv.act, it.label, it.on).apply { onOk = { pick(it) } }, LinearLayout.LayoutParams(-1, -2))
+        val sc = ClipScroll(Tv.act, dp(440 - 80))
+        sc.addView(list)
+        box.addView(sc, LinearLayout.LayoutParams(-1, -2))
+        return box
+    }
+}
+
+/** A vertical box that clips to [maxH] and scrolls so the focused child stays in view (menus). */
+class ClipScroll(c: Context, private val maxH: Int) : FrameLayout(c) {
+    init { clipChildren = true }
+    override fun onMeasure(w: Int, h: Int) {
+        super.onMeasure(w, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST))
+    }
+    fun reveal(v: View) {
+        val ch = getChildAt(0) ?: return
+        val top = FocusTree.topIn(v, ch)
+        var y = -ch.translationY
+        if (top < y) y = top else if (top + v.height > y + height) y = top + v.height - height
+        ch.animate().translationY(-y).setDuration(150).start()
+    }
+}
+
+/** A menu item (`.mi`): 15 px, rounded; focused white; the current option ticked. */
+class MenuRow(c: Context, text: String, val on: Boolean) : FRow(c) {
+    private val tv = label(text, 15f, 400, Theme.TEXT)
+    private val tick = TickView(c)
+
+    init {
+        val l = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+        l.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
+        if (on) l.addView(tick, LinearLayout.LayoutParams(dp(18), dp(18)))
+        l.setPadding(dp(16), dp(12), dp(16), dp(12))
+        addView(l, FrameLayout.LayoutParams(-1, -2))
+        background = round(0, 12f)
+    }
+
+    override fun focusChanged(on: Boolean) {
+        background = round(if (on) Theme.white(.94f) else 0, 12f)
+        tv.setTextColor(if (on) Color.BLACK else Theme.TEXT)
+        tick.color = if (on) Color.BLACK else Color.WHITE
+        if (on) (parent?.parent as? ClipScroll)?.reveal(this)
+    }
+}
+
+/** The check mark of a ticked option (6×12 rotated corner, 2 px). */
+class TickView(c: Context) : View(c) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dpf(2f); color = Color.WHITE; strokeCap = Paint.Cap.SQUARE }
+    var color: Int
+        get() = p.color
+        set(v) { p.color = v; invalidate() }
+    override fun onDraw(canvas: Canvas) {
+        val cx = width / 2f; val cy = height / 2f
+        canvas.save(); canvas.rotate(45f, cx, cy)
+        canvas.drawLine(cx + dpf(3f), cy - dpf(6f), cx + dpf(3f), cy + dpf(6f), p)
+        canvas.drawLine(cx - dpf(3f), cy + dpf(6f), cx + dpf(3f), cy + dpf(6f), p)
+        canvas.restore()
+    }
+}
+
+// ---------------------------------------------------------------- buttons
+
+/** `.btn` (white "red" variant for the main action): icon + word, pill; focus white, scale 1.08. */
+open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean) : FRow(c) {
+    protected val box = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+    protected val ic = iconName?.let { icon(it, 16f, if (primary) Color.BLACK else Theme.TEXT) }
+    protected val tv = label(text, 14f, 600, if (primary) Color.BLACK else Theme.TEXT)
+
+    init {
+        ic?.let { box.addView(it); (it.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) }
+        box.addView(tv)
+        box.setPadding(dp(22), dp(10), dp(22), dp(10))
+        addView(box, FrameLayout.LayoutParams(-2, -2))
+        background = round(if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
+    }
+
+    override fun focusChanged(on: Boolean) {
+        scaleOn(this, on, 1.08f)
+        background = round(if (on || primary) (if (on) Color.WHITE else Theme.white(.92f)) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)
+        val fg = if (on || primary) Color.BLACK else Theme.TEXT
+        tv.setTextColor(fg)
+        ic?.let { setIconColor(it, fg) }
+        elevation = if (on) dpf(8f) else 0f
+    }
+}
+
+/**
+ * The buttons over a list (`.btns.acts`): Play keeps its word; the others are round icons whose label opens to its
+ * own width when focused (.26 s), growing in the row (no scale), so neighbours move along with it.
+ */
+class IcoBtn(c: Context, iconName: String, text: String, val primary: Boolean = false) : FItem(c) {
+    private val box = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val ic = icon(iconName, if (primary) 16f else 17f, if (primary) Color.BLACK else Theme.TEXT)
+    val tv = label(text, 14f, 600, if (primary) Color.BLACK else Theme.TEXT)
+    private var anim: ValueAnimator? = null
+
+    init {
+        box.addView(ic)
+        box.addView(tv, LinearLayout.LayoutParams(if (primary) -2 else 0, -2).apply { marginStart = if (primary) dp(8) else 0 })
+        if (!primary) tv.alpha = 0f
+        box.setPadding(if (primary) dp(16) else dp(13), 0, if (primary) dp(16) else dp(13), 0)
+        addView(box, FrameLayout.LayoutParams(-2, dp(42), Gravity.CENTER_VERTICAL))
+        background = round(if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
+    }
+
+    fun setText(s: String) { tv.text = s; if (focused) open(true, false) }
+
+    private fun open(on: Boolean, animate: Boolean = true) {
+        val lp = tv.layoutParams as LinearLayout.LayoutParams
+        val target = if (on) Math.ceil(tv.paint.measureText(tv.text.toString()).toDouble()).toInt() else 0
+        val fromW = if (lp.width < 0) tv.width else lp.width
+        val fromM = lp.marginStart
+        val toM = if (on) dp(8) else 0
+        val hFrom = box.layoutParams.height
+        val hTo = if (on) dp(48) else dp(42)
+        val padFrom = box.paddingLeft
+        val padL = if (on) dp(16) else dp(13)
+        val padR = if (on) dp(20) else dp(13)
+        val padRFrom = box.paddingRight
+        anim?.cancel()
+        val step = { f: Float ->
+            lp.width = (fromW + (target - fromW) * f).roundToInt()
+            lp.marginStart = (fromM + (toM - fromM) * f).roundToInt()
+            tv.layoutParams = lp
+            box.layoutParams = (box.layoutParams as FrameLayout.LayoutParams).also { it.height = (hFrom + (hTo - hFrom) * f).roundToInt() }
+            box.setPadding((padFrom + (padL - padFrom) * f).roundToInt(), 0, (padRFrom + (padR - padRFrom) * f).roundToInt(), 0)
+        }
+        if (!animate) { step(1f); tv.alpha = if (on) 1f else 0f; return }
+        anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260
+            interpolator = android.view.animation.PathInterpolator(.3f, .7f, .3f, 1f)
+            addUpdateListener { step(it.animatedValue as Float) }
+            start()
+        }
+        tv.animate().alpha(if (on) 1f else 0f).setDuration(200).start()
+    }
+
+    override fun focusChanged(on: Boolean) {
+        if (primary) {
+            val lpB = box.layoutParams as FrameLayout.LayoutParams
+            ValueAnimator.ofInt(lpB.height, if (on) dp(48) else dp(42)).apply {
+                duration = 260
+                addUpdateListener { lpB.height = it.animatedValue as Int; box.layoutParams = lpB }
+                start()
+            }
+            box.setPadding(if (on) dp(18) else dp(16), 0, if (on) dp(22) else dp(16), 0)
+        } else open(on)
+        background = round(if (on) Color.WHITE else if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)
+        val fg = if (on || primary) Color.BLACK else Theme.TEXT
+        tv.setTextColor(fg)
+        setIconColor(ic, fg)
+        elevation = if (on) dpf(8f) else 0f
+    }
+}
+
+/** The Now tab's equalizer bars and their life (tv_core.js eqStep). */
+object Eq {
+    val REST = floatArrayOf(.55f, 1f, .73f)
+    private val HZ = arrayOf(floatArrayOf(1.31f, .47f), floatArrayOf(.97f, 1.61f), floatArrayOf(1.73f, .59f))
+    var bars: List<View> = emptyList()
+    var isPlaying: () -> Boolean = { false }
+    private var timer: Runnable? = null
+    private var live = false
+
+    fun set(i: Int, v: Float) { bars.getOrNull(i)?.scaleY = v }
+
+    fun step() {
+        Async.cancel(timer)
+        val on = isPlaying() && Tv.visible && Tv.navLive() && android.os.SystemClock.uptimeMillis() - Tv.lastKey < 60000
+        if (on) {
+            val t = android.os.SystemClock.uptimeMillis() / 1000.0
+            for (i in 0..2) set(i, (.6 + .2 * sin(2 * Math.PI * HZ[i][0] * t + i * 2.1) + .2 * sin(2 * Math.PI * HZ[i][1] * t + i)).toFloat())
+            timer = Async.later(125) { step() }
+        } else if (live) for (i in 0..2) set(i, REST[i])
+        live = on
+    }
+}
+
+/** The tab bar: a glass pill of tabs, centred at the top; fades away on screens that ask for it (ghost). */
+@SuppressLint("ViewConstructor")
+class NavBar(c: Context) : FrameLayout(c) {
+    private val pill = RowLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val tabs = LinkedHashMap<String, TabItem>()
+    private var ghost = false
+    private var focusIn = false
+
+    init {
+        pill.background = round(Theme.white(.16f), 999f)
+        pill.setPadding(dp(7), dp(5), dp(7), dp(5))
+        addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        val list = listOf(
+            Triple("now", t("Сейчас играет"), null), Triple("home", t("Главная"), "home"), Triple("browse", t("Обзор"), "new"),
+            Triple("radio", t("Радио"), "radio"), Triple("library", t("Медиатека"), "albums"), Triple("search", t("Поиск"), "search"),
+            Triple("settings", "", "settings"),
+        )
+        for ((id, text, ic) in list) {
+            val tab = TabItem(c, id, text, ic)
+            tabs[id] = tab
+            pill.addView(tab, LinearLayout.LayoutParams(-2, -2).apply { if (pill.childCount > 0) marginStart = dp(6) })
+        }
+        showNow(false)
+    }
+
+    fun items(): List<FItem> = tabs.values.filter { it.visibility == View.VISIBLE }
+    fun visibleIds(): List<String> = tabs.filter { it.value.visibility == View.VISIBLE }.keys.toList()
+    fun tabEl(id: String): FItem? = tabs[id]
+    fun select(id: String) { for ((k, v) in tabs) v.sel(k == id) }
+    fun showNow(on: Boolean) { tabs["now"]?.visibility = if (on) View.VISIBLE else View.GONE }
+    fun nowShown() = tabs["now"]?.visibility == View.VISIBLE
+    fun playing(on: Boolean) = tabs["now"]?.playing(on)
+    fun isGhost() = ghost
+
+    fun hasFocus(on: Boolean) {
+        if (on == focusIn) return
+        focusIn = on
+        for (t in tabs.values) t.navFocus(on)
+        applyGhost(true)
+    }
+
+    fun ghost(on: Boolean) {
+        val was = ghost
+        ghost = on
+        applyGhost(!(on && !was))
+    }
+
+    private fun applyGhost(animate: Boolean) {
+        val a = if (ghost && !focusIn) 0f else 1f
+        if (animate) animate().alpha(a).setDuration(400).start() else { animate().cancel(); alpha = a }
+    }
+}
+
+@SuppressLint("ViewConstructor")
+class TabItem(c: Context, val id: String, text: String, iconName: String?) : FItem(c) {
+    private val box = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val ic = iconName?.let { icon(it, 15f, Theme.white(.78f)) }
+    private val tv = if (text.isNotEmpty()) label(text, 13f, 500, Theme.white(.78f)) else null
+    private var sel = false
+    private var navFocused = false
+    private val eqBars = ArrayList<View>()
+
+    init {
+        ic?.let { box.addView(it) }
+        if (id == "now") {
+            val eq = LinearLayout(c).apply { gravity = Gravity.BOTTOM }
+            for (i in 0..2) {
+                val b = View(c).apply { background = round(Theme.white(.55f), 1f); pivotY = dpf(11f) }
+                eq.addView(b, LinearLayout.LayoutParams(dp(2), dp(11)).apply { if (i > 0) marginStart = dp(2) })
+                b.scaleY = Eq.REST[i]
+                eqBars.add(b)
+            }
+            box.addView(eq, LinearLayout.LayoutParams(-2, dp(11)))
+            Eq.bars = eqBars
+        }
+        tv?.let {
+            // as wide as its bold self, so turning bold moves nothing
+            it.minWidth = Math.ceil(android.text.Layout.getDesiredWidth(text, android.text.TextPaint(it.paint).apply { typeface = Theme.bold }).toDouble()).toInt()
+            it.gravity = Gravity.CENTER
+            box.addView(it, LinearLayout.LayoutParams(-2, -2).apply { if (box.childCount > 0) marginStart = dp(6) })
+        }
+        box.setPadding(dp(18), dp(8), dp(18), dp(8))
+        addView(box, FrameLayout.LayoutParams(-2, -2))
+        background = round(0, 999f)
+        onOk = { if (id == "settings") Tv.devTap(); Tv.tab(id) }
+        var timer: Runnable? = null
+        onFocusIn = {
+            Async.cancel(timer)
+            timer = Async.later(500) { if (Tv.cur === this && id != Tv.tab) Tv.tab(id) }
+        }
+    }
+
+    fun sel(on: Boolean) { sel = on; paint() }
+    fun navFocus(on: Boolean) { navFocused = on; paint() }
+    fun playing(on: Boolean) { for (b in eqBars) b.background = round(if (on) currentFg() else Theme.white(.55f), 1f) }
+
+    private fun currentFg(): Int = when {
+        focused -> Color.BLACK
+        sel && !navFocused -> Color.BLACK
+        sel -> Color.WHITE
+        else -> Theme.white(.78f)
+    }
+
+    private fun paint() {
+        val bg = when {
+            focused -> Color.WHITE
+            sel && navFocused -> Theme.white(.26f)
+            sel -> Theme.white(.94f)
+            else -> 0
+        }
+        background = round(bg, 999f)
+        val fg = currentFg()
+        tv?.setTextColor(fg)
+        tv?.typeface = if (sel || focused) Theme.bold else Theme.medium
+        ic?.let { setIconColor(it, fg) }
+    }
+
+    override fun focusChanged(on: Boolean) {
+        scaleOn(this, on, 1.08f)
+        elevation = if (on) dpf(6f) else 0f
+        paint()
+    }
+}
+
+/** Notices and cards drawn over everything (Now Playing's next-up card, Atmos fallback notice). */
+object Overlays {
+    val views = ArrayList<View>()
+    fun front() { for (v in views) v.bringToFront() }
+}

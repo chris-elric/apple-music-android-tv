@@ -1,0 +1,648 @@
+package com.megarohas.amtv.ui
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.megarohas.amtv.data.Async
+import com.megarohas.amtv.data.Prefs
+import com.megarohas.amtv.data.t
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** A screen: its own layer, the page that slides inside it, what to do when it shows, hides or goes. */
+class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
+    val el = FrameLayout(c)
+    val page = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+    var tint: String? = null
+    var focusEl: FItem? = null
+    var ghostNav = false
+    var full = false
+        set(v) { field = v; (el.layoutParams as? FrameLayout.LayoutParams)?.topMargin = if (v) 0 else Theme.dp(64) }
+    var onShow: (() -> Unit)? = null
+    var onHide: (() -> Unit)? = null
+    var onDrop: (() -> Unit)? = null
+    var onKey: ((String) -> Boolean)? = null
+    val off = ArrayList<() -> Unit>()
+    var closed = false
+    internal var readyEarly = false
+    internal var shown = false
+    internal var reveal: (() -> Unit)? = null
+    internal var revealT: Runnable? = null
+    internal var from: FItem? = null
+    internal var pageY = 0f
+    private var yAnim: ValueAnimator? = null
+
+    init {
+        el.clipChildren = false
+        page.setPadding(0, Theme.dp(24), 0, Theme.dp(100))
+        el.addView(page, FrameLayout.LayoutParams(-1, -2))
+    }
+
+    fun slideY(y: Float, animate: Boolean = true) {
+        if (y == pageY) return
+        pageY = y
+        yAnim?.cancel()
+        if (!animate) { page.translationY = -y; return }
+        yAnim = ValueAnimator.ofFloat(page.translationY, -y).apply {
+            duration = 250
+            interpolator = DecelerateInterpolator(1.4f)
+            addUpdateListener { page.translationY = it.animatedValue as Float }
+            start()
+        }
+    }
+
+    /** T.scrollTop */
+    fun scrollTop() { yAnim?.cancel(); pageY = 0f; page.translationY = 0f }
+
+    /** Replaces the page's content. */
+    fun setContent(views: List<View>) {
+        page.removeAllViews()
+        for (v in views) page.addView(v, LinearLayout.LayoutParams(-1, -2))
+    }
+}
+
+/**
+ * The TV interface's shell (tv_core.js): backdrop, tab bar, screens with their stacks, the focus engine, Back,
+ * toasts, notices, menus and the busy spinner. One per activity.
+ */
+@SuppressLint("ViewConstructor")
+object Tv {
+    lateinit var act: Activity
+        private set
+    lateinit var root: FrameLayout
+        private set
+    private lateinit var tintView: TintView
+    private lateinit var nav: NavBar
+    lateinit var stage: FrameLayout
+        private set
+    private lateinit var toastView: TextView
+    lateinit var layer: FrameLayout
+        private set
+    private lateinit var busyView: BusySpinner
+    val builders = HashMap<String, (Screen) -> Unit>()
+
+    var cur: FItem? = null
+        private set
+    var visible = true
+    private val stacks = HashMap<String, MutableList<Screen>>()
+    var tab: String? = null
+        private set
+    private var prevTab = "home"
+    private var shownScreen: Screen? = null
+    private var pendingOpen: Screen? = null
+    private var bootFocus = true
+    var lastKey = SystemClock.uptimeMillis()
+        private set
+    /** Lifted once the first real screen has drawn (MainActivity). */
+    var onFirstScreen: (() -> Unit)? = null
+    var splashUp = true
+
+    fun init(a: Activity): FrameLayout {
+        act = a
+        root = FrameLayout(a)
+        root.setBackgroundColor(Theme.BASE)
+        tintView = TintView(a)
+        nav = NavBar(a)
+        stage = FrameLayout(a)
+        toastView = TextView(a)
+        layer = FrameLayout(a)
+        busyView = BusySpinner(a, 64, true)
+        root.addView(tintView, FrameLayout.LayoutParams(-1, -1))
+        root.addView(stage, FrameLayout.LayoutParams(-1, -1))
+        root.addView(nav, FrameLayout.LayoutParams(-1, Theme.dp(64)))
+        // toast (bottom 36, centred)
+        Theme.text(toastView, 15f, 400, Theme.TEXT)
+        toastView.background = GradientDrawable().apply { setColor(Theme.rgba(60, 60, 66, .72f)); cornerRadius = Theme.dp(16f) }
+        toastView.setPadding(Theme.dp(22), Theme.dp(12), Theme.dp(22), Theme.dp(12))
+        toastView.maxWidth = (Theme.screenW * 0.7f).toInt()
+        toastView.alpha = 0f
+        root.addView(toastView, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = Theme.dp(36) })
+        layer.setBackgroundColor(Theme.black(.6f))
+        layer.visibility = View.GONE
+        root.addView(layer, FrameLayout.LayoutParams(-1, -1))
+        root.addView(busyView, FrameLayout.LayoutParams(Theme.dp(64), Theme.dp(64), Gravity.CENTER))
+        tint("#2c3048")
+        return root
+    }
+
+    // ---------------------------------------------------------------- backdrop
+
+    fun tint(color: String?) = tintView.set(color)
+    fun backdropVisible(on: Boolean) { tintView.visibility = if (on) View.VISIBLE else View.INVISIBLE }
+
+    // ---------------------------------------------------------------- focus
+
+    fun inNav(v: View? = cur): Boolean = v != null && FocusTree.contains(nav, v)
+    fun active(): Screen? = tab?.let { stacks[it]?.lastOrNull() }
+    private fun menuOpen() = layer.visibility == View.VISIBLE
+
+    fun focus(el: FItem?) {
+        if (el == null) return
+        val old = cur
+        if (old != null && old !== el) { old.setFocused(false); old.onBlur?.invoke() }
+        cur = el
+        el.setFocused(true)
+        nav.hasFocus(inNav(el))
+        val row = FocusTree.rowOf(el)
+        if (row is Row) { row.mem = el; ensureX(row, el) }
+        val s = active()
+        if (s != null && FocusTree.contains(s.el, el)) { s.focusEl = el; ensureY(s, row ?: el) }
+        el.tint?.let { tint(it) }
+        unfocus?.let { u -> if (unfocusEl !== el) { unfocus = null; unfocusEl = null; try { u() } catch (ignored: Exception) {} } }
+        el.onFocusIn?.invoke()
+        Eq.step()
+    }
+
+    /** Called once focus leaves [el] (an animated thumbnail stops). */
+    var unfocus: (() -> Unit)? = null
+    var unfocusEl: FItem? = null
+
+    /** Shelves slide sideways: the focused card stays inside with the next one peeking (pad 48, peek 70). */
+    private fun ensureX(row: View, el: FItem) {
+        val tr = (row as Row).track ?: return
+        if (!FocusTree.contains(tr, el)) return
+        val run = {
+            val vp = tr.parent as View
+            val W = vp.width.toFloat()
+            val pad = Theme.dp(48f)
+            val peek = Theme.dp(70f)
+            val last = tr.getChildAt(tr.childCount - 1)
+            val mx = max(0f, last.right + pad - W)
+            val left = FocusTree.leftIn(el, tr)
+            var x = tr.x
+            if (left - x < pad) x = left - pad
+            else if (left + el.width - x > W - pad - peek) x = left + el.width - (W - pad - peek)
+            tr.slideTo(x.coerceIn(0f, mx))
+        }
+        if (tr.width == 0) tr.post(run) else run()
+    }
+
+    /** Pages slide up: shelves snap to the top, lists just stay in view; the first row brings back the very top. */
+    private fun ensureY(s: Screen, target: View) {
+        val run = run@{
+            val page = s.page
+            val H = s.el.height.toFloat()
+            if (H <= 0f) return@run
+            val top = FocusTree.topIn(target, page)
+            val hgt = target.height.toFloat()
+            var y = s.pageY
+            val snapRow = target is Row && target.snap
+            val parent = target.parent as? View
+            if (snapRow && target !is ShelfRow && parent != null && parent !== page && target is TrackRow) {
+                y = FocusTree.topIn(parent, page) - Theme.dp(12f)          // a titled block: its heading stays in view
+            } else if (snapRow) y = top - Theme.dp(12f)
+            else if (top - y < Theme.dp(70f)) y = top - Theme.dp(70f)
+            else if (top + hgt - y > H - Theme.dp(70f)) y = top + hgt - H + Theme.dp(70f)
+            val f0 = FocusTree.focusables(page).firstOrNull()
+            if (f0 != null && (target === f0 || FocusTree.contains(target, f0)) && top + hgt <= H - Theme.dp(20f)) y = 0f
+            y = max(0f, min(y, page.height - H))
+            s.slideY(y)
+        }
+        if (s.page.height == 0) s.page.post { run() } else run()
+    }
+
+    private fun pickIn(row: View, from: View?): FItem? {
+        val r = row as Row
+        val m = r.mem
+        if (r.isShelf && m != null && FocusTree.visible(m) && FocusTree.contains(row, m)) return m
+        val list = FocusTree.focusables(row)
+        if (list.size <= 1) return list.firstOrNull()
+        val fx = from?.let { FocusTree.centreX(it) } ?: 0f
+        var best: FItem? = null
+        var bd = Float.MAX_VALUE
+        val loc = IntArray(2)
+        for (e in list) {
+            e.getLocationOnScreen(loc)
+            if (loc[0] + e.width < 0 || loc[0] > Theme.screenW) continue
+            val d = kotlin.math.abs(loc[0] + e.width / 2f - fx)
+            if (d < bd) { bd = d; best = e }
+        }
+        return best ?: list[0]
+    }
+
+    fun first(s: Screen): FItem? = FocusTree.rows(s.el).firstOrNull()?.let { pickIn(it, null) }
+
+    private fun moveV(dir: Int) {
+        val s = active()
+        if (inNav()) {
+            if (dir > 0 && s != null) focus(s.focusEl?.takeIf { FocusTree.visible(it) } ?: first(s))
+            return
+        }
+        val scope: View = if (menuOpen()) layer else s?.el ?: return
+        val rows = FocusTree.rows(scope)
+        val i = rows.indexOf(FocusTree.rowOf(cur))
+        var j = i + dir
+        while (j >= 0 && j < rows.size) {
+            val t = pickIn(rows[j], cur)
+            if (t != null) { focus(t); return }
+            j += dir
+        }
+        if (dir < 0 && scope !== layer) focusNav()
+    }
+
+    private fun moveH(dir: Int) {
+        val row = FocusTree.rowOf(cur) ?: return
+        val list = if (inNav()) nav.items() else FocusTree.focusables(row)
+        val i = list.indexOf(cur)
+        val t = list.getOrNull(i + dir)
+        if (t != null) { focus(t); return }
+        // Past either end of a row: the neighbouring top tab, straight into its content (rows of 2 or more).
+        if (inNav() || list.size < 2 || menuOpen()) return
+        val ids = nav.visibleIds()
+        val k = ids.indexOf(tab) + dir
+        if (k >= 0 && k < ids.size) tab(ids[k], true)
+    }
+
+    fun focusNav() { nav.tabEl(tab ?: "home")?.let { focus(it) } }
+
+    // ---------------------------------------------------------------- tabs, screens, back
+
+    private fun make(name: String, params: Map<String, Any?>): Screen {
+        val s = Screen(name, params, act)
+        s.el.visibility = View.GONE
+        stage.addView(s.el, FrameLayout.LayoutParams(-1, -1).apply { topMargin = Theme.dp(64) })
+        try {
+            builders[name]?.invoke(s) ?: Common.fail(s, IllegalStateException("no screen $name"), null)
+        } catch (e: Exception) {
+            Common.fail(s, e, null)
+        }
+        return s
+    }
+
+    private var fadeT: Runnable? = null
+    private fun show(s: Screen, focusIt: Boolean) {
+        val prev = shownScreen?.takeIf { it !== s && it.el.parent != null && it.el.visibility == View.VISIBLE }
+        prev?.onHide?.invoke()
+        shownScreen = s
+        Async.cancel(fadeT)
+        for (i in 0 until stage.childCount) {
+            val v = stage.getChildAt(i)
+            v.animate().cancel()
+            if (v !== s.el && v !== prev?.el) v.visibility = View.GONE
+        }
+        s.el.visibility = View.VISIBLE
+        s.el.alpha = 1f
+        backdropVisible(s.name != "video")
+        tint(s.tint ?: s.focusEl?.tint ?: "#2c3048")
+        if (prev != null) {
+            s.el.bringToFront()
+            s.el.alpha = 0f
+            s.el.animate().alpha(1f).setDuration(250).setInterpolator(DecelerateInterpolator()).start()
+            val p = prev
+            fadeT = Async.later(270) { if (shownScreen !== p) p.el.visibility = View.GONE }
+        }
+        nav.bringToFront(); toastView.bringToFront(); layer.bringToFront(); busyView.bringToFront()
+        Overlays.front()
+        nav.ghost(s.ghostNav)
+        if (focusIt) focus(s.focusEl?.takeIf { FocusTree.visible(it) } ?: first(s) ?: nav.tabEl(tab ?: "home"))
+        s.onShow?.invoke()
+        Eq.step()
+    }
+
+    /** A builder finished rendering: take focus if this screen is up and focus is nowhere useful. */
+    fun ready(s: Screen) {
+        if (s === pendingOpen) { s.reveal?.invoke(); return }
+        if (active() !== s) { s.readyEarly = true; return }
+        val c = cur
+        val wake = bootFocus && inNav(c)
+        if (wake || c == null || !c.isAttachedToWindow || !FocusTree.visible(c) || (!inNav(c) && !FocusTree.contains(s.el, c))) {
+            bootFocus = false
+            splashDone()
+            s.page.post { first(s)?.let { focus(it) } }
+        }
+    }
+
+    fun tab(id: String, focusContent: Boolean = false) {
+        cancelOpen()
+        if (id == "now") nav.showNow(true)
+        if (id != tab) {
+            val t = tab
+            if (t != null && t != "now" && t != "settings") prevTab = t
+            tab = id
+            if (stacks[id] == null) stacks[id] = mutableListOf(make(id, emptyMap()))
+            nav.select(id)
+        }
+        show(active()!!, focusContent || !inNav())
+    }
+
+    fun rebuildTab(id: String) {
+        val st = stacks[id] ?: return
+        val here = tab == id
+        if (here) tab = null
+        for (s in st) drop(s)
+        stacks.remove(id)
+        if (here) tab(id, true)
+    }
+
+    /** Every tab but Now Playing built again (another storefront). */
+    fun rebuildAll() {
+        for (k in stacks.keys.toList()) {
+            if (k == "now") continue
+            stacks[k]?.forEach { drop(it) }
+            stacks.remove(k)
+        }
+        if (tab != "now") { tab = null; tab("home", true) }
+    }
+
+    private fun cancelOpen(): Boolean {
+        val p = pendingOpen ?: return false
+        pendingOpen = null
+        Async.cancel(p.revealT)
+        p.from?.let { busy(false, it) }
+        drop(p)
+        return true
+    }
+
+    /** A detail page waits behind the pressed card (spinner on it) until it has its data; 8 s at most. */
+    fun open(name: String, params: Map<String, Any?>): Screen {
+        cancelOpen()
+        val from = cur
+        val home = tab
+        val s = make(name, params)
+        val reveal = {
+            if (pendingOpen === s) { pendingOpen = null; Async.cancel(s.revealT); from?.let { busy(false, it) } }
+            if (tab == home && !s.shown && !s.closed) {
+                s.shown = true
+                stacks[tab!!]!!.add(s)
+                show(s, true)
+            }
+        }
+        if (s.readyEarly) { reveal(); return s }
+        pendingOpen = s
+        s.reveal = reveal
+        s.from = from
+        from?.let { busy(true, it) }
+        s.revealT = Async.later(8000) { reveal() }
+        return s
+    }
+
+    private fun drop(s: Screen) {
+        s.closed = true
+        stage.removeView(s.el)
+        for (o in s.off) try { o() } catch (ignored: Exception) {}
+        s.onDrop?.invoke()
+    }
+
+    fun back(): Boolean {
+        if (menuOpen()) { closeMenu(); return true }
+        if (cancelOpen()) return true
+        if (cur?.onKey?.invoke("back") == true) return true
+        val st = tab?.let { stacks[it] }
+        if (st != null && st.size > 1) {
+            val old = st.removeAt(st.size - 1)
+            show(active()!!, true)
+            Async.later(300) { drop(old) }
+            return true
+        }
+        if (inNav() && tab == "home") return false
+        if (tab == "now") { tab(prevTab, true); return true }
+        if (tab != "home") { tab("home", true); return true }
+        if (!inNav()) { focusNav(); return true }
+        return false
+    }
+
+    /** __tv.key: up, down, left, right, ok, hold, back → true when handled. */
+    fun key(k: String): Boolean {
+        lastKey = SystemClock.uptimeMillis()
+        Eq.step()
+        if (!visible) return false
+        try {
+            val s = active()
+            if (s?.onKey?.invoke(k) == true) return true
+            if (k != "back" && cur?.onKey?.invoke(k) == true) return true
+            when (k) {
+                "up" -> moveV(-1)
+                "down" -> moveV(1)
+                "left" -> moveH(-1)
+                "right" -> moveH(1)
+                "ok" -> cur?.onOk?.invoke()
+                "hold" -> (cur?.onHold ?: cur?.onOk)?.invoke()
+                "back" -> return back()
+                else -> return false
+            }
+            return true
+        } catch (e: Exception) {
+            android.util.Log.w("amtv.ui", "key $k", e)
+        }
+        return false
+    }
+
+    fun splashDone() {
+        if (!splashUp) return
+        splashUp = false
+        root.post { root.postOnAnimation { root.postDelayed({ onFirstScreen?.invoke() }, 50) } }
+    }
+
+    // ---------------------------------------------------------------- toast, menus, busy
+
+    private var toastT: Runnable? = null
+    fun toast(text: String) {
+        toastView.text = text
+        toastView.animate().cancel()
+        if (toastView.alpha < 1f) { toastView.translationY = Theme.dp(20f); toastView.animate().alpha(1f).translationY(0f).setDuration(200).start() }
+        Async.cancel(toastT)
+        toastT = Async.later(2600) { toastView.animate().alpha(0f).translationY(Theme.dp(20f)).setDuration(200).start() }
+    }
+
+    private var menuReturn: FItem? = null
+    private var menuOpenedAt = 0L
+
+    class MenuItem(val label: String, val on: Boolean = false, val run: () -> Unit)
+
+    /** A held OK opens these; its own release must not pick the first item. The current option is ticked and focused. */
+    fun menu(title: String?, items: List<MenuItem>) {
+        menuReturn = cur
+        menuOpenedAt = SystemClock.uptimeMillis()
+        val box = Common.menuBox(title, items) { it ->
+            if (SystemClock.uptimeMillis() - menuOpenedAt < 600) return@menuBox
+            closeMenu()
+            it.run()
+        }
+        layer.removeAllViews()
+        layer.addView(box, FrameLayout.LayoutParams(Theme.dp(360), -2, Gravity.CENTER))
+        layer.visibility = View.VISIBLE
+        layer.post { focus(FocusTree.focusables(layer).let { l -> l.firstOrNull { (it as? MenuRow)?.on == true } ?: l.firstOrNull() }) }
+    }
+
+    /** A glass sheet for long text or credits: ↑/↓ scroll, OK/Back close. */
+    fun sheet(content: View) {
+        menuReturn = cur
+        layer.removeAllViews()
+        layer.addView(content, FrameLayout.LayoutParams(Theme.dp(620), -2, Gravity.CENTER))
+        layer.visibility = View.VISIBLE
+        layer.post { focus(FocusTree.focusables(layer).firstOrNull()) }
+    }
+
+    fun closeMenu() {
+        layer.visibility = View.GONE
+        layer.removeAllViews()
+        val r = menuReturn
+        if (r != null && r.isAttachedToWindow) focus(r) else active()?.let { s -> focus(first(s) ?: nav.tabEl(tab ?: "home")) }
+    }
+
+    private var busyN = 0
+    private var busyShow: Runnable? = null
+    private var busyGuard: Runnable? = null
+
+    /** The activity spinner while something we asked for is on its way (only past 120 ms): on [el], or mid-screen. */
+    fun busy(on: Boolean, el: FItem? = null) {
+        if (el != null && !inNav(el)) { Busy.on(el, on); return }
+        busyN = max(0, busyN + if (on) 1 else -1)
+        Async.cancel(busyShow); Async.cancel(busyGuard)
+        if (busyN > 0) {
+            busyShow = Async.later(120) { busyView.show(true) }
+            busyGuard = Async.later(25000) { busyN = 0; busyView.show(false) }
+        } else busyView.show(false)
+    }
+
+    // ---------------------------------------------------------------- Now tab and developer taps
+
+    fun nowTabShown(on: Boolean) = nav.showNow(on)
+    fun nowTabPlaying(on: Boolean) = nav.playing(on)
+    fun navLive(): Boolean = nav.visibility == View.VISIBLE && nav.nowShown() && (!nav.isGhost() || inNav())
+
+    private var devTaps = 0
+    private var devTapAt = 0L
+    internal fun devTap() {
+        val now = SystemClock.uptimeMillis()
+        devTaps = if (now - devTapAt < 1500) devTaps + 1 else 1
+        devTapAt = now
+        val on = Prefs.bool("devMenu")
+        if (devTaps >= 7) {
+            devTaps = 0
+            Prefs.set("devMenu", !on)
+            toast(if (on) t("Параметры разработчика скрыты") else t("Параметры разработчика включены"))
+            rebuildTab("settings")
+        } else if (devTaps >= 3) {
+            toast((if (on) t("Скрыть параметры разработчика: ещё ") else t("Параметры разработчика: ещё ")) + (7 - devTaps))
+        }
+    }
+
+    /** Hide everything (sign-in in the page) / show again. */
+    fun setShown(on: Boolean) {
+        visible = on
+        root.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    fun start() { if (tab == null) tab("home", true) }
+
+    // ---------------------------------------------------------------- sign-in
+
+    private var signinScreen: Screen? = null
+
+    /** Not signed in: the sign-in screen alone, no tabs. */
+    fun signin() {
+        visible = true
+        root.visibility = View.VISIBLE
+        val have = signinScreen
+        if (have != null) { have.el.visibility = View.VISIBLE; first(have)?.let { focus(it) }; return }
+        val s = Screen("signin", emptyMap(), act)
+        stage.addView(s.el, FrameLayout.LayoutParams(-1, -1))
+        for (i in 0 until stage.childCount) stage.getChildAt(i).let { if (it !== s.el) it.visibility = View.GONE }
+        nav.visibility = View.GONE
+        signinScreen = s
+        builders["signin"]?.invoke(s)
+        s.page.post { first(s)?.let { focus(it) } }
+        splashDone()
+    }
+
+    /** Signed in: the sign-in screen goes and the tabs come (built again for this account). */
+    fun signedIn() {
+        val s = signinScreen ?: run { start(); return }
+        signinScreen = null
+        drop(s)
+        nav.visibility = View.VISIBLE
+        for (k in stacks.keys.toList()) { stacks[k]?.forEach { drop(it) }; stacks.remove(k) }
+        tab = null
+        tab("home", true)
+    }
+
+    val signingIn: Boolean get() = signinScreen != null
+}
+
+/** The backdrop: two layers cross-fading (.7 s) to the focused item's artwork colour, kept readable. */
+class TintView(c: Activity) : View(c) {
+    private val layers = arrayOf(Layer(), Layer())
+    private var i = 0
+    private var key = ""
+    private var anim: ValueAnimator? = null
+
+    private inner class Layer {
+        var color = intArrayOf(44, 48, 72)
+        var alpha = 0f
+        val p1 = Paint(); val p2 = Paint()
+        var w = 0; var h = 0
+        fun shade(w: Int, h: Int) {
+            this.w = w; this.h = h
+            val c = color
+            fun mix(k: Float) = Color.rgb((c[0] * k).roundToInt(), (c[1] * k).roundToInt(), (c[2] * k).roundToInt())
+            p2.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), mix(.55f), mix(.2f), Shader.TileMode.CLAMP)
+            // radial 130% × 80% at 30% −10%: an ellipse, drawn as a circle scaled vertically
+            val rx = w * 1.3f
+            p1.shader = RadialGradient(0f, 0f, rx, intArrayOf(mix(.9f), mix(.9f) and 0x00FFFFFF), floatArrayOf(0f, .7f), Shader.TileMode.CLAMP)
+        }
+        fun draw(cv: Canvas) {
+            if (alpha <= 0f) return
+            val a = (alpha * 255).roundToInt()
+            p2.alpha = a; p1.alpha = a
+            cv.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p2)
+            cv.save()
+            cv.translate(w * .3f, -h * .1f)
+            cv.scale(1f, (h * .8f) / (w * 1.3f))
+            cv.drawCircle(0f, 0f, w * 1.3f, p1)
+            cv.restore()
+        }
+    }
+
+    fun set(color: String?) {
+        val m = Regex("^#?([0-9a-fA-F]{6})$").find(color ?: "")
+        val n = m?.groupValues?.get(1)?.toInt(16)
+        var c = if (n != null) intArrayOf(n shr 16 and 255, n shr 8 and 255, n and 255) else intArrayOf(44, 48, 72)
+        val k = c.joinToString(",")
+        if (k == key) return
+        key = k
+        val mx = c.max(); val mn = c.min()
+        val l = (0.3f * c[0] + 0.59f * c[1] + 0.11f * c[2]) / 255f
+        c = when {
+            mx - mn < 24 -> IntArray(3) { (c[it] * 0.5f + 20).roundToInt() }
+            l > 0.55f -> IntArray(3) { (c[it] * (0.55f / l)).roundToInt() }
+            l < 0.18f -> IntArray(3) { min(255, (c[it] * 1.8f + 22).roundToInt()) }
+            else -> c
+        }
+        i = i xor 1
+        val top = layers[i]; val old = layers[i xor 1]
+        top.color = c
+        if (width > 0) top.shade(width, height)
+        val from = top.alpha; val oldFrom = old.alpha
+        anim?.cancel()
+        anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 700
+            addUpdateListener { v -> val f = v.animatedFraction; top.alpha = from + (1 - from) * f; old.alpha = oldFrom * (1 - f); invalidate() }
+            start()
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { for (l in layers) l.shade(w, h) }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(Theme.BASE)
+        layers[i xor 1].draw(canvas)
+        layers[i].draw(canvas)
+    }
+}

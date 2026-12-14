@@ -52,6 +52,9 @@ object Core {
     /** [0, w, h (big-endian ints), premultiplied RGBA…], [1] nothing left, [2] a photo; null on failure. */
     @JvmStatic external fun logoUnflatten(rgba: ByteArray, w: Int, h: Int): ByteArray?
 
+    /** Now Playing's colour field: the cover drawn [w]×[h] (192 wide) in, 576×324 RGBA out (null on failure). */
+    @JvmStatic external fun softField(rgba: ByteArray, w: Int, h: Int, classic: Boolean, seed: Int): ByteArray?
+
     // ---- conveniences
 
     fun kids(raw: ByteArray?): List<ByteArray> {
