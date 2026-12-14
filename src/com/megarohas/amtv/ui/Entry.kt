@@ -184,7 +184,8 @@ class Chip(c: Context, text: String, iconName: String? = null) : FItem(c) {
     }
 
     private fun paint() {
-        background = gl(this, if (focused) Color.WHITE else if (chosen) Theme.white(.34f) else Theme.white(.16f), 999f, sat = 1f)
+        background = gl(this, if (focused) Color.WHITE else if (chosen) Theme.white(.34f) else Theme.white(.16f), 999f, sat = 1f, blur = 18f)
+        outlineProvider = null
         val fg = if (focused) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)
         tv.typeface = if (chosen) Theme.bold else Theme.regular

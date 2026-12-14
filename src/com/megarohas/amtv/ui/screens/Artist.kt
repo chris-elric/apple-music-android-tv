@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.text.TextUtils
 import android.view.Gravity
@@ -116,6 +117,7 @@ object Artist {
         s.full = true
         s.ghostNav = true
         s.page.setPadding(0, 0, 0, dp(100))                     // `.artist .page { padding-top: 0 }`: the photo from the top
+        s.page.clipChildren = false                              // the hero's scrim runs on under the bio
         Common.load(s, { fetch(x0) }) { d ->
             val a = d.a
             val name = a.optString("name").ifEmpty { x0.title }
@@ -206,9 +208,22 @@ object Artist {
             private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
             init { setLayerType(LAYER_TYPE_HARDWARE, null) }
             override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-                mask.shader = LinearGradient(0f, 0f, 0f, h.toFloat(),
-                    intArrayOf(Color.BLACK, Color.BLACK, Color.argb(128, 0, 0, 0), Color.argb(31, 0, 0, 0), Color.TRANSPARENT, Color.TRANSPARENT),
-                    floatArrayOf(0f, .46f, .70f, .86f, .96f, 1f), Shader.TileMode.CLAMP)
+                // the page's stops (opaque to 46%, .5 at 70%, .12 at 86%, gone at 96%), with eased points between
+                // them so the photo melts into the page without visible steps
+                val key = floatArrayOf(0f, .46f, .70f, .86f, .96f)
+                val av = floatArrayOf(1f, 1f, .5f, .12f, 0f)
+                val ps = ArrayList<Float>(); val cs = ArrayList<Int>()
+                for (k in 0 until key.size - 1) {
+                    val steps = if (k == 0) 1 else 8
+                    for (j in 0 until steps) {
+                        val f = j / steps.toFloat()
+                        val e = f * f * (3 - 2 * f)
+                        ps.add(key[k] + (key[k + 1] - key[k]) * f)
+                        cs.add(Color.argb((255 * (av[k] + (av[k + 1] - av[k]) * e)).roundToInt(), 0, 0, 0))
+                    }
+                }
+                ps.add(.96f); cs.add(Color.TRANSPARENT); ps.add(1f); cs.add(Color.TRANSPARENT)
+                mask.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), cs.toIntArray(), ps.toFloatArray(), Shader.TileMode.CLAMP)
             }
             override fun dispatchDraw(cv: Canvas) {
                 super.dispatchDraw(cv)
@@ -313,13 +328,30 @@ object Artist {
     }
 
     /** The scrim behind the name: a radial shade from the bottom left. */
+    /**
+     * `.hero.big .scrim`: a box 75% wide and 110% tall hanging 45% below the hero, filled with
+     * radial-gradient(ellipse 70% 60% at 8% 55%, rgba(0,0,0,.34), transparent). It runs on under the bio and the
+     * buttons, so the photo's darkening carries on into the page instead of stopping at the hero's edge.
+     */
     private class Scrim(c: Context) : View(c) {
-        private val p = Paint()
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        private val box = RectF()
+        init { setWillNotDraw(false) }
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-            p.shader = RadialGradient(0f, h.toFloat(), max(w * .6f, 1f), intArrayOf(Theme.black(.55f), Theme.black(.25f), Color.TRANSPARENT),
-                floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            val bw = w * .75f; val bh = h * 1.1f
+            val top = h * 1.45f - bh
+            box.set(0f, top, bw, top + bh)
+            val cx = bw * .08f; val cy = top + bh * .55f
+            val rx = max(1f, bw * .7f); val ry = max(1f, bh * .6f)
+            // an ellipse: a circle of radius rx, squashed vertically about its centre; eased stops (no rings)
+            val n = 12
+            val cols = IntArray(n + 1) { i -> val f = i / n.toFloat(); val e = (1 - f) * (1 - f) * (3 - 2 * (1 - f)); Theme.black(.34f * e) }
+            val pos = FloatArray(n + 1) { it / n.toFloat() }
+            p.shader = RadialGradient(cx, cy, rx, cols, pos, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(android.graphics.Matrix().apply { setScale(1f, ry / rx, cx, cy) })
+            }
         }
-        override fun onDraw(cv: Canvas) = cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
+        override fun onDraw(cv: Canvas) = cv.drawRect(box, p)
     }
 
     // ---------------------------------------------------------------- the logo

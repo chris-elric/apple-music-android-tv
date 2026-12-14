@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import com.megarohas.amtv.data.Task
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -209,6 +210,30 @@ object Video {
 
     // ---------------------------------------------------------------- around the picture
 
+    /**
+     * The page's `.vbart` (inset −80 px, cover-cropped, blur(48px) brightness(.58) saturate(1.25)) made once, at a
+     * third of the screen: the art (1280 wide) cover-cropped to the screen plus 80 CSS px each side, a real gaussian
+     * of [blurCss], then the tone; stretched back to the screen it stays smooth (the old 24 px copy showed blocks).
+     */
+    private fun blurredBars(src: Bitmap, blurCss: Float, bright: Float, sat: Float): Bitmap {
+        val k = 3
+        val sw = Theme.screenW; val sh = Theme.screenH
+        val bw = maxOf(2, sw / k); val bh = maxOf(2, sh / k)
+        val ext = Theme.dp(80f) / k
+        val big = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(big)
+        val tw = bw + 2 * ext; val th = bh + 2 * ext
+        val sc = maxOf(tw / src.width, th / src.height)
+        val w = src.width * sc; val h = src.height * sc
+        cv.drawBitmap(src, null, RectF((bw - w) / 2, (bh - h) / 2, (bw + w) / 2, (bh + h) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+        val blurred = com.megarohas.amtv.ui.Glass.gaussian(big, Theme.dp(blurCss) / k)
+        val out = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val cm = android.graphics.ColorMatrix().apply { setSaturation(sat) }
+        cm.postConcat(android.graphics.ColorMatrix().apply { setScale(bright, bright, bright, 1f) })
+        Canvas(out).drawBitmap(blurred, 0f, 0f, Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(cm) })
+        return out
+    }
+
     /** The area around the picture: a colour, or the cover blurred. [rect] is the picture (null: none yet). */
     private class Bars(c: Context) : View(c) {
         var mode = "black"
@@ -222,10 +247,8 @@ object Video {
             cv.clipOutRect(r)
             val a = art
             if (mode == "blur" && a != null) {
-                val sc = maxOf(width.toFloat() / a.width, height.toFloat() / a.height) * 1.15f
-                val w = a.width * sc; val h = a.height * sc
-                cv.drawBitmap(a, null, RectF((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2), p)
-                cv.drawColor(Theme.black(.35f))
+                // already the screen's shape, blurred and toned (see [blurredBars])
+                cv.drawBitmap(a, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), p)
             } else cv.drawColor(when (mode) { "gray" -> 0xFF26262A.toInt(); "white" -> 0xFFF2F2F4.toInt(); else -> Color.BLACK })
             cv.restore()
         }
@@ -248,16 +271,14 @@ object Video {
         // under the controls: bars, poster, spinner, subtitles
         val bars = Bars(c).apply { mode = Prefs.str("videoBars").ifEmpty { "black" }; visibility = View.INVISIBLE }
         s.el.addView(bars, 0, FrameLayout.LayoutParams(-1, -1))
-        if (bars.mode == "blur") Images.load(Res.art(a.optJSONObject("artwork"), 640)).then { b ->
-            bars.art = Bitmap.createScaledBitmap(b, 24, maxOf(1, 24 * b.height / maxOf(1, b.width)), true); bars.invalidate()
+        if (bars.mode == "blur") Images.load(Res.art(a.optJSONObject("artwork"), 1280, 720)).then { b ->
+            Task.run { blurredBars(b, 48f, .58f, 1.25f) }.then { bb -> bars.art = bb; bars.invalidate() }
         }
         val poster = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         s.el.addView(poster, 1, FrameLayout.LayoutParams(-1, -1))
         Images.load(Res.art(a.optJSONObject("artwork"), 1280, 720)).then { b ->
-            // the poster blurred and dimmed (a small copy stretched), like the page's blur(40px) brightness(.55)
-            val small = Bitmap.createScaledBitmap(b, 48, maxOf(1, 48 * b.height / maxOf(1, b.width)), true)
-            poster.setImageBitmap(small)
-            poster.setColorFilter(Theme.black(.45f), android.graphics.PorterDuff.Mode.SRC_ATOP)
+            // the poster blurred and dimmed, like the page's blur(40px) brightness(.55)
+            Task.run { blurredBars(b, 40f, .55f, 1f) }.then { bb -> poster.scaleType = ImageView.ScaleType.FIT_XY; poster.setImageBitmap(bb) }
         }
         val loader = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         val spin = BusySpinner(c, 44, false).apply { background = null; show(true) }

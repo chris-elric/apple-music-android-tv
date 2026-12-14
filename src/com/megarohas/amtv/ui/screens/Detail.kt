@@ -41,9 +41,13 @@ object Detail {
 
         init {
             s.tint = Res.color(x.artwork)
-            val col = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
+            val col = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
             cover.set(x.artwork, 460, 460)
-            val coverBox = FrameLayout(Tv.act).apply { elevation = Theme.dp(18f) }
+            val coverBox = FrameLayout(Tv.act).apply { clipChildren = false }
+            // `.side .cover`: 0 18px 46px rgba(0,0,0,.45)
+            val coverShade = com.megarohas.amtv.ui.ShadeView(Tv.act)
+            coverShade.shade = com.megarohas.amtv.ui.Shade(coverShade, Theme.dp(18f), com.megarohas.amtv.ui.ShadowSpec.css(18f, 46f, .45f), null)
+            coverBox.addView(coverShade, FrameLayout.LayoutParams(-1, -1))
             coverBox.addView(cover, FrameLayout.LayoutParams(-1, -1))
             col.addView(coverBox, LinearLayout.LayoutParams(dp(286), dp(286)))
             // Animated thumbnails: the album's / playlist's motion cover over the still

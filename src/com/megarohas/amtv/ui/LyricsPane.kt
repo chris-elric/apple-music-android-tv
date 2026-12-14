@@ -246,6 +246,9 @@ class LyricsPane(
                     val f = ((t - w.s).toFloat() / max(1, w.e - w.s)).coerceIn(0f, 1f)
                     val edge = x + wd * (-0.1f + 1.2f * f)
                     shaderPaint.set(p)
+                    // opaque paint: the TextView's own (dim, translucent) text colour would otherwise multiply into
+                    // the gradient, and the lit part shone at half strength until the word ended and jumped to full
+                    shaderPaint.color = Color.BLACK
                     shaderPaint.shader = LinearGradient(edge - wd * .05f, 0f, edge + wd * .05f, 0f, lit, dim, Shader.TileMode.CLAMP)
                     cv.drawText(text, start, end, x, y.toFloat(), shaderPaint)
                 }

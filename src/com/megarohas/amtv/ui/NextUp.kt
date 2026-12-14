@@ -96,7 +96,7 @@ object NextUp {
     // frosted glass (blur 36, saturate 1.7) tinted by the next cover
     private fun glass(v: View, color: String?): GlassDrawable {
         val cc = Theme.parse(color, 0xFF28282E.toInt())
-        return GlassDrawable(v, 1.7f, Theme.rgba(30, 30, 36, .35f)).apply {
+        return GlassDrawable(v, 1.7f, Theme.rgba(30, 30, 36, .35f), Theme.dp(36f), Theme.white(.08f)).apply {
             orientation = GradientDrawable.Orientation.TL_BR
             colors = intArrayOf(Color.argb(97, Color.red(cc), Color.green(cc), Color.blue(cc)), Theme.rgba(40, 40, 46, .55f), Theme.rgba(40, 40, 46, .55f))
             cornerRadius = Theme.dp(22f); setStroke(1, Theme.white(.14f))
@@ -109,7 +109,7 @@ object NextUp {
         art.set(x.artwork, 128, 128)
         title.text = x.title
         sub.text = listOf(x.s("artistName"), x.s("albumName")).filter { it.isNotEmpty() }.joinToString(" · ")
-        v.background = glass(v, Res.color(x.artwork))
+        shaded(v, glass(v, Res.color(x.artwork)), Theme.dp(22f), ShadowSpec.css(20f, 56f, .42f), null)
         if (!showing) {
             showing = true
             v.visibility = View.VISIBLE

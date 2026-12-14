@@ -135,7 +135,7 @@ object Tv {
         root.addView(nav, FrameLayout.LayoutParams(-1, Theme.dp(64)))
         // toast (bottom 36, centred)
         Theme.text(toastView, 15f, 400, Theme.TEXT)
-        toastView.background = gl(toastView, Theme.rgba(60, 60, 66, .72f), 16f, sat = 1f)
+        toastView.background = gl(toastView, Theme.rgba(60, 60, 66, .72f), 16f, sat = 1f, blur = 24f)
         toastView.setPadding(Theme.dp(22), Theme.dp(12), Theme.dp(22), Theme.dp(12))
         toastView.maxWidth = (Theme.screenW * 0.7f).toInt()
         toastView.alpha = 0f

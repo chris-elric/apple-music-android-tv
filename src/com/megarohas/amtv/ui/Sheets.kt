@@ -21,7 +21,8 @@ object Notice {
         val root = Tv.root
         val v = view ?: LinearLayout(Tv.act).apply {
             gravity = Gravity.CENTER_VERTICAL
-            background = gl(this, Theme.rgba(44, 44, 50, .62f), 20f, Theme.white(.12f), 1f, sat = 1.7f)
+            // `.notice`: blur(34px) saturate(1.7), 0 18px 50px rgba(0,0,0,.35); at most 64% of the screen wide
+            shaded(this, gl(this, Theme.rgba(44, 44, 50, .62f), 20f, Theme.white(.12f), 1f, sat = 1.7f, blur = 34f), Theme.dp(20f), ShadowSpec.css(18f, 50f, .35f), null)
             setPadding(Theme.dp(16), Theme.dp(14), Theme.dp(22), Theme.dp(14))
             elevation = Theme.dp(18f)
             root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Theme.dp(28) })
@@ -36,9 +37,23 @@ object Notice {
             v.addView(View(Tv.act).apply { setBackgroundColor(Theme.white(.14f)) }, LinearLayout.LayoutParams(1, -1).apply { marginEnd = Theme.dp(16) })
         }
         val tx = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
-        tx.addView(label(title, 16f, 600, Theme.TEXT))
-        if (!sub.isNullOrEmpty()) tx.addView(label(sub, 13f, 400, Theme.white(.66f), 2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = Theme.dp(3) })
-        v.addView(tx)
+        // the words wrap (the page let them run to as many lines as the 64% box needed)
+        tx.addView(label(title, 16f, 600, Theme.TEXT, 3))
+        if (!sub.isNullOrEmpty()) tx.addView(label(sub, 13f, 400, Theme.white(.66f), 4), LinearLayout.LayoutParams(-2, -2).apply { topMargin = Theme.dp(3) })
+        v.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+        // max-width: 64%: the box shrinks to its content, never wider than that
+        val maxW = (Theme.screenW * .64f).toInt()
+        v.measure(View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        var natural = v.paddingLeft + v.paddingRight
+        for (i in 0 until v.childCount) {
+            val ch = v.getChildAt(i)
+            val lp = ch.layoutParams as LinearLayout.LayoutParams
+            natural += lp.leftMargin + lp.rightMargin + if (ch === tx) {
+                ch.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); ch.measuredWidth
+            } else ch.measuredWidth
+        }
+        (v.layoutParams as FrameLayout.LayoutParams).width = minOf(maxW, natural)
+        v.layoutParams = v.layoutParams
         v.bringToFront()
         v.alpha = 0f; v.translationY = -Theme.dp(16f); v.scaleX = .98f; v.scaleY = .98f
         v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(450).setInterpolator(PathInterpolator(.2f, .9f, .25f, 1.15f)).start()
@@ -49,11 +64,21 @@ object Notice {
     /** "Dolby Atmos" struck through → AAC chip (the fallback notice's icon). */
     fun atmosToAac(): View {
         val row = LinearLayout(Tv.act).apply { gravity = Gravity.CENTER_VERTICAL }
-        val from = object : androidx_compat.StrikeText(Tv.act) {}
-        from.text = "Dolby Atmos"
-        Theme.text(from, 13f, 700, Color.WHITE)
+        // `.ni .from`: the Dolby Atmos wordmark (15 px tall), at .55, struck through at −8°
+        val logoH = Theme.dp(15)
+        val from = object : android.widget.ImageView(Tv.act) {
+            private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = Theme.dp(1.5f); color = Color.WHITE }
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                canvas.save()
+                canvas.rotate(-8f, width / 2f, height / 2f)
+                canvas.drawLine(-Theme.dp(3f), height / 2f, width + Theme.dp(3f), height / 2f, p)
+                canvas.restore()
+            }
+        }
+        from.setImageDrawable(AtmosLogo(Color.WHITE))
         from.alpha = .55f
-        row.addView(from)
+        row.addView(from, LinearLayout.LayoutParams((logoH * AtmosLogo.RATIO).toInt(), logoH))
         row.addView(label("→", 15f, 400, Theme.white(.6f)), LinearLayout.LayoutParams(-2, -2).apply { marginStart = Theme.dp(10); marginEnd = Theme.dp(10) })
         val chip = label("AAC", 12f, 700, 0xFF1C1C1E.toInt())
         chip.letterSpacing = .06f
@@ -90,8 +115,10 @@ class SheetView(title: String, sub: String?, art: JSONObject?, body: View) : FRo
 
     init {
         val col = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
-        background = gl(this, Theme.rgba(46, 46, 52, .74f), 26f, Theme.white(.12f), 1f)
+        // `.sheet`: blur(40px) saturate(1.6), 0 30px 80px rgba(0,0,0,.5)
+        shaded(this, gl(this, Theme.rgba(46, 46, 52, .74f), 26f, Theme.white(.12f), 1f, sat = 1.6f, blur = 40f), Theme.dp(26f), ShadowSpec.css(30f, 80f, .5f), null)
         elevation = Theme.dp(30f)
+        post { (parent as? android.view.ViewGroup)?.clipChildren = false }
         col.setPadding(Theme.dp(26), Theme.dp(22), Theme.dp(26), Theme.dp(8))
         val hd = LinearLayout(Tv.act).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, Theme.dp(14)) }
         if (art != null) hd.addView(ArtView(Tv.act, 10f).apply { set(art, 160, 160) }, LinearLayout.LayoutParams(Theme.dp(56), Theme.dp(56)).apply { marginEnd = Theme.dp(14) })

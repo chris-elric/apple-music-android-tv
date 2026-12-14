@@ -122,6 +122,8 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
     private var videoFirstFrame = false
     private var videoStepAt = 0L
     @Volatile private var lastVideoAltUrl: String? = null
+    /** The last song's file when Apple gave no HLS stream for it (a song the user uploaded to their library). */
+    @Volatile private var lastDirectAudio: String? = null
 
     // Playback statistics (Settings → Playback statistics): what is really playing, sent to the page.
     private var streamSource = ""
@@ -477,7 +479,25 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
                     }
                 }
                 if (primaryUrl == null) {
+                    val direct = lastDirectAudio
+                    if (direct != null) {
+                        // an uploaded song: Apple serves the file itself, no HLS and no DRM
+                        diag("AUDIO_FILE", "id=$id sin HLS: el archivo directo")
+                        main.post {
+                            resetStats("webPlayback (archivo subido)")
+                            videoActive = false
+                            audioActive = true
+                            triedFallback = true
+                            fallbackHlsUrl = null
+                            lastAdamId = id
+                            sink.onVideoMode(false)
+                            startDirect(direct, devToken, userToken)
+                        }
+                        return@execute
+                    }
                     Log.w(TAG, "No playable HLS stream for song $id")
+                    diag("AUDIO_NONE", "id=$id lib=$isLibrary: webPlayback sin ningún stream")
+                    sink.onEvent("{\"type\":\"error\",\"reason\":\"nostream\"}")
                     return@execute
                 }
                 val fallback = if (standardUrl != null && standardUrl != primaryUrl) standardUrl else null
@@ -559,6 +579,23 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
         val hlsFactory = HlsMediaSource.Factory(dsFactory).setDrmSessionManagerProvider { drmManager }
         val item = MediaItem.Builder().setUri(Uri.parse(hlsUrl)).setMimeType(MimeTypes.APPLICATION_M3U8).build()
         player.setMediaSource(hlsFactory.createMediaSource(item))
+        player.prepare()
+        player.playWhenReady = true
+        main.removeCallbacks(progressTick)
+        main.post(progressTick)
+    }
+
+    /** A plain file (an uploaded song): no DRM, Media3 finds the container itself. */
+    private fun startDirect(url: String, devToken: String, userToken: String) {
+        val headers = mapOf(
+            "Authorization" to "Bearer $devToken",
+            "Media-User-Token" to userToken,
+            "Origin" to "https://music.apple.com",
+            "Referer" to "https://music.apple.com/",
+        )
+        val httpFactory = DefaultHttpDataSource.Factory().setDefaultRequestProperties(headers).setAllowCrossProtocolRedirects(true)
+        val src = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(Uri.parse(url)))
+        player.setMediaSource(src)
         player.prepare()
         player.playWhenReady = true
         main.removeCallbacks(progressTick)
@@ -819,7 +856,7 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
                 // devices only, and Android's Widevine can't open it. Not a bug: AAC, and the page says so.
                 if (seen.indexOf("com.appl") >= 0) {
                     atmosMissReason = "fairplay"
-                    diag("ATMOS_FP", "Atmos solo FairPlay en ${variants.size} variante(s) -> AAC")
+                    diag("ATMOS_FP", "Atmos solo FairPlay en ${variants.size} variante(s) -> AAC; core=${com.megarohas.amtv.Core.loaded} keys=$seen")
                 } else {
                     diag("ATMOS_MISS", "Sin llave Widevine trackKeyUri (mode2+mode1 null) keys=$seen")
                 }
@@ -922,15 +959,20 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
         val preferFlavor = if (quality == "aac_64") "32:ctrp64" else "28:ctrp256"
         var firstM3u8: String? = null
         val assets = entry.optJSONArray("assets")
+        lastDirectAudio = null
         if (assets != null) {
+            val seen = StringBuilder()
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 val u = a.optString("URL", "")
-                if (!u.contains(".m3u8")) continue
+                if (seen.isNotEmpty()) seen.append(',')
+                seen.append(a.optString("flavor", "?")).append(if (u.contains(".m3u8")) "/hls" else if (u.isNotEmpty()) "/file" else "/-")
+                if (!u.contains(".m3u8")) { if (u.startsWith("http") && lastDirectAudio == null) lastDirectAudio = u; continue }
                 if (firstM3u8 == null) firstM3u8 = u
                 if (a.optString("flavor", "") == preferFlavor) return u
             }
         }
+        if (isLibrary) diag("AUD_ASSETS", "lib=$adamId assets=[" + (assets?.let { arr -> (0 until arr.length()).joinToString(",") { i -> arr.optJSONObject(i)?.optString("flavor", "?") ?: "?" } } ?: "") + "] hls=" + entry.has("hls-playlist-url") + " file=" + (lastDirectAudio != null))
         val fallback = if (entry.has("hls-playlist-url")) entry.optString("hls-playlist-url", "") else firstM3u8
         return if (!fallback.isNullOrEmpty()) fallback else null
     }

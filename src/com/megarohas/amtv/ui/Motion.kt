@@ -288,6 +288,9 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
          * very few video decoders, and the protected one for Widevine must find one free).
          */
         fun stopAll() { for (v in live.toList()) v.stop() }
+
+        /** Every animated cover there is (the glass picture leaves them out). */
+        fun all(): List<View> = live.toList()
     }
 
     private var mp: MediaPlayer? = null

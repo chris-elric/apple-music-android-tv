@@ -237,7 +237,8 @@ object Playback {
                     else t("Продолжаем в AAC с того же места"),
                 )
             }
-            "error" -> if (state == 1) { /* the player tries its own fallbacks; the stats panel shows the error */ }
+            "error" -> if (ev.optString("reason") == "nostream") { state = 3; emit(Ev.STATE); Tv.toast(t("Не получилось включить")) }
+            else if (state == 1) { /* the player tries its own fallbacks; the stats panel shows the error */ }
         }
     }
 }

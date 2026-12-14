@@ -172,20 +172,24 @@ fun scaleOn(v: View, on: Boolean, to: Float, ms: Long = 150) {
 class CardItem(c: Context, val w: Int, val h: Int, round: Boolean) : FItem(c) {
     val art = ArtView(c, 14f, round)
     private val ring = View(c)
-    val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+    /** `.card .art` box-shadow: 0 6 18 .28 at rest, 0 14 30 .5 focused — the focused one reaches the title under it. */
+    private val shadeView = ShadeView(c)
+    private val shade = Shade(shadeView, if (round) -1f else dpf(14f), ShadowSpec.css(6f, 18f, .28f), ShadowSpec.css(14f, 30f, .5f))
+    val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     val t1 = label("", 13f, 600, Theme.TEXT)
     val t2 = label("", 11f, 400, Theme.white(.58f))
     val badges = FrameLayout(c)
 
     init {
         clipChildren = false
-        val artBox = FrameLayout(c)
+        val artBox = FrameLayout(c).apply { clipChildren = false }
+        shadeView.shade = shade
+        artBox.addView(shadeView, FrameLayout.LayoutParams(-1, -1))
         artBox.addView(art, FrameLayout.LayoutParams(-1, -1))
         artBox.addView(badges, FrameLayout.LayoutParams(-1, -1))
         ring.background = if (round) GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), Theme.white(.9f)) } else round(0, 14f, Theme.white(.9f), 2f)
         ring.alpha = 0f
         artBox.addView(ring, FrameLayout.LayoutParams(-1, -1))
-        art.elevation = dpf(4f)
         col.addView(artBox, LinearLayout.LayoutParams(dp(w), dp(h)))
         col.addView(t1, LinearLayout.LayoutParams(dp(w), -2).apply { topMargin = dp(8) })
         col.addView(t2, LinearLayout.LayoutParams(dp(w), -2).apply { topMargin = dp(2) })
@@ -200,7 +204,12 @@ class CardItem(c: Context, val w: Int, val h: Int, round: Boolean) : FItem(c) {
     override fun focusChanged(on: Boolean) {
         scaleOn(this, on, 1.09f)
         ring.animate().alpha(if (on) 1f else 0f).setDuration(150).start()
-        art.animate().translationZ(if (on) dpf(10f) else 0f).setDuration(150).start()
+        shade.set(on)
+    }
+
+    /** Titles centred under the picture (search results' artists). */
+    fun centre() {
+        t1.gravity = Gravity.CENTER_HORIZONTAL; t2.gravity = Gravity.CENTER_HORIZONTAL
     }
 
     fun badge(text: String) {
@@ -235,8 +244,8 @@ object Common {
     }
 
     /** T.shelf: optional heading + a sliding track of cards; null when there is nothing. */
-    fun shelf(title: String?, items: List<Res>, w: Int? = null, h: Int? = null, round: Boolean = false, more: FItem? = null, subs: List<String>? = null): View? {
-        val cards = items.mapIndexed { i, x -> card(x, w, h, round, sub = subs?.getOrNull(i)) }
+    fun shelf(title: String?, items: List<Res>, w: Int? = null, h: Int? = null, round: Boolean = false, more: FItem? = null, subs: List<String>? = null, centred: Boolean = false): View? {
+        val cards = items.mapIndexed { i, x -> card(x, w, h, round, sub = subs?.getOrNull(i)).also { if (centred) it.centre() } }
         if (cards.isEmpty()) return null
         return shelfOf(title, cards + listOfNotNull(more))
     }
@@ -308,7 +317,7 @@ object Common {
     fun menuBox(title: String?, items: List<Tv.MenuItem>, pick: (Tv.MenuItem) -> Unit): View {
         val box = LinearLayout(Tv.act).apply {
             orientation = LinearLayout.VERTICAL
-            background = gl(this, Theme.rgba(50, 50, 56, .78f), 22f, sat = 1.5f)
+            background = gl(this, Theme.rgba(50, 50, 56, .78f), 22f, sat = 1.5f, blur = 34f)
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
         if (!title.isNullOrEmpty()) {
@@ -377,6 +386,9 @@ class TickView(c: Context) : View(c) {
 
 // ---------------------------------------------------------------- buttons
 
+/** `.btn.focus`: 0 8px 22px rgba(0,0,0,.4) (its 3 px ring is the stroke). */
+val BTN_FOCUS_SHADOW get() = ShadowSpec.css(8f, 22f, .4f)
+
 /** `.btn` (white "red" variant for the main action): icon + word, pill; focus white, scale 1.08. */
 open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean) : FRow(c) {
     /** Buttons sit side by side in a row of their own (`.btns.row`). */
@@ -390,7 +402,7 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
         box.addView(tv)
         box.setPadding(dp(22), dp(10), dp(22), dp(10))
         addView(box, FrameLayout.LayoutParams(-2, -2))
-        background = gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
+        shaded(this, gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, sat = 1f, blur = 20f), 999f, null, BTN_FOCUS_SHADOW)
     }
 
     /** A new word (and icon) in place: Pause ↔ Play. */
@@ -404,7 +416,7 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
 
     override fun focusChanged(on: Boolean) {
         scaleOn(this, on, 1.08f)
-        background = gl(this, if (on || primary) (if (on) Color.WHITE else Theme.white(.92f)) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)
+        shaded(this, gl(this, if (on || primary) (if (on) Color.WHITE else Theme.white(.92f)) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f, sat = 1f, blur = 20f), 999f, null, BTN_FOCUS_SHADOW).set(on)
         val fg = if (on || primary) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)
         ic?.let { setIconColor(it, fg) }
@@ -432,7 +444,7 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
         if (!primary) tv.alpha = 0f
         box.setPadding(if (primary) dp(16) else dp(13), 0, if (primary) dp(16) else dp(13), 0)
         addView(box, FrameLayout.LayoutParams(-2, dp(42), Gravity.CENTER_VERTICAL))
-        background = gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f)
+        shaded(this, gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, sat = 1f, blur = 20f), 999f, null, BTN_FOCUS_SHADOW)
     }
 
     fun setText(s: String) { tv.text = s; if (!primary) open(focused || pinned, false) }
@@ -477,7 +489,7 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
             }
             box.setPadding(if (on) dp(18) else dp(16), 0, if (on) dp(22) else dp(16), 0)
         } else open(on || pinned)
-        background = gl(this, if (on) Color.WHITE else if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f)
+        shaded(this, gl(this, if (on) Color.WHITE else if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f, sat = 1f, blur = 20f), 999f, null, BTN_FOCUS_SHADOW).set(on)
         val fg = if (on || primary) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)
         setIconColor(ic, fg)
@@ -517,7 +529,9 @@ class NavBar(c: Context) : FrameLayout(c) {
     private var focusIn = false
 
     init {
-        pill.background = gl(pill, Theme.white(.16f), 999f)
+        // `.pill`: blur(28px) saturate(1.6), 0 6px 24px rgba(0,0,0,.18)
+        shaded(pill, gl(pill, Theme.white(.16f), 999f, sat = 1.6f, blur = 28f), 999f, ShadowSpec.css(6f, 24f, .18f), null)
+        clipChildren = false
         pill.setPadding(dp(7), dp(5), dp(7), dp(5))
         addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         val list = listOf(
@@ -618,7 +632,7 @@ class TabItem(c: Context, val id: String, text: String, iconName: String?) : FIt
             sel -> Theme.white(.94f)
             else -> 0
         }
-        background = round(bg, 999f)
+        shaded(this, round(bg, 999f), 999f, null, ShadowSpec.css(6f, 18f, .3f)).set(focused)
         val fg = currentFg()
         tv?.setTextColor(fg)
         tv?.typeface = if (sel || focused) Theme.bold else Theme.medium

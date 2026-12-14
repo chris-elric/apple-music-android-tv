@@ -39,13 +39,15 @@ object Lyrics {
     }
 
     /** What is playing, as the engines see it. */
-    class Req(val id: String, val title: String, val artist: String, val album: String, val durationMs: Long, val rating: String, val traits: List<String>)
+    class Req(val id: String, val title: String, val artist: String, val album: String, val durationMs: Long, val rating: String, val traits: List<String>,
+              /** The library id (i.…) of a song in the user's library, for the words its owner gave it. */
+              val libId: String = "")
 
     fun request(np: Res): Req {
         val a = np.a
         val traits = a.optJSONArray("audioTraits")?.let { t -> (0 until t.length()).map { t.optString(it) } } ?: emptyList()
         return Req(np.catalogId.ifEmpty { if (np.id.matches(Regex("\\d+"))) np.id else "" }, np.title, np.s("artistName"), np.s("albumName"),
-            a.optLong("durationInMillis", 0), np.s("contentRating"), traits)
+            a.optLong("durationInMillis", 0), np.s("contentRating"), traits, if (np.id.startsWith("i.")) np.id else "")
     }
 
     // ---------------------------------------------------------------- text helpers
@@ -351,9 +353,13 @@ object Lyrics {
         val extended: Map<String, Any?>? = if (ask.isNotEmpty()) linkedMapOf<String, Any?>("extend" to "ttmlLocalizations").apply { putAll(ask) } else null
         var first: Result? = null
         fun missing(res: Result) = (wantTr && res.lines.none { it.tr.isNotEmpty() }) || (wantRm && res.lines.none { it.rm.isNotEmpty() })
-        for (id in ids.take(5)) {
+        // a song of the user's library (an upload has no catalogue twin): the library's own words first
+        val paths = ArrayList<String>()
+        if (r.libId.isNotEmpty()) paths.add("/v1/me/library/songs/${r.libId}/")
+        for (id in ids.take(5)) paths.add("/v1/catalog/{sf}/songs/$id/")
+        for (base in paths) {
             for (kind in listOf("syllable-lyrics", "lyrics")) {
-                val path = "/v1/catalog/{sf}/songs/$id/$kind"
+                val path = base + kind
                 var res: JSONObject? = null
                 for (params in if (extended != null) listOf(extended, emptyMap()) else listOf(emptyMap())) {
                     res = try { Api.get(path, params, 30 * 60_000L).await() } catch (e: Throwable) { null }

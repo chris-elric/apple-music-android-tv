@@ -178,7 +178,8 @@ object Library {
         }
 
         private fun paint() {
-            background = com.megarohas.amtv.ui.gl(this, if (focused) Theme.rgba(255, 250, 242, .96f) else Theme.white(.16f), 14f, sat = 1f)
+            background = com.megarohas.amtv.ui.gl(this, if (focused) Theme.rgba(255, 250, 242, .96f) else Theme.white(.16f), 14f, sat = 1f, blur = 20f)
+            outlineProvider = null
             val fg = if (focused) Color.BLACK else Theme.TEXT
             edit.setTextColor(fg)
             edit.setHintTextColor(if (focused) Theme.black(.45f) else Theme.white(.45f))
@@ -226,7 +227,7 @@ object Library {
                     fun of(k: String) = Res.data(res.optJSONObject(k)).filter { !it.isUploadedVideo }
                     val songs = of("songs")
                     val views = listOfNotNull(
-                        Common.shelf(t("Артисты"), of("artists"), 110, round = true),
+                        Common.shelf(t("Артисты"), of("artists"), 110, round = true, centred = true),
                         if (songs.isNotEmpty()) Common.h2(t("Песни")).apply { setPadding(dp(48), dp(8), dp(48), dp(2)) } else null,
                         if (songs.isNotEmpty()) songColumns(songs.take(10)) { i -> Actions.playSongs(songs, i) } else null,
                         Common.shelf(t("Клипы"), of("music-videos"), 220, 124),

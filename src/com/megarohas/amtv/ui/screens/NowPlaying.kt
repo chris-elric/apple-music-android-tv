@@ -197,19 +197,25 @@ object NowPlaying {
             paint()
         }
 
-        fun setIcon(name: String) { iv.setImageDrawable(Icons.drawable(name, ip, base)) }
+        /** A new glyph (pause ↔ play) in the colour the button has now (dark on the white focused disc). */
+        fun setIcon(name: String) { iv.setImageDrawable(Icons.drawable(name, ip, base)); if (isAttachedToWindow || focused) paint() }
 
         private fun paint() {
             if (std) {
                 // the classic layout: flat discs, the big one white
                 val bg = when { focused -> Theme.white(.98f); size == "big" -> Theme.white(.96f); on -> Theme.white(.34f); else -> Theme.white(.16f) }
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg) }
+                outlineProvider = null
                 (iv.drawable as? IconDrawable)?.color = if (focused || size == "big") 0xFF17131F.toInt() else if (on) Color.WHITE else base
+                iv.invalidate()
                 return
             }
             val bg = when { focused -> Theme.white(.95f); on -> Theme.white(.27f); else -> Theme.white(.13f) }
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg); if (!focused) setStroke(1, if (on) Theme.white(.32f) else Theme.white(.14f)) }
+            // focused: 0 14u 36u rgba(0,0,0,.4)
+            com.megarohas.amtv.ui.shaded(this, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg); if (!focused) setStroke(1, if (on) Theme.white(.32f) else Theme.white(.14f)) },
+                -1f, null, com.megarohas.amtv.ui.ShadowSpec(u(14f), u(36f), .4f)).set(focused, 180)
             (iv.drawable as? IconDrawable)?.color = if (focused) 0xFF0B0C10.toInt() else if (on) Color.WHITE else base
+            iv.invalidate()
         }
 
         override fun focusChanged(on: Boolean) {
@@ -263,6 +269,10 @@ object NowPlaying {
         private var knobX = 0f
         private val knobP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.white(.95f) }
         private var knobAnim: android.animation.ValueAnimator? = null
+        private lateinit var glassBg: com.megarohas.amtv.ui.GlassDrawable
+        private lateinit var shade: com.megarohas.amtv.ui.Shade
+        private val knobBox = Rect()
+        private val knobShadow = com.megarohas.amtv.ui.ShadowSpec(u(4f), u(14f), .25f)
 
         private fun seg(c: Context, ic: String, word: String): LinearLayout = LinearLayout(c).apply {
             gravity = Gravity.CENTER
@@ -275,10 +285,13 @@ object NowPlaying {
         init {
             setWillNotDraw(false)
             setPadding(ui(6f), ui(6f), ui(6f), ui(6f))
-            background = com.megarohas.amtv.ui.GlassDrawable(this, 1.6f).apply {
+            // blur(30u) saturate(1.6); 0 14u 40u rgba(0,0,0,.28) (focused 0 16u 44u .36); inset 0 1px 0 rgba(255,255,255,.22)
+            glassBg = com.megarohas.amtv.ui.GlassDrawable(this, 1.6f, 0, u(30f), Theme.white(.22f)).apply {
                 orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.16f), Theme.white(.07f))
                 cornerRadius = 999f; setStroke(1, Theme.white(.18f))
             }
+            shade = com.megarohas.amtv.ui.shaded(this, glassBg, 999f, com.megarohas.amtv.ui.ShadowSpec(u(14f), u(40f), .28f), com.megarohas.amtv.ui.ShadowSpec(u(16f), u(44f), .36f))
+            clipChildren = false
             elevation = u(14f)
             // both halves as wide as the wider of the two (a word is never cut), at least 150
             val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -295,6 +308,8 @@ object NowPlaying {
             if (half > 0) {
                 val x = paddingLeft + (if (knobAnim?.isRunning == true) knobX else if (vid) half else 0f)
                 val h = row.height.toFloat()
+                knobBox.set(x.roundToInt(), paddingTop, (x + half).roundToInt(), (paddingTop + h).roundToInt())
+                com.megarohas.amtv.ui.Shadows.draw(cv, knobBox, h / 2, knobShadow, 1f)   // the knob's 0 4u 14u .25
                 cv.drawRoundRect(RectF(x, paddingTop.toFloat(), x + half, paddingTop + h), h / 2, h / 2, knobP)
             }
             super.dispatchDraw(cv)
@@ -327,11 +342,12 @@ object NowPlaying {
         }
 
         /** The cover's tint under the switch's glass (rgba(--tint, .28)). */
-        fun tint(rgb: IntArray) { (background as? com.megarohas.amtv.ui.GlassDrawable)?.let { it.under = Color.argb(71, rgb[0], rgb[1], rgb[2]); invalidate() } }
+        fun tint(rgb: IntArray) { glassBg.under = Color.argb(71, rgb[0], rgb[1], rgb[2]); invalidate() }
 
         override fun focusChanged(on: Boolean) {
             animate().scaleX(if (on) 1.08f else 1f).scaleY(if (on) 1.08f else 1f).setDuration(180).start()
-            (background as GradientDrawable).setStroke(if (on) ui(3f) else 1, if (on) Theme.white(.55f) else Theme.white(.18f))
+            glassBg.setStroke(if (on) ui(3f) else 1, if (on) Theme.white(.55f) else Theme.white(.18f))
+            shade.set(on, 180)
         }
     }
 
@@ -530,10 +546,12 @@ object NowPlaying {
                 return
             }
             // frosted glass: what is behind (cover, field, lyrics) blurred, the cover's tint, a light gradient
-            foot.background = com.megarohas.amtv.ui.GlassDrawable(foot, 1.7f, Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2])).apply {
+            // `.foot`: blur(40u) saturate(1.7) under rgba(tint,.3) and a white .17→.07 gradient, 1 px white .2 border,
+            // 0 26u 80u rgba(0,0,0,.36) and inset 0 1px 0 rgba(255,255,255,.3)
+            com.megarohas.amtv.ui.shaded(foot, com.megarohas.amtv.ui.GlassDrawable(foot, 1.7f, Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2]), u(40f), Theme.white(.3f)).apply {
                 orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.17f), Theme.white(.07f))
                 cornerRadius = u(54f); setStroke(1, Theme.white(.2f))
-            }
+            }, u(54f), com.megarohas.amtv.ui.ShadowSpec(u(26f), u(80f), .36f), null)
             sw.tint(tintRgb)
         }
         footBg()
@@ -556,6 +574,7 @@ object NowPlaying {
             page.addView(right, FrameLayout.LayoutParams((W - (W * .437f - u(70f)) - (W * .045f - u(40f))).roundToInt(), (H * (1 - .30f - .03f)).roundToInt()).apply {
                 leftMargin = (W * .437f - u(70f)).roundToInt(); topMargin = (H * .30f).roundToInt()
             })
+            page.addView(sw, FrameLayout.LayoutParams(cs, -2).apply { leftMargin = cl; topMargin = ct - ui(96f) })
             page.addView(foot, FrameLayout.LayoutParams((W - cl - W * .045f).roundToInt(), -2, Gravity.BOTTOM).apply {
                 leftMargin = cl; bottomMargin = ui(44f)
             })
@@ -564,13 +583,12 @@ object NowPlaying {
             page.addView(right, FrameLayout.LayoutParams((W - (W * .585f - u(70f)) - (W * .039f - u(40f))).roundToInt(), -1).apply {
                 leftMargin = (W * .585f - u(70f)).roundToInt(); topMargin = ui(228f)
             })
+            page.addView(sw, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = (W * .585f).roundToInt(); topMargin = ui(34f) })
             page.addView(foot, FrameLayout.LayoutParams((W - (W * .585f - u(40f)) - (W * .039f - u(40f))).roundToInt(), -2, Gravity.BOTTOM).apply {
                 leftMargin = (W * .585f - u(40f)).roundToInt(); bottomMargin = ui(48f)
             })
             page.addView(clock, FrameLayout.LayoutParams(-2, -2, Gravity.END).apply { rightMargin = ui(56f); topMargin = ui(48f) })
         }
-        if (std) page.addView(sw, FrameLayout.LayoutParams(cs, -2).apply { leftMargin = cl; topMargin = ct - ui(96f) })
-        else page.addView(sw, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = (W * .585f).roundToInt(); topMargin = ui(34f) })
         page.addView(empty, FrameLayout.LayoutParams(-1, -1))
         s.page.addView(page, LinearLayout.LayoutParams(-1, Theme.screenH))
 
@@ -581,6 +599,7 @@ object NowPlaying {
         var idle = false
         var video: Res? = null
         var idleTimer: Runnable? = null
+        var hasAtmos = false
 
         fun sync() {
             bShuffle.on = P.shuffle == 1
@@ -588,7 +607,9 @@ object NowPlaying {
             bPlay.setIcon(if (P.state == 2) "pause" else "play")
             empty.visibility = if (P.item == null) View.VISIBLE else View.GONE
             head.visibility = if (P.item == null) View.INVISIBLE else View.VISIBLE
-            atmos.visibility = if (P.item != null && com.megarohas.amtv.data.Prefs.bool("atmos") && !P.noAtmos && P.state == 2) View.VISIBLE else View.GONE
+            // the song itself has Atmos (its traits, or the best-matching catalogue edit), and the player has not
+            // gone over to AAC for it
+            atmos.visibility = if (P.item != null && hasAtmos && !P.noAtmos) View.VISIBLE else View.GONE
         }
 
         // ---- playback clock: anchored to the player, interpolated between its updates; never steps back by a correction
@@ -922,6 +943,11 @@ object NowPlaying {
             val key = x.id
             if (key == itemKey) return
             itemKey = key
+            val traits = x.a.optJSONArray("audioTraits")
+            hasAtmos = traits != null && (0 until traits.length()).any { traits.optString(it) == "atmos" || traits.optString(it) == "spatial" }
+            if (!hasAtmos) Task.run { com.megarohas.amtv.data.Lyrics.candidates(com.megarohas.amtv.data.Lyrics.request(x)).firstOrNull()?.atmos == true }
+                .then { v -> if (itemKey == key && v) { hasAtmos = true; sync() } }
+            sync()
             ti.text = x.title
             ar.text = x.s("artistName")
             anchor(0.0); shownPos = -1.0
