@@ -319,36 +319,43 @@ object Tv {
      */
     enum class Tr { NONE, TAB_LEFT, TAB_RIGHT, PUSH, POP, NOW, FADE }
     private val TAB_ORDER = listOf("now", "home", "browse", "radio", "library", "search", "settings")
-    private val ease = android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)
-    private val easeOut = android.view.animation.PathInterpolator(.4f, 0f, 1f, 1f)
+    /** Arrivals decelerate long and soft; departures accelerate away quickly (Material emphasized curves). */
+    private val ease = android.view.animation.PathInterpolator(.05f, .7f, .1f, 1f)
+    private val easeOut = android.view.animation.PathInterpolator(.3f, 0f, .8f, .15f)
 
-    private fun rest(v: View) { v.animate().cancel(); v.alpha = 1f; v.translationX = 0f; v.translationY = 0f; v.scaleX = 1f; v.scaleY = 1f }
+    private fun rest(v: View) { v.animate().cancel(); v.animate().startDelay = 0; v.alpha = 1f; v.translationX = 0f; v.translationY = 0f; v.scaleX = 1f; v.scaleY = 1f }
 
+    /**
+     * Tabs fade through: the old screen is nearly gone before the new one arrives (screens of different scale never
+     * overlap), the new one drifts in 16 dp from the tab's side. Pages: the old one only dims, the new one rises
+     * 10 dp from 98 %; Back is the reverse. Returns when the arrival ends.
+     */
     private fun animateIn(v: View, tr: Tr): Long {
         rest(v)
         val d = Theme.dp(1f)
         val a = v.animate().alpha(1f).translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setInterpolator(ease)
+        var delay = 0L
         val ms = when (tr) {
-            Tr.TAB_LEFT, Tr.TAB_RIGHT -> { v.alpha = 0f; v.translationX = (if (tr == Tr.TAB_RIGHT) 44f else -44f) * d; 340L }
-            Tr.PUSH -> { v.alpha = 0f; v.scaleX = .965f; v.scaleY = .965f; v.translationY = 18f * d; 360L }
-            Tr.POP -> { v.alpha = 0f; v.scaleX = 1.025f; v.scaleY = 1.025f; 320L }
-            Tr.NOW -> { v.alpha = 0f; v.scaleX = 1.035f; v.scaleY = 1.035f; 380L }
+            Tr.TAB_LEFT, Tr.TAB_RIGHT -> { v.alpha = 0f; v.scaleX = .985f; v.scaleY = .985f; v.translationX = (if (tr == Tr.TAB_RIGHT) 16f else -16f) * d; delay = 110; 320L }
+            Tr.PUSH -> { v.alpha = 0f; v.scaleX = .98f; v.scaleY = .98f; v.translationY = 10f * d; delay = 70; 440L }
+            Tr.POP -> { v.alpha = 0f; v.scaleX = 1.008f; v.scaleY = 1.008f; delay = 80; 400L }
+            Tr.NOW -> { v.alpha = 0f; v.scaleX = 1.015f; v.scaleY = 1.015f; delay = 70; 440L }
             Tr.FADE -> { v.alpha = 0f; 420L }
             Tr.NONE -> 0L
         }
-        if (ms > 0) a.setDuration(ms).withLayer().start() else a.cancel()
-        return ms
+        if (ms > 0) a.setStartDelay(delay).setDuration(ms).withLayer().start() else a.cancel()
+        return ms + delay
     }
 
     private fun animateOut(v: View, tr: Tr): Long {
         v.animate().cancel()
         val d = Theme.dp(1f)
-        val a = v.animate().alpha(0f).setInterpolator(easeOut)
+        val a = v.animate().alpha(0f).setInterpolator(easeOut).setStartDelay(0)
         val ms = when (tr) {
-            Tr.TAB_LEFT, Tr.TAB_RIGHT -> { a.translationX((if (tr == Tr.TAB_RIGHT) -28f else 28f) * d); 240L }
-            Tr.PUSH -> { a.scaleX(1.02f).scaleY(1.02f); 260L }
-            Tr.POP -> { a.scaleX(.965f).scaleY(.965f).translationY(18f * d); 260L }
-            Tr.NOW -> { a.scaleX(.985f).scaleY(.985f); 260L }
+            Tr.TAB_LEFT, Tr.TAB_RIGHT -> { a.scaleX(.985f).scaleY(.985f); 150L }
+            Tr.PUSH -> { a.scaleX(1.008f).scaleY(1.008f); 220L }
+            Tr.POP -> { a.scaleX(.985f).scaleY(.985f).translationY(8f * d); 220L }
+            Tr.NOW -> { a.scaleX(.99f).scaleY(.99f); 220L }
             Tr.FADE -> 300L
             Tr.NONE -> 0L
         }

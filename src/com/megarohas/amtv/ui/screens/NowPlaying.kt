@@ -304,6 +304,14 @@ object NowPlaying {
             paintSegs()
         }
 
+        /** Both halves stretched so the pill is exactly [w] wide (classic layout: as wide as the cover above). */
+        fun fillTo(w: Int) {
+            val half = (w - paddingLeft - paddingRight) / 2
+            if (half <= 0) return
+            for (seg in listOf(a, b)) (seg.layoutParams as LinearLayout.LayoutParams).width = half
+            row.requestLayout()
+        }
+
         override fun dispatchDraw(cv: Canvas) {
             val half = row.width / 2f
             if (half > 0) {
@@ -581,6 +589,7 @@ object NowPlaying {
                 leftMargin = (W * .437f - u(70f)).roundToInt(); topMargin = (H * .30f).roundToInt()
             })
             page.addView(sw, FrameLayout.LayoutParams(cs, -2).apply { leftMargin = cl; topMargin = ct - ui(96f) })
+            sw.fillTo(cs)
             page.addView(foot, FrameLayout.LayoutParams((W - cl - W * .045f).roundToInt(), -2, Gravity.BOTTOM).apply {
                 leftMargin = cl; bottomMargin = ui(44f)
             })

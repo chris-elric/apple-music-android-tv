@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         playFrom(intent)
         // what closed the app last time, on screen for a photo (no other way to see it on a TV)
         if (lastCrash != null) com.megarohas.amtv.data.Async.later(6000) {
-            com.megarohas.amtv.ui.Notice.show(null, "La app se cerró la última vez", lastCrash.take(600), 30000)
+            com.megarohas.amtv.ui.Notice.show(null, "La app se cerró la última vez", lastCrash.take(900), 30000)
         }
         val f = IntentFilter(Intent.ACTION_DREAMING_STARTED).apply { addAction(Intent.ACTION_DREAMING_STOPPED) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(dreams, f, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(dreams, f)
