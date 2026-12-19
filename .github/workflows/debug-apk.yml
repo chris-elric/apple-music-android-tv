@@ -201,8 +201,9 @@ jobs:
           done
           # a whole song's length (40 invented lines): how long the big model takes
           L=""; for n in $(seq 1 40); do L="$L$n| The streetlights hum a tune I almost know, number $n\n"; done
-          body=$(jq -n --arg p "$(printf "Translate the lyrics of a song into Spanish (Mexico).\n\n【源文】\n${L}\n【硬性要求】\n1. Output only the translated rows with the same numbers.")" '{model:"Index-Translate-35B-A3B",temperature:0.2,max_tokens:6000,messages:[{role:"user",content:$p}]}')
-          echo "== 35B, 40 lines" >> ai.txt
+          S=""; for n in $(seq 11 20); do S="$S$n| The streetlights hum a tune I almost know, number $n\n"; done
+          body=$(jq -n --arg p "$(printf "Translate the lyrics of a song into Spanish (Mexico).\n\n【上下文】 The whole song, for context only (do not translate it):\n${L}\n【源文】 Translate only these rows:\n${S}\n【硬性要求】\n1. Output only the translated rows with the same numbers.")" '{model:"Index-Translate-35B-A3B",temperature:0.2,max_tokens:6000,messages:[{role:"user",content:$p}]}')
+          echo "== 35B, 10 of 40 lines (a part, as the app asks)" >> ai.txt
           curl -s -m 200 -o long.json -w 'HTTP %{http_code} %{time_total}s\n' -H 'Content-Type: application/json' -d "$body" https://index-translate.bilibili.com/v1/chat/completions >> ai.txt || true
           jq -r '.choices[0].message.content // .' long.json 2>/dev/null | head -c 600 >> ai.txt || true
           cat ai.txt

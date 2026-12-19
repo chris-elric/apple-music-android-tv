@@ -21,13 +21,14 @@ import java.util.Locale
 object AiTranslate {
     class Out(val main: List<String>, val bg: Map<Int, String>, val provider: String)
 
-    private class P(val label: String, val url: String, val model: String)
+    /** [chunks]: asked in parts of a few lines (with the whole song as context) — its gateway gives up after 30 s. */
+    private class P(val label: String, val url: String, val model: String, val chunks: Boolean = false)
 
     private const val BILI = "https://index-translate.bilibili.com/v1/chat/completions"
     private const val OVH = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions"
     private const val KILO = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
     private val PROVIDERS = listOf(
-        P("Bilibili Index-Translate", BILI, "Index-Translate-35B-A3B"),
+        P("Bilibili Index-Translate", BILI, "Index-Translate-35B-A3B", chunks = true),
         P("Bilibili Index-Translate 9B", BILI, "Index-Translate-9B"),
         P("OVHcloud", OVH, "gpt-oss-120b"),
         P("OVHcloud", OVH, "Qwen3.5-397B-A17B"),
@@ -35,13 +36,14 @@ object AiTranslate {
         P("Kilo", KILO, "kilo-auto/free"),
     )
     /** Bumped when the instructions change: older kept translations are asked for again. */
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     private val lock = Any()
     /** What happened with each service the last time (shown with the credits when no translation came). */
     @Volatile var lastWhy = ""
-    private var lastCode = ""
-    private val restUntil = HashMap<String, Long>()
+    @Volatile private var lastCode = ""
+    private val restUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val parts = java.util.concurrent.Executors.newFixedThreadPool(3)
 
     private fun dir(): File? = try { File(com.megarohas.amtv.ui.Tv.act.filesDir, "aitr").apply { mkdirs() } } catch (e: Throwable) { null }
 
@@ -63,11 +65,11 @@ object AiTranslate {
                 val id = p.url + "#" + p.model
                 val short = p.model.removePrefix("Index-Translate-").substringBefore("-Instruct")
                 if ((restUntil[id] ?: 0L) > System.currentTimeMillis()) { notes.add("$short: en pausa"); continue }
-                var answer = ask(p, prompt, id)
+                var answer = if (p.chunks) askInParts(p, id, lines, r, lang, style, en) else ask(p, prompt, id)
                 if (answer == null) { notes.add("$short: $lastCode"); lastWhy = notes.joinToString(" · "); continue }
                 var out = parse(answer, lines)
                 var why = if (out == null) "rows" else check(out, lines, lang)
-                if (why == "dialect" && out != null) {
+                if (why == "dialect" && out != null && !p.chunks) {
                     // one correction by the same model, then the next service
                     val fix = ask(p, prompt + "\n\n【上一次输出】\n" + answer + "\n\n" +
                         "Rewrite the output above in Mexican / Latin American Spanish: \"tú\" and \"ustedes\", never \"vosotros\", \"vuestro\" or \"os\"; " +
@@ -84,6 +86,26 @@ object AiTranslate {
             }
             return null
         }
+    }
+
+    /**
+     * The song in parts of ten lines, three at a time, each with the whole song as context: the rows of every part
+     * together, or null if one part fails (then the next service takes the whole song).
+     */
+    private fun askInParts(p: P, id: String, lines: List<Lyrics.Line>, r: Lyrics.Req, lang: String, style: String, en: Lyrics.Tr?): String? {
+        val rows = lines.indices.filter { lines[it].body.isNotBlank() }
+        if (rows.isEmpty()) return null
+        val jobs = rows.chunked(10).map { part ->
+            val only = part.toSet()
+            parts.submit<String?> { ask(p, prompt(lines, r, lang, style, en, only), id) }
+        }
+        val sb = StringBuilder()
+        for (j in jobs) {
+            val got = try { j.get(200, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { null }
+            if (got == null) { jobs.forEach { it.cancel(true) }; return null }
+            sb.append(got).append('\n')
+        }
+        return sb.toString()
     }
 
     private fun whyEs(w: String?) = when (w) {
@@ -106,13 +128,34 @@ object AiTranslate {
 
     private fun mexican(lang: String) = lang.lowercase(Locale.US).let { it == "es" || it == "es-mx" || it == "es-419" }
 
-    private fun prompt(lines: List<Lyrics.Line>, r: Lyrics.Req, lang: String, style: String, en: Lyrics.Tr?): String {
+    private fun prompt(lines: List<Lyrics.Line>, r: Lyrics.Req, lang: String, style: String, en: Lyrics.Tr?, only: Set<Int>? = null): String {
         val sb = StringBuilder()
         val target = langName(lang)
         sb.append("Translate the lyrics of a song into ").append(target).append(".\n")
         sb.append("Song: \"").append(r.title).append("\" by ").append(r.artist)
         if (r.album.isNotEmpty()) sb.append(" (album: ").append(r.album).append(")")
-        sb.append(".\n\n【源文】 Source lyrics, one numbered row per line. A row \"Nb\" is the background voice that answers line N. ")
+        sb.append(".\n\n")
+        fun rowsOf(sel: (Int) -> Boolean) {
+            for ((i, l) in lines.withIndex()) {
+                if (!sel(i)) continue
+                val body = l.body.replace("\n", " ").trim()
+                if (body.isNotEmpty()) sb.append(i + 1).append("| ").append(if (l.duet) "[voice 2] " else "").append(body).append('\n')
+                val b = l.bg?.text?.trim().orEmpty()
+                if (b.isNotEmpty()) sb.append(i + 1).append("b| ").append(b).append('\n')
+            }
+        }
+        if (only != null) {
+            sb.append("【上下文】 The whole song, for context only (do not translate it):\n")
+            rowsOf { true }
+            sb.append("\n【源文】 Translate only these rows. A row \"Nb\" is the background voice that answers line N; \"[voice 2]\" marks a second singer (context only):\n")
+            rowsOf { it in only }
+            if (en != null) {
+                sb.append("\n【参考】 Apple's official English translation of these rows, for the meaning only:\n")
+                for (i in only.sorted()) { en.main.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { sb.append(i + 1).append("| ").append(it).append('\n') }; en.bg[i]?.let { sb.append(i + 1).append("b| ").append(it).append('\n') } }
+            }
+            return rules(sb, lang, style)
+        }
+        sb.append("【源文】 Source lyrics, one numbered row per line. A row \"Nb\" is the background voice that answers line N. ")
         sb.append("\"[voice 2]\" marks a second singer: context only.\n")
         for ((i, l) in lines.withIndex()) {
             val body = l.body.replace("\n", " ").trim()
@@ -125,6 +168,11 @@ object AiTranslate {
             for ((i, t) in en.main.withIndex()) if (t.isNotEmpty()) sb.append(i + 1).append("| ").append(t).append('\n')
             for ((i, t) in en.bg) sb.append(i + 1).append("b| ").append(t).append('\n')
         }
+        return rules(sb, lang, style)
+    }
+
+    private fun rules(sb: StringBuilder, lang: String, style: String): String {
+        val target = langName(lang)
         sb.append("\n【硬性要求】\n")
         sb.append("1. Output only the translated rows with exactly the same numbers: one row per source row, as \"N| text\" or \"Nb| text\". ")
         sb.append("No title, greeting, explanation, notes or code blocks.\n")
