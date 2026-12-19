@@ -29,7 +29,7 @@ object AiTranslate {
     private const val KILO = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
     private val PROVIDERS = listOf(
         P("Bilibili Index-Translate", BILI, "Index-Translate-35B-A3B", chunks = true),
-        P("Bilibili Index-Translate 9B", BILI, "Index-Translate-9B"),
+        P("Bilibili Index-Translate 9B", BILI, "Index-Translate-9B", chunks = true),
         P("OVHcloud", OVH, "gpt-oss-120b"),
         P("OVHcloud", OVH, "Qwen3.5-397B-A17B"),
         P("OVHcloud", OVH, "Meta-Llama-3_3-70B-Instruct"),
@@ -38,12 +38,11 @@ object AiTranslate {
     /** Bumped when the instructions change: older kept translations are asked for again. */
     private const val VERSION = 2
 
-    private val lock = Any()
     /** What happened with each service the last time (shown with the credits when no translation came). */
     @Volatile var lastWhy = ""
     @Volatile private var lastCode = ""
     private val restUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val parts = java.util.concurrent.Executors.newFixedThreadPool(3)
+    private val parts = java.util.concurrent.Executors.newFixedThreadPool(4)
 
     private fun dir(): File? = try { File(com.megarohas.amtv.ui.Tv.act.filesDir, "aitr").apply { mkdirs() } } catch (e: Throwable) { null }
 
@@ -56,12 +55,26 @@ object AiTranslate {
         val key = sha(listOf(VERSION, r.id, r.title, r.artist, lang, style, lines.joinToString("\n") { it.body + "|" + (it.bg?.text ?: "") }).joinToString("\u0000"))
         val file = dir()?.let { File(it, "$key.json") }
         load(file, lines.size)?.let { return it }
-        synchronized(lock) {
-            load(file, lines.size)?.let { return it }                       // done while this one waited
+        // one request per song at a time (the same song asked twice waits for the first); different songs, such as
+        // the one playing and the next being prepared, go side by side, so the playing one never waits behind it
+        val mine = java.util.concurrent.FutureTask<Out?> { work(res, r, lang, style, file, guide) }
+        val task = inflight.putIfAbsent(key, mine) ?: mine
+        if (task === mine) try { mine.run() } finally { inflight.remove(key) }
+        return try { task.get(5, java.util.concurrent.TimeUnit.MINUTES) } catch (e: Exception) { null }
+    }
+
+    private val inflight = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.FutureTask<Out?>>()
+
+    private fun work(res: Lyrics.Result, r: Lyrics.Req, lang: String, style: String, file: File?, guide: () -> Lyrics.Tr?): Out? {
+        val lines = res.lines
+        run {
+            val started = System.currentTimeMillis()
             val en = if (!lang.startsWith("en")) try { guide() } catch (e: Throwable) { null } else null
             val prompt = prompt(lines, r, lang, style, en)
             val notes = ArrayList<String>()
             for (p in PROVIDERS) {
+                // at most three minutes in all: past that the services are not answering today
+                if (System.currentTimeMillis() - started > 180_000) { notes.add("tardó demasiado"); lastWhy = notes.joinToString(" · "); break }
                 val id = p.url + "#" + p.model
                 val short = p.model.removePrefix("Index-Translate-").substringBefore("-Instruct")
                 if ((restUntil[id] ?: 0L) > System.currentTimeMillis()) { notes.add("$short: en pausa"); continue }
@@ -95,13 +108,14 @@ object AiTranslate {
     private fun askInParts(p: P, id: String, lines: List<Lyrics.Line>, r: Lyrics.Req, lang: String, style: String, en: Lyrics.Tr?): String? {
         val rows = lines.indices.filter { lines[it].body.isNotBlank() }
         if (rows.isEmpty()) return null
-        val jobs = rows.chunked(6).map { part ->
+        val size = if (p.model.contains("35B")) 6 else 10
+        val jobs = rows.chunked(size).map { part ->
             val only = part.toSet()
             parts.submit<String?> { ask(p, prompt(lines, r, lang, style, en, only), id) }
         }
         val sb = StringBuilder()
         for (j in jobs) {
-            val got = try { j.get(200, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { null }
+            val got = try { j.get(120, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { null }
             if (got == null) { jobs.forEach { it.cancel(true) }; return null }
             sb.append(got).append('\n')
         }
@@ -197,7 +211,7 @@ object AiTranslate {
             c = URL(p.url).openConnection() as HttpURLConnection
             c.requestMethod = "POST"
             c.connectTimeout = 8000
-            c.readTimeout = if (p.url == BILI) 150_000 else 90_000           // the big model writes a whole song
+            c.readTimeout = if (p.url == BILI) 45_000 else 60_000            // Bilibili's gateway gives up at 30 s anyway
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
             c.setRequestProperty("Accept", "application/json")

@@ -734,6 +734,9 @@ class TabItem(c: Context, val id: String, text: String, iconName: String?) : FIt
     private var sel = false
     private var navFocused = false
     private val eqBars = ArrayList<View>()
+    private var playingNow = false
+    private val bg = round(0, 999f)
+    private val shade = shaded(this, bg, 999f, null, ShadowSpec.css(6f, 18f, .3f))
 
     init {
         ic?.let { box.addView(it) }
@@ -756,7 +759,6 @@ class TabItem(c: Context, val id: String, text: String, iconName: String?) : FIt
         }
         box.setPadding(dp(18), dp(8), dp(18), dp(8))
         addView(box, FrameLayout.LayoutParams(-2, -2))
-        background = round(0, 999f)
         onOk = { if (id == "settings") Tv.devTap(); Tv.tab(id) }
         var timer: Runnable? = null
         onFocusIn = {
@@ -767,7 +769,13 @@ class TabItem(c: Context, val id: String, text: String, iconName: String?) : FIt
 
     fun sel(on: Boolean) { sel = on; paint() }
     fun navFocus(on: Boolean) { navFocused = on; paint() }
-    fun playing(on: Boolean) { for (b in eqBars) b.background = round(if (on) currentFg() else Theme.white(.55f), 1f) }
+    fun playing(on: Boolean) { playingNow = on; paintBars() }
+
+    /** The bars in the tab's own colour while playing (white, black on the white pill), dim when stopped. */
+    private fun paintBars() {
+        val c = if (playingNow) currentFg() else Theme.white(.55f)
+        for (b in eqBars) (b.background as? GradientDrawable)?.setColor(c) ?: run { b.background = round(c, 1f) }
+    }
 
     private fun currentFg(): Int = when {
         focused -> Color.BLACK
@@ -783,8 +791,9 @@ class TabItem(c: Context, val id: String, text: String, iconName: String?) : FIt
             sel -> Theme.white(.94f)
             else -> 0
         }
-        shaded(this, round(bg, 999f), 999f, null, ShadowSpec.css(6f, 18f, .3f)).set(focused)
+        this.bg.setColor(bg); shade.set(focused)
         val fg = currentFg()
+        paintBars()
         tv?.setTextColor(fg)
         tv?.typeface = if (sel || focused) Theme.bold else Theme.medium
         ic?.let { setIconColor(it, fg) }
