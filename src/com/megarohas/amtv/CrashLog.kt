@@ -93,12 +93,12 @@ object CrashLog {
      */
     fun take(c: Context): String? {
         val f = file(c)
-        val java = if (f.isFile) f.readText().also { f.delete() } else null
+        val stack = if (f.isFile) f.readText().also { f.delete() } else null
         val beat = try { beatFile(c).takeIf { it.isFile }?.readText()?.split("|") } catch (e: Throwable) { null }
         val wasOnScreen = beat?.getOrNull(1) == "1"
         val beatAt = beat?.getOrNull(0)?.toLongOrNull() ?: 0L
         val last = beat?.let { b -> "Último registro (" + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(beatAt)) + "): " + b.drop(2).joinToString(" · ") }
-        if (java != null) return java + (last?.let { "\n$it" } ?: "")
+        if (stack != null) return stack + (last?.let { "\n$it" } ?: "")
         if (Build.VERSION.SDK_INT < 30) return if (wasOnScreen) "Se cerró sin aviso de Android\n$last" else null
         return try {
             val am = c.getSystemService(ActivityManager::class.java)
