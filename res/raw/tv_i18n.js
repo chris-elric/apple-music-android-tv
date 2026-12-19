@@ -122,6 +122,10 @@ en: {
 "Романизация": "Romanization",
 "Романизация и перевод": "Romanization and translation",
 "Язык перевода": "Translation language",
+"Перевод с помощью ИИ": "AI translation",
+"Если у Apple нет перевода, ИИ переводит песню целиком с учётом контекста. Отправляются текст, название и исполнитель — ничего личного.": "When Apple has no translation, an AI translates the whole song with its context. The lyrics, title and artist are sent — nothing personal.",
+"Как переводить": "How to translate",
+"Не задано — например, «поэтичнее», «с рифмой»": "Not set — e.g. “more poetic”, “rhyme when possible”",
 "Задержка текста": "Lyrics delay",
 "Недавно прослушано": "Recently played",
 "Часто слушаете": "Heavy rotation",
@@ -267,6 +271,10 @@ en: {
 "Язык": "Language"
 },
 de: {
+"Перевод с помощью ИИ": "KI-Übersetzung",
+"Если у Apple нет перевода, ИИ переводит песню целиком с учётом контекста. Отправляются текст, название и исполнитель — ничего личного.": "Wenn Apple keine Übersetzung hat, übersetzt eine KI das ganze Lied mit seinem Kontext. Gesendet werden Text, Titel und Künstler – nichts Persönliches.",
+"Как переводить": "Wie übersetzen",
+"Не задано — например, «поэтичнее», «с рифмой»": "Nicht festgelegt – z. B. „poetischer“, „wenn möglich reimen“",
 "Прямой эфир пока не поддерживается": "Live-Radio wird noch nicht unterstützt",
 "Файл песни": "Datei des Songs",
 "принудительно": "erzwungen",
@@ -613,6 +621,10 @@ es: {
 "Романизация": "Romanización",
 "Романизация и перевод": "Romanización y traducción",
 "Язык перевода": "Idioma de traducción",
+"Перевод с помощью ИИ": "Traducción con IA",
+"Если у Apple нет перевода, ИИ переводит песню целиком с учётом контекста. Отправляются текст, название и исполнитель — ничего личного.": "Cuando Apple no trae traducción, una IA traduce la canción completa entendiendo el contexto. Se envían la letra, el título y el artista; nada personal.",
+"Как переводить": "Cómo traducir",
+"Не задано — например, «поэтичнее», «с рифмой»": "Sin indicaciones: por ejemplo «más poético», «que rime cuando se pueda»",
 "Задержка текста": "Retraso de la letra",
 "Недавно прослушано": "Escuchado recientemente",
 "Часто слушаете": "Lo que más escuchas",
@@ -758,6 +770,10 @@ es: {
 "Язык": "Idioma"
 },
 fr: {
+"Перевод с помощью ИИ": "Traduction par IA",
+"Если у Apple нет перевода, ИИ переводит песню целиком с учётом контекста. Отправляются текст, название и исполнитель — ничего личного.": "Quand Apple n'a pas de traduction, une IA traduit toute la chanson avec son contexte. Les paroles, le titre et l'artiste sont envoyés — rien de personnel.",
+"Как переводить": "Comment traduire",
+"Не задано — например, «поэтичнее», «с рифмой»": "Non défini — p. ex. « plus poétique », « rimer si possible »",
 "Прямой эфир пока не поддерживается": "La radio en direct n'est pas encore prise en charge",
 "Файл песни": "Fichier du morceau",
 "принудительно": "forcée",
@@ -988,6 +1004,10 @@ fr: {
 "Язык": "Langue"
 },
 pt: {
+"Перевод с помощью ИИ": "Tradução por IA",
+"Если у Apple нет перевода, ИИ переводит песню целиком с учётом контекста. Отправляются текст, название и исполнитель — ничего личного.": "Quando a Apple não tem tradução, uma IA traduz a música inteira entendendo o contexto. São enviados a letra, o título e o artista — nada pessoal.",
+"Как переводить": "Como traduzir",
+"Не задано — например, «поэтичнее», «с рифмой»": "Sem instruções — por exemplo «mais poético», «rimar quando possível»",
 "Прямой эфир пока не поддерживается": "Rádio ao vivo ainda não é compatível",
 "Файл песни": "Arquivo da música",
 "принудительно": "forçada",
@@ -1218,6 +1238,10 @@ pt: {
 "Язык": "Idioma"
 },
 hi: {
+"Перевод с помощью ИИ": "AI अनुवाद",
+"Если у Apple нет перевода, ИИ переводит песню целиком с учётом контекста. Отправляются текст, название и исполнитель — ничего личного.": "जब Apple के पास अनुवाद नहीं होता, तो AI पूरे गाने का संदर्भ समझकर अनुवाद करता है। केवल बोल, शीर्षक और कलाकार भेजे जाते हैं — कुछ भी निजी नहीं।",
+"Как переводить": "कैसे अनुवाद करें",
+"Не задано — например, «поэтичнее», «с рифмой»": "सेट नहीं — जैसे “अधिक काव्यात्मक”, “जहाँ संभव हो तुकबंदी”",
 "Прямой эфир пока не поддерживается": "लाइव रेडियो अभी समर्थित नहीं है",
 "Файл песни": "गाने की फ़ाइल",
 "принудительно": "अनिवार्य",
@@ -1408,6 +1432,10 @@ hi: {
 "Язык": "भाषा"
 },
 ja: {
+"Перевод с помощью ИИ": "AI翻訳",
+"Если у Apple нет перевода, ИИ переводит песню целиком с учётом контекста. Отправляются текст, название и исполнитель — ничего личного.": "Appleに翻訳がない場合、AIが曲全体の文脈を理解して翻訳します。送信されるのは歌詞・曲名・アーティストのみで、個人情報は含まれません。",
+"Как переводить": "翻訳の指示",
+"Не задано — например, «поэтичнее», «с рифмой»": "未設定 — 例:「より詩的に」「できれば韻を踏む」",
 "Прямой эфир пока не поддерживается": "ライブラジオにはまだ対応していません",
 "Файл песни": "曲のファイル",
 "принудительно": "固定",
@@ -1598,6 +1626,10 @@ ja: {
 "Язык": "言語"
 },
 zh: {
+"Перевод с помощью ИИ": "AI 翻译",
+"Если у Apple нет перевода, ИИ переводит песню целиком с учётом контекста. Отправляются текст, название и исполнитель — ничего личного.": "当 Apple 没有翻译时，由 AI 结合整首歌的上下文进行翻译。只发送歌词、歌名和歌手，不含个人信息。",
+"Как переводить": "翻译要求",
+"Не задано — например, «поэтичнее», «с рифмой»": "未设置——例如“更有诗意”“尽量押韵”",
 "Прямой эфир пока не поддерживается": "暂不支持直播电台",
 "Файл песни": "歌曲文件",
 "принудительно": "强制",

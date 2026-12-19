@@ -1,0 +1,233 @@
+package com.megarohas.amtv.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
+
+/**
+ * Song translation by an AI that sees the whole song: its title and artist, every line numbered, the background
+ * voices with their lines, a second singer marked, and Apple's English translation as a guide when there is one.
+ *
+ * Free services that need no account, in order: Bilibili's Index-Translate (a model made for translation), then
+ * OVHcloud's AI Endpoints, then Kilo's gateway. An answer is used only if it passes the checks: every numbered row
+ * back and nothing else (greetings and notes are dropped), nothing censored or refused, not left untranslated, and
+ * for Mexican Spanish no "vosotros". One request at a time; a service that says "too many" rests for a while.
+ * What passes is kept on disk by song, language and instructions, and never asked for again.
+ */
+object AiTranslate {
+    class Out(val main: List<String>, val bg: Map<Int, String>, val provider: String)
+
+    private class P(val label: String, val url: String, val model: String)
+
+    private const val BILI = "https://index-translate.bilibili.com/v1/chat/completions"
+    private const val OVH = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions"
+    private const val KILO = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
+    private val PROVIDERS = listOf(
+        P("Bilibili Index-Translate", BILI, "Index-Translate-35B-A3B"),
+        P("Bilibili Index-Translate 9B", BILI, "Index-Translate-9B"),
+        P("OVHcloud", OVH, "gpt-oss-120b"),
+        P("OVHcloud", OVH, "Qwen3.5-397B-A17B"),
+        P("OVHcloud", OVH, "Meta-Llama-3_3-70B-Instruct"),
+        P("Kilo", KILO, "kilo-auto/free"),
+    )
+    /** Bumped when the instructions change: older kept translations are asked for again. */
+    private const val VERSION = 1
+
+    private val lock = Any()
+    private val restUntil = HashMap<String, Long>()
+
+    private fun dir(): File? = try { File(com.megarohas.amtv.ui.Tv.act.filesDir, "aitr").apply { mkdirs() } } catch (e: Throwable) { null }
+
+    private fun sha(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
+
+    /** The translation of [res]'s lines into [lang] (a code like "es" or "es-ES"), or null. [guide]: Apple's English. */
+    fun translate(res: Lyrics.Result, r: Lyrics.Req, lang: String, guide: () -> Lyrics.Tr?): Out? {
+        val lines = res.lines
+        val style = Prefs.str("aiStyle").trim()
+        val key = sha(listOf(VERSION, r.id, r.title, r.artist, lang, style, lines.joinToString("\n") { it.body + "|" + (it.bg?.text ?: "") }).joinToString("\u0000"))
+        val file = dir()?.let { File(it, "$key.json") }
+        load(file, lines.size)?.let { return it }
+        synchronized(lock) {
+            load(file, lines.size)?.let { return it }                       // done while this one waited
+            val en = if (!lang.startsWith("en")) try { guide() } catch (e: Throwable) { null } else null
+            val prompt = prompt(lines, r, lang, style, en)
+            for (p in PROVIDERS) {
+                val id = p.url + "#" + p.model
+                if ((restUntil[id] ?: 0L) > System.currentTimeMillis()) continue
+                var answer = ask(p, prompt, id) ?: continue
+                var out = parse(answer, lines)
+                var why = if (out == null) "rows" else check(out, lines, lang)
+                if (why == "dialect" && out != null) {
+                    // one correction by the same model, then the next service
+                    val fix = ask(p, prompt + "\n\n【上一次输出】\n" + answer + "\n\n" +
+                        "Rewrite the output above in Mexican / Latin American Spanish: \"tú\" and \"ustedes\", never \"vosotros\", \"vuestro\" or \"os\"; " +
+                        "Mexican vocabulary. Same numbered rows, nothing else.", id)
+                    if (fix != null) { answer = fix; out = parse(fix, lines); why = if (out == null) "rows" else check(out!!, lines, lang) }
+                }
+                com.megarohas.amtv.ui.Timeline.add("traducción IA: ${p.label} ${p.model} → ${why ?: "ok"}")
+                if (why != null || out == null) continue
+                val done = Out(out.first, out.second, p.label)
+                save(file, done)
+                return done
+            }
+            return null
+        }
+    }
+
+    // ---------------------------------------------------------------- the request
+
+    private fun langName(lang: String): String {
+        val code = lang.lowercase(Locale.US)
+        return when {
+            code == "es" || code == "es-mx" || code == "es-419" -> "Spanish (Mexico, Latin American Spanish)"
+            code.startsWith("es-") -> "Spanish (" + Locale.forLanguageTag(lang).getDisplayCountry(Locale.ENGLISH).ifEmpty { lang } + ")"
+            code == "pt" -> "Portuguese (Brazil)"
+            code == "zh" -> "Simplified Chinese"
+            else -> Locale.forLanguageTag(lang).getDisplayName(Locale.ENGLISH).ifEmpty { lang }
+        }
+    }
+
+    private fun mexican(lang: String) = lang.lowercase(Locale.US).let { it == "es" || it == "es-mx" || it == "es-419" }
+
+    private fun prompt(lines: List<Lyrics.Line>, r: Lyrics.Req, lang: String, style: String, en: Lyrics.Tr?): String {
+        val sb = StringBuilder()
+        val target = langName(lang)
+        sb.append("Translate the lyrics of a song into ").append(target).append(".\n")
+        sb.append("Song: \"").append(r.title).append("\" by ").append(r.artist)
+        if (r.album.isNotEmpty()) sb.append(" (album: ").append(r.album).append(")")
+        sb.append(".\n\n【源文】 Source lyrics, one numbered row per line. A row \"Nb\" is the background voice that answers line N. ")
+        sb.append("\"[voice 2]\" marks a second singer: context only.\n")
+        for ((i, l) in lines.withIndex()) {
+            val body = l.body.replace("\n", " ").trim()
+            if (body.isNotEmpty()) sb.append(i + 1).append("| ").append(if (l.duet) "[voice 2] " else "").append(body).append('\n')
+            val b = l.bg?.text?.trim().orEmpty()
+            if (b.isNotEmpty()) sb.append(i + 1).append("b| ").append(b).append('\n')
+        }
+        if (en != null) {
+            sb.append("\n【参考】 Apple's official English translation, for the meaning only:\n")
+            for ((i, t) in en.main.withIndex()) if (t.isNotEmpty()) sb.append(i + 1).append("| ").append(t).append('\n')
+            for ((i, t) in en.bg) sb.append(i + 1).append("b| ").append(t).append('\n')
+        }
+        sb.append("\n【硬性要求】\n")
+        sb.append("1. Output only the translated rows with exactly the same numbers: one row per source row, as \"N| text\" or \"Nb| text\". ")
+        sb.append("No title, greeting, explanation, notes or code blocks.\n")
+        sb.append("2. Every source row gets its row, even short or repeated ones; repeated lines keep the same wording.\n")
+        sb.append("3. Do not translate personal names, place names, brands or invented words; keep sounds like \"oh\", \"yeah\", \"la la\" as they are.\n")
+        sb.append("4. Do not censor: keep profanity, sexual and violent language at the same intensity. No asterisks, no omissions, no softening.\n")
+        sb.append("5. Do not write the \"[voice 2]\" mark.\n")
+        if (mexican(lang)) sb.append("6. Mexican / Latin American Spanish: \"tú\" and \"ustedes\", never \"vosotros\", \"vuestro\" or \"os\"; Mexican vocabulary, not Spain's.\n")
+        sb.append("\n【注意】\n")
+        sb.append("- These are song lyrics: translate the meaning, not word by word. Replace idioms and slang with natural equivalents in ").append(target).append(".\n")
+        sb.append("- Keep the tone, emotion and metaphors, and keep each row short like a lyric line.\n")
+        if (style.isNotEmpty()) sb.append("- The listener asks: ").append(style).append('\n')
+        return sb.toString()
+    }
+
+    private fun ask(p: P, prompt: String, id: String): String? {
+        val body = JSONObject().put("model", p.model).put("temperature", 0.2).put("max_tokens", 6000)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+        if (p.model.startsWith("gpt-oss")) body.put("reasoning_effort", "low")
+        var c: HttpURLConnection? = null
+        return try {
+            c = URL(p.url).openConnection() as HttpURLConnection
+            c.requestMethod = "POST"
+            c.connectTimeout = 8000
+            c.readTimeout = 90_000
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("User-Agent", "encore-tv/1.0")
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            if (code == 429 || code >= 500) { restUntil[id] = System.currentTimeMillis() + 90_000; return null }
+            if (code >= 400) { restUntil[id] = System.currentTimeMillis() + 30 * 60_000; return null }   // gone or refused
+            val text = c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)
+            JSONObject(text).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            restUntil[id] = System.currentTimeMillis() + 30_000
+            null
+        } finally { c?.disconnect() }
+    }
+
+    // ---------------------------------------------------------------- the answer
+
+    // a row, also when the number is wrapped in markdown bold ("**12|**")
+    private val ROW = Regex("^\\s*\\**\\s*(\\d+)(b?)\\s*\\**\\s*[|｜]\\s*\\**\\s*(.*)$")
+    private val MARK = Regex("^\\s*\\[(?:voice|voz)\\s*2]\\s*", RegexOption.IGNORE_CASE)
+
+    /** The rows, by line: main and background. Null when a row is missing, doubled or extra. */
+    private fun parse(answer: String, lines: List<Lyrics.Line>): Pair<List<String>, Map<Int, String>>? {
+        val main = HashMap<Int, String>(); val bg = HashMap<Int, String>()
+        for (raw in answer.lines()) {
+            val m = ROW.find(raw) ?: continue
+            val n = m.groupValues[1].toIntOrNull()?.minus(1) ?: continue
+            val t = m.groupValues[3].replace(MARK, "").trim()
+            if (n !in lines.indices) return null
+            val into = if (m.groupValues[2] == "b") bg else main
+            if (n in into) return null
+            into[n] = t
+        }
+        for ((i, l) in lines.withIndex()) {
+            if (l.body.isNotBlank() && main[i].isNullOrBlank()) return null
+            if (l.body.isBlank() && i in main) return null
+            if (!l.bg?.text.isNullOrBlank() && bg[i].isNullOrBlank()) return null
+        }
+        if (bg.keys.any { lines[it].bg?.text.isNullOrBlank() }) return null
+        return Pair(lines.indices.map { main[it].orEmpty() }, bg)
+    }
+
+    private val REFUSAL = Regex("(?i)\\b(i can't|i cannot|i'm sorry|as an ai|lo siento|no puedo|no es posible)\\b|抱歉|无法|不能提供")
+    private val CENSOR = Regex("\\w\\*+\\w|\\*{2,}|\\[(?:censored|censurado|\\.\\.\\.)]|█", RegexOption.IGNORE_CASE)
+    private val SPAIN = Regex("(?iu)\\b(vosotros|vosotras|vuestro|vuestra|vuestros|vuestras|os|sois|\\p{L}+(?:áis|éis)|guay|mola|molan|ordenador|gilipollas)\\b")
+
+    /** Why an answer is not used ("refused", "censored", "untranslated", "dialect"), or null when it is fine. */
+    private fun check(out: Pair<List<String>, Map<Int, String>>, lines: List<Lyrics.Line>, lang: String): String? {
+        val rows = out.first.filter { it.isNotEmpty() } + out.second.values
+        if (rows.any { REFUSAL.containsMatchIn(it) }) return "refused"
+        if (rows.any { CENSOR.containsMatchIn(it) }) return "censored"
+        var same = 0; var odd = 0; var n = 0
+        for ((i, l) in lines.withIndex()) {
+            val src = l.body.trim(); val t = out.first[i]
+            if (src.isEmpty()) continue
+            n++
+            if (src.length > 12 && fold(src) == fold(t)) same++
+            if (t.length > src.length * 4 + 20 || (src.length > 20 && t.length * 5 < src.length)) odd++
+        }
+        if (n > 0 && same * 10 > n * 4) return "untranslated"
+        if (n > 0 && odd * 10 > n * 3) return "odd"
+        if (mexican(lang) && rows.any { SPAIN.containsMatchIn(it) }) return "dialect"
+        return null
+    }
+
+    private fun fold(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), "")
+
+    // ---------------------------------------------------------------- kept on disk
+
+    private fun load(file: File?, size: Int): Out? = try {
+        if (file == null || !file.isFile) null else {
+            val j = JSONObject(file.readText())
+            val m = j.getJSONArray("main")
+            if (m.length() != size) null else {
+                val bg = HashMap<Int, String>()
+                j.optJSONObject("bg")?.let { b -> for (k in b.keys()) k.toIntOrNull()?.let { bg[it] = b.optString(k) } }
+                file.setLastModified(System.currentTimeMillis())
+                Out((0 until m.length()).map { m.optString(it) }, bg, j.optString("provider"))
+            }
+        }
+    } catch (e: Exception) { null }
+
+    private fun save(file: File?, o: Out) {
+        if (file == null) return
+        try {
+            val bg = JSONObject(); for ((k, v) in o.bg) bg.put(k.toString(), v)
+            file.writeText(JSONObject().put("provider", o.provider).put("main", JSONArray(o.main)).put("bg", bg).toString())
+            // at most 3000 songs: the ones not seen for longest go first
+            val all = file.parentFile?.listFiles() ?: return
+            if (all.size > 3000) all.sortedBy { it.lastModified() }.take(all.size - 2700).forEach { it.delete() }
+        } catch (e: Exception) {}
+    }
+}

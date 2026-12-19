@@ -951,7 +951,9 @@ object NowPlaying {
             if (!showLyr) { upNext(); return }
             col.visibility = View.GONE
             fileWords = false
-            com.megarohas.amtv.data.Lyrics.load(np) { res -> if (mine == lyrSeq) lyr.refresh(res.lines) }.then { res ->
+            com.megarohas.amtv.data.Lyrics.load(np) { res -> if (mine == lyrSeq) lyr.refresh(res.lines, res.trSource) }.then { res ->
+                // the next song's AI translation, a while after this one's words are up (ready when it starts)
+                Async.later(20_000) { if (mine == lyrSeq) P.items.getOrNull(P.position + 1)?.let { com.megarohas.amtv.data.Lyrics.prepare(it) } }
                 if (mine != lyrSeq || !showLyr || s.closed || fileWords) return@then
                 if (res != null && res.lines.isNotEmpty()) {
                     col.visibility = View.GONE

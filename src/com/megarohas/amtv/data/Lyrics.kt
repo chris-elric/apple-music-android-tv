@@ -36,6 +36,10 @@ object Lyrics {
     }
     class Result(val lines: List<Line>, val source: String, val synced: Boolean, val writers: List<String> = emptyList()) {
         @Volatile var extrasDone = false
+        /** Where the translation rows came from ("Apple Music", "Musixmatch", "Google", "IA · …"), shown with the credits. */
+        @Volatile var trSource = ""
+        /** The Apple lyrics path these came from (for Apple's English translation, the AI's guide). */
+        var applePath = ""
     }
 
     /** What is playing, as the engines see it. */
@@ -385,6 +389,8 @@ object Lyrics {
                 val (lines, writers) = parseTTML(ttml, lang, locs)
                 if (lines.isEmpty()) continue
                 val got = Result(lines, "Apple Music", lines.any { it.s >= 0 }, writers)
+                got.applePath = path
+                if (lines.any { it.tr.isNotEmpty() }) got.trSource = "Apple Music"
                 if (first == null) first = got
                 if (!missing(got)) return got
                 break
@@ -536,31 +542,93 @@ object Lyrics {
         return if (out.count { it.isNotEmpty() } * 2 >= lines.size) out else null
     }
 
-    private fun google(lines: List<Line>, target: String): List<String>? {
-        val out = MutableList(lines.size) { "" }
-        var any = false
+    /** Translations by Google: the main row of each line, and its background voice (by line index). */
+    class Tr(val main: List<String>, val bg: Map<Int, String>, val same: Boolean = false)
+
+    /**
+     * Google, with what context it can take: the whole song in one request (stanzas kept together when it must be
+     * split), a sentence running over two or three lines translated as one and shared back over them, a repeated
+     * line (a chorus) translated once and used everywhere it comes, and the background voices with their lines.
+     */
+    private fun google(lines: List<Line>, target: String): Tr? {
         fun ask(text: String): List<String>? {
-            val j = Net.any("https://translate.googleapis.com/translate_a/single?" + Net.q("client" to "gtx", "sl" to "auto", "tl" to target, "dt" to "t", "q" to text), 7000) as? JSONArray
+            val j = Net.any("https://translate.googleapis.com/translate_a/single?" + Net.q("client" to "gtx", "sl" to "auto", "tl" to target, "dt" to "t", "q" to text), 9000) as? JSONArray
             val segs = j?.optJSONArray(0) ?: return null
             val sb = StringBuilder()
             for (i in 0 until segs.length()) sb.append(segs.optJSONArray(i)?.optString(0).orEmpty())
             return sb.toString().replace(Regex("\\n+$"), "").split("\n").map { it.trim() }
         }
-        val CH = 15
+        // the segments: a group of lines that make one sentence, or one line; and each background voice
+        class Seg(val text: String, val idx: List<Int>, val bg: Boolean)
+        val segs = ArrayList<Seg>()
+        val END = Regex("[.!?;:。！？…»”\")\\]]\\s*$")
         var i = 0
         while (i < lines.size) {
-            val src = lines.subList(i, min(lines.size, i + CH)).map { it.body.replace("\n", " ").trim() }
-            val got = ask(src.joinToString("\n"))
-            if (got != null && got.size == src.size) { got.forEachIndexed { k, t -> if (src[k].isNotEmpty()) out[i + k] = t }; any = true }
-            else for (k in src.indices) {
-                if (src[k].isEmpty()) continue
-                val one = ask(src[k])
-                if (one != null && one.joinToString(" ").trim().isNotEmpty()) { out[i + k] = one.joinToString(" "); any = true }
+            val body = lines[i].body.replace("\n", " ").trim()
+            if (body.isEmpty()) { i++; continue }
+            val group = arrayListOf(i)
+            var j = i
+            // a line with no end mark followed by one starting in lower case continues the sentence (at most 3 lines)
+            while (group.size < 3 && j + 1 < lines.size && !END.containsMatchIn(lines[j].body) && !lines[j].duet && !lines[j + 1].duet) {
+                val next = lines[j + 1].body.trim()
+                if (next.isEmpty() || !next[0].isLowerCase()) break
+                j++; group.add(j)
             }
-            i += CH
+            segs.add(Seg(group.joinToString(" ") { lines[it].body.replace("\n", " ").trim() }, group, false))
+            i = j + 1
         }
-        if (!any) return null
-        return out.mapIndexed { k, t -> if (alnum(t) == alnum(lines[k].body)) "" else t }
+        for ((k, l) in lines.withIndex()) { val b = l.bg?.text?.trim().orEmpty(); if (b.isNotEmpty()) segs.add(Seg(b, listOf(k), true)) }
+        if (segs.isEmpty()) return null
+        // each different text once (a chorus is asked for once and used each time it comes)
+        val uniq = segs.map { it.text }.distinct()
+        val got = HashMap<String, String>()
+        var batch = ArrayList<String>(); var len = 0
+        fun flush() {
+            if (batch.isEmpty()) return
+            val r = ask(batch.joinToString("\n"))
+            if (r != null && r.size == batch.size) batch.forEachIndexed { k, t -> got[t] = r[k] }
+            else for (t in batch) ask(t)?.joinToString(" ")?.trim()?.takeIf { it.isNotEmpty() }?.let { got[t] = it }
+            batch = ArrayList(); len = 0
+        }
+        for (t in uniq) { if (len + t.length > 4500) flush(); batch.add(t); len += t.length + 1 }
+        flush()
+        if (got.isEmpty()) return null
+        // already in the language asked for: nothing to translate (and nothing for the AI to do)
+        if (got.all { (k, v) -> alnum(k) == alnum(v) }) return Tr(emptyList(), emptyMap(), same = true)
+        val main = MutableList(lines.size) { "" }
+        val bg = HashMap<Int, String>()
+        for (sg in segs) {
+            val t = got[sg.text] ?: continue
+            if (alnum(t) == alnum(sg.text)) continue
+            if (sg.bg) { bg[sg.idx[0]] = t; continue }
+            if (sg.idx.size == 1) { main[sg.idx[0]] = t; continue }
+            // a sentence over several lines: its words shared back in proportion to each line's length
+            val words = t.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val lens = sg.idx.map { lines[it].body.length.toDouble().coerceAtLeast(1.0) }
+            val total = lens.sum()
+            var at = 0; var acc = 0.0
+            for ((n, li) in sg.idx.withIndex()) {
+                acc += lens[n]
+                val end = if (n == sg.idx.lastIndex) words.size else maxOf(at + 1, minOf(words.size - (sg.idx.size - n - 1), Math.round(words.size * acc / total).toInt()))
+                main[li] = words.subList(minOf(at, words.size), minOf(end, words.size)).joinToString(" ")
+                at = end
+            }
+        }
+        return Tr(main, bg)
+    }
+
+    /** Apple's own English translation of these lines (the AI's guide), when the words came from Apple. */
+    private fun appleEnglish(res: Result): Tr? {
+        if (res.applePath.isEmpty()) return null
+        val j = try { Api.get(res.applePath, linkedMapOf<String, Any?>("extend" to "ttmlLocalizations", "l[lyrics]" to appleTag("en")), 30 * 60_000L).await() } catch (e: Throwable) { null }
+        val attrs = Res.data(j).firstOrNull()?.a ?: return null
+        val ttml = attrs.optString("ttml").ifEmpty { (attrs.opt("ttmlLocalizations") as? String).orEmpty() }
+        if (ttml.isEmpty()) return null
+        val (en, _) = parseTTML(ttml, "en", localizationDocs(attrs))
+        if (en.size != res.lines.size || en.none { it.tr.isNotEmpty() }) return null
+        val bg = HashMap<Int, String>()
+        en.forEachIndexed { k, l -> l.bg?.tr?.takeIf { it.isNotEmpty() }?.let { bg[k] = it } }
+        return Tr(en.map { it.tr }, bg)
     }
 
     // --- on-device romanization: kana, hangul and cyrillic as the page did; Chinese characters with the system's ICU
@@ -624,20 +692,46 @@ object Lyrics {
         return if (r.isNotEmpty() && r != text.trim()) r else ""
     }
 
-    /** The extra rows the setting asks for (translation / romanization); Apple's own come with its lyrics. */
-    private fun extras(res: Result, r: Req): Boolean {
+    /**
+     * The extra rows the setting asks for (translation / romanization); Apple's own come with its lyrics. [notify]
+     * is called each time rows arrive: Musixmatch's or Google's first, then (when asked for) the AI's in their place.
+     */
+    private fun extras(res: Result, r: Req, notify: () -> Unit) {
         val mode = Prefs.str("extra")
         val lines = res.lines
         val wantTr = mode == "translation" || mode == "both"; val wantRm = mode == "romanization" || mode == "both"
-        lines.forEach { if (!wantTr) it.tr = ""; if (!wantRm) it.rm = "" }
+        lines.forEach { if (!wantTr) { it.tr = ""; it.bg?.tr = "" }; if (!wantRm) { it.rm = ""; it.bg?.rm = "" } }
+        if (!wantTr) res.trSource = ""
         var changed = false
         if (wantRm && lines.none { it.rm.isNotEmpty() }) lines.forEach { l -> val x = romanizeText(l.body); if (x.isNotEmpty()) { l.rm = x; changed = true } }
-        if (wantTr && lines.none { it.tr.isNotEmpty() }) {
-            val target = Prefs.str("trlang").split("-")[0]
-            val got = try { musixmatch(lines, r, target) } catch (e: Exception) { null } ?: try { google(lines, target) } catch (e: Exception) { null }
-            if (got != null) { lines.forEachIndexed { i, l -> if (got[i].isNotEmpty()) l.tr = got[i] }; changed = true }
+        if (wantRm) lines.forEach { l -> l.bg?.let { b -> if (b.rm.isEmpty()) romanizeText(b.text).takeIf { it.isNotEmpty() }?.let { b.rm = it; changed = true } } }
+        if (changed) notify()
+        if (!wantTr || lines.any { it.tr.isNotEmpty() }) return
+        val target = Prefs.str("trlang").split("-")[0]
+        val human = try { musixmatch(lines, r, target) } catch (e: Exception) { null }
+        if (human != null) {
+            lines.forEachIndexed { i, l -> if (human[i].isNotEmpty()) l.tr = human[i] }
+            res.trSource = "Musixmatch"; notify(); return
         }
-        return changed
+        val g = try { google(lines, target) } catch (e: Exception) { null }
+        if (g?.same == true) return
+        if (g != null) {
+            lines.forEachIndexed { i, l -> if (g.main[i].isNotEmpty()) l.tr = g.main[i]; g.bg[i]?.let { l.bg?.tr = it } }
+            res.trSource = "Google"; notify()
+        }
+        if (!Prefs.bool("aiTr")) return
+        val ai = try { AiTranslate.translate(res, r, Prefs.str("trlang").ifEmpty { "es" }) { appleEnglish(res) } } catch (e: Throwable) { null } ?: return
+        lines.forEachIndexed { i, l -> if (ai.main[i].isNotEmpty()) l.tr = ai.main[i]; l.bg?.let { b -> b.tr = ai.bg[i].orEmpty().ifEmpty { b.tr } } }
+        res.trSource = "IA · " + ai.provider
+        notify()
+    }
+
+    /** Ahead of time: the next song's AI translation, so it is ready when it starts (nothing shown). */
+    fun prepare(np: Res) {
+        if (!Prefs.bool("aiTr")) return
+        val extra = Prefs.str("extra")
+        if (extra != "translation" && extra != "both") return
+        load(np, null)
     }
 
     // ---------------------------------------------------------------- the public API
@@ -661,7 +755,7 @@ object Lyrics {
     fun load(np: Res, onExtras: ((Result) -> Unit)? = null): Task<Result?> {
         val r = request(np)
         if (r.title.isEmpty()) return Task.of(null)
-        val key = listOf(r.id, r.title, r.artist, r.album, Prefs.bool("explicit"), Prefs.str("extra"), Prefs.str("trlang")).joinToString("\u0000")
+        val key = listOf(r.id, r.title, r.artist, r.album, Prefs.bool("explicit"), Prefs.str("extra"), Prefs.str("trlang"), Prefs.bool("aiTr"), Prefs.str("aiStyle")).joinToString("\u0000")
         val t = synchronized(cache) {
             cache[key] ?: Task.run {
                 val extra = Prefs.str("extra")
@@ -685,7 +779,7 @@ object Lyrics {
             if (res == null) return@then
             if (!res.extrasDone) {
                 res.extrasDone = true
-                Task.run { extras(res, r) }.then { changed -> if (changed) onExtras?.invoke(res) }
+                Task.run { extras(res, r) { Async.main { onExtras?.invoke(res) } } }
             } else onExtras?.invoke(res)
         }
         return t

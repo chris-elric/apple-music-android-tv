@@ -132,6 +132,13 @@ class LyricsPane(
         if (w.isNotEmpty()) cred.addView(credLine(t("Авторы: ") + w.joinToString(", ")))
         if (res.source.isNotEmpty()) cred.addView(credLine(t("Текст: ") + res.source),
             LayoutParams(-1, -2).apply { if (cred.childCount > 0) topMargin = (u(26f) * .35f).roundToInt() })
+        // where the translation came from (Apple, Musixmatch, Google, or the AI and which one)
+        trCred = credLine("").also { tv ->
+            trShown = res.trSource
+            tv.text = if (res.trSource.isEmpty()) "" else t("Перевод") + ": " + res.trSource
+            tv.visibility = if (res.trSource.isEmpty()) GONE else VISIBLE
+            cred.addView(tv, LayoutParams(-1, -2).apply { topMargin = (u(26f) * .35f).roundToInt() })
+        }
         if (cred.childCount > 0) addView(cred, LayoutParams(-1, -2).apply { topMargin = ui(30f); bottomMargin = ui(200f) })
         translationY = 0f
         post {
@@ -143,9 +150,19 @@ class LyricsPane(
     }
 
     /** Translation / romanization arrived after the lines: put them under each line, nothing restarts. */
-    fun refresh(list: List<Lyrics.Line>) {
+    private var trCred: TextView? = null
+    private var trShown = ""
+
+    fun refresh(list: List<Lyrics.Line>, trSource: String = trShown) {
         if (list !== shownFor) return
-        for (v in views) v.fillExtras()
+        // a better translation replacing the first one (the AI's over Google's) fades in
+        val swap = trShown.isNotEmpty() && trSource != trShown
+        for (v in views) {
+            v.fillExtras()
+            if (swap) v.fadeExtras()
+        }
+        trShown = trSource
+        trCred?.let { tv -> tv.text = if (trSource.isEmpty()) "" else t("Перевод") + ": " + trSource; tv.visibility = if (trSource.isEmpty()) GONE else VISIBLE }
         if (!plainOnly) post { scrollTo(if (active >= 0) active else max(0, lines.indexOfFirst { it.s > pos() }), false) }
     }
 
@@ -322,6 +339,10 @@ class LyricsPane(
                 if (i < ws.size - 1) sb.append(' ')
             }
             return sb
+        }
+
+        fun fadeExtras() {
+            for (e in extras) if (e.tag != "bg") { val a = e.alpha; e.alpha = 0f; e.animate().alpha(a).setDuration(380).start() }
         }
 
         fun fillExtras() {

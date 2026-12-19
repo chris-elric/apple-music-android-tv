@@ -141,6 +141,8 @@ object Basic {
         cycle(t("Дополнительная строка"), "extra", listOf("none" to t("Нет"), "translation" to t("Перевод"), "romanization" to t("Романизация"),
             "both" to t("Романизация и перевод"))) { com.megarohas.amtv.data.Lyrics.forget() }
         typed(t("Язык перевода"), "trlang", false) { Prefs.str("trlang") }
+        toggle(t("Перевод с помощью ИИ"), "aiTr", t("Если у Apple нет перевода, ИИ переводит песню целиком с учётом контекста. Отправляются текст, название и исполнитель — ничего личного.")) { com.megarohas.amtv.data.Lyrics.forget() }
+        typed(t("Как переводить"), "aiStyle", false) { Prefs.str("aiStyle").ifEmpty { t("Не задано — например, «поэтичнее», «с рифмой»") } }
         val delay = SetRow(t("Задержка текста"), { (if (Prefs.int("delay") > 0) "+" else "") + Prefs.int("delay") + " " + t("мс") + "  ‹ ›" })
         delay.onKey = { k -> if (k == "left" || k == "right") { Prefs.set("delay", Prefs.int("delay") + (if (k == "right") 50 else -50)); delay.sync(); true } else false }
         list.addView(delay)
