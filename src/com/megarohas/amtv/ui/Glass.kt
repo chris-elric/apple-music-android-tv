@@ -263,6 +263,7 @@ internal object Gpu {
     private var sceneSig = 0L
     private var sceneShape = 0L
     private var liveBackdrop = -1
+    private var lastScene = 0L
     private var sceneLive = false
     private val sm = android.graphics.Matrix()
     private val mv = FloatArray(9)
@@ -330,7 +331,9 @@ internal object Gpu {
         // a photo arriving or moving does not
         val shape = sceneSignature(scenes)
         val sig = shape * 31 + Tv.backdropGen
-        if (if (Tv.moving) shape != sceneShape else sig != sceneSig) { sceneSig = sig; sceneShape = shape; recordScene(scenes) }
+        // (while a screen moves in, the colour follows at most every 90 ms: buttons and tiles take it with the backdrop)
+        val now0 = android.os.SystemClock.uptimeMillis()
+        if (shape != sceneShape || (sig != sceneSig && (!Tv.moving || now0 - lastScene > 90))) { sceneSig = sig; sceneShape = shape; lastScene = now0; recordScene(scenes) }
         // over a photo, a surface that moved (the page scrolled) shows its new part of it; over the colour backdrop
         // (a soft gradient) the part it already shows is right enough and nothing is redrawn while moving
         if (sceneLive && !Tv.moving) Glass.eachHost { v ->

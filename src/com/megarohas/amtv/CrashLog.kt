@@ -119,11 +119,9 @@ object CrashLog {
             // glass), and only one from this version (an old crash told after an update says nothing about it)
             val installed = try { c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime } catch (e: Throwable) { 0L }
             val drawing = Regex("hwui|RenderThread|skia|Skia|libGLES|mali|vulkan|libEGL", RegexOption.IGNORE_CASE).containsMatchIn(trace)
-            if (x != null && x.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && drawing && x.timestamp > installed) {
-                com.megarohas.amtv.data.Prefs.set("gpuGlass", false)
-                sp.edit().putLong("glassOffAt", System.currentTimeMillis()).apply()
-                com.megarohas.amtv.ui.Gpu.enabled = false
-            }
+            // (the glass is no longer turned off after a crash: the CPU glass is slow and late with its colours, and
+            // the drawing crashes were the app's own, fixed where they happened)
+            if (drawing && installed < 0) Unit
             val head = if (x == null) "Se cerró sin aviso de Android (no dejó registro)"
                 else reasonName(x.reason) + (if (x.status != 0) " (${x.status})" else "") + " · " + (x.description ?: "") +
                     "\nmemoria al cerrar ${x.pss / 1024} MB (pss), ${x.rss / 1024} MB (rss)"

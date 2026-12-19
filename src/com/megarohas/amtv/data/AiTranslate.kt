@@ -81,13 +81,13 @@ object AiTranslate {
                 var answer = if (p.chunks) askInParts(p, id, lines, r, lang, style, en) else ask(p, prompt, id)
                 if (answer == null) { notes.add("$short: $lastCode"); lastWhy = notes.joinToString(" · "); continue }
                 var out = parse(answer, lines)
-                var why = if (out == null) "rows" else check(out, lines, lang)
+                var why = if (out == null) whyMissing(answer) else check(out, lines, lang)
                 if (why == "dialect" && out != null && !p.chunks) {
                     // one correction by the same model, then the next service
                     val fix = ask(p, prompt + "\n\n【上一次输出】\n" + answer + "\n\n" +
                         "Rewrite the output above in Mexican / Latin American Spanish: \"tú\" and \"ustedes\", never \"vosotros\", \"vuestro\" or \"os\"; " +
                         "Mexican vocabulary. Same numbered rows, nothing else.", id)
-                    if (fix != null) { answer = fix; out = parse(fix, lines); why = if (out == null) "rows" else check(out!!, lines, lang) }
+                    if (fix != null) { answer = fix; out = parse(fix, lines); why = if (out == null) whyMissing(fix) else check(out!!, lines, lang) }
                 }
                 com.megarohas.amtv.ui.Timeline.add("traducción IA: ${p.label} ${p.model} → ${why ?: "ok"}")
                 if (why != null || out == null) { notes.add("$short: " + whyEs(why)); lastWhy = notes.joinToString(" · "); continue }
@@ -121,6 +121,10 @@ object AiTranslate {
         }
         return sb.toString()
     }
+
+    /** Rows missing: a refusal if the text around the rows says so, otherwise just missing rows. */
+    private fun whyMissing(answer: String): String =
+        if (answer.lines().filter { !ROW.containsMatchIn(it) }.any { REFUSAL.containsMatchIn(it) }) "refused" else "rows"
 
     private fun whyEs(w: String?) = when (w) {
         "rows" -> "faltan líneas"; "refused" -> "se negó"; "censored" -> "censuró"; "untranslated" -> "sin traducir"
@@ -265,7 +269,7 @@ object AiTranslate {
     /** Why an answer is not used ("refused", "censored", "untranslated", "dialect"), or null when it is fine. */
     private fun check(out: Pair<List<String>, Map<Int, String>>, lines: List<Lyrics.Line>, lang: String): String? {
         val rows = out.first.filter { it.isNotEmpty() } + out.second.values
-        if (rows.any { REFUSAL.containsMatchIn(it) }) return "refused"
+        // (a refusal is only looked for outside the rows: "no puedo", "lo siento" are everyday words in a song)
         if (rows.any { CENSOR.containsMatchIn(it) }) return "censored"
         var same = 0; var odd = 0; var n = 0
         for ((i, l) in lines.withIndex()) {

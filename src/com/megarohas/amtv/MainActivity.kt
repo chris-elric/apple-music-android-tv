@@ -115,7 +115,8 @@ class MainActivity : Activity() {
         CrashLog.install(this)
         CrashLog.glassBackOnUpdate(this)
         val lastCrash = CrashLog.take(this)
-        com.megarohas.amtv.ui.Gpu.enabled = Prefs.bool("gpuGlass")
+        if (!Prefs.bool("gpuGlass")) Prefs.set("gpuGlass", true)        // turned off by an older version after a crash
+        com.megarohas.amtv.ui.Gpu.enabled = true
         if (lastCrash != null) Timeline.add("cierre anterior: $lastCrash")
         I18n.init(this)
         Api.init(this)
