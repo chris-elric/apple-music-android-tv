@@ -89,13 +89,13 @@ object AiTranslate {
     }
 
     /**
-     * The song in parts of ten lines, three at a time, each with the whole song as context: the rows of every part
+     * The song in parts of six lines, three at a time, each with the whole song as context: the rows of every part
      * together, or null if one part fails (then the next service takes the whole song).
      */
     private fun askInParts(p: P, id: String, lines: List<Lyrics.Line>, r: Lyrics.Req, lang: String, style: String, en: Lyrics.Tr?): String? {
         val rows = lines.indices.filter { lines[it].body.isNotBlank() }
         if (rows.isEmpty()) return null
-        val jobs = rows.chunked(10).map { part ->
+        val jobs = rows.chunked(6).map { part ->
             val only = part.toSet()
             parts.submit<String?> { ask(p, prompt(lines, r, lang, style, en, only), id) }
         }
