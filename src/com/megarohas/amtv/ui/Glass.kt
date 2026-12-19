@@ -328,10 +328,6 @@ internal object Gpu {
         // 2. the live picture, for floating surfaces on screen
         val live = Glass.floats.all().filter { it.isAttachedToWindow && it.isShown && it.getGlobalVisibleRect(vis) }
         if (live.isEmpty()) return
-        if (Tv.moving) {
-            // a screen is sliding in: the last picture stays (recording each frame is what made transitions stutter)
-            return
-        }
         need.clear()
         var moved = false
         for (v in live) {
@@ -343,9 +339,12 @@ internal object Gpu {
             if (g?.movedSinceDrawn() == true) { moved = true; v.invalidate() }
         }
         val now = android.os.SystemClock.uptimeMillis()
-        if (!moved && now - lastRec < MIN_GAP) {
+        // while a screen moves in, a new picture at most every 120 ms (only the area around the bar: light work)
+        val gap = if (Tv.moving) 120L else MIN_GAP
+        if (Tv.moving) moved = false
+        if (!moved && now - lastRec < gap) {
             // not yet: one more picture once the gap is over, so the last change is never left out
-            if (!trailing) { trailing = true; root.postOnAnimationDelayed({ trailing = false; root.invalidate() }, MIN_GAP - (now - lastRec)) }
+            if (!trailing) { trailing = true; root.postOnAnimationDelayed({ trailing = false; root.invalidate() }, gap - (now - lastRec)) }
             return
         }
         lastRec = now

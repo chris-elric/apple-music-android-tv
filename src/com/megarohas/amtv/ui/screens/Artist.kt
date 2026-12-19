@@ -141,6 +141,7 @@ object Artist {
                     if (url == null || s.closed) return@then
                     val mv = com.megarohas.amtv.ui.MotionView(Tv.act, 0f, .3f)
                     hero.media.addView(mv, FrameLayout.LayoutParams(-1, -1))
+                    mv.colourOnce { hex -> if (!s.closed) { s.tint = hex; if (Tv.active() === s) Tv.tint(hex) } }
                     mv.play(url, "artist")
                     s.off.add { mv.stop() }
                 }

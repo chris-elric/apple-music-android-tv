@@ -238,7 +238,14 @@ object ArtLoader {
     /** Every picture under [root] let go (a hidden screen). */
     fun release(root: View) {
         if (root is ArtView) { root.release(); return }
+        if (root is MotionView) { root.hold(true); return }
         if (root is ViewGroup) for (i in 0 until root.childCount) release(root.getChildAt(i))
+    }
+
+    /** The videos under [root] go on (its screen is shown again). */
+    fun wake(root: View) {
+        if (root is MotionView) { root.hold(false); return }
+        if (root is ViewGroup) for (i in 0 until root.childCount) wake(root.getChildAt(i))
     }
 }
 

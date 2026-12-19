@@ -455,6 +455,7 @@ object Tv {
             ArtLoader.release(prev.el)
         }
         ArtLoader.scan()                               // what is cached is in before the first frame
+        ArtLoader.wake(s.el)
         nav.bringToFront(); toastView.bringToFront(); layer.bringToFront(); busyView.bringToFront()
         Overlays.front()
         nav.ghost(s.ghostNav)

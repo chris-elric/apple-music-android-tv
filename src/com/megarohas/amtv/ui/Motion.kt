@@ -361,6 +361,21 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
 
     fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f }
 
+    /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
+    fun hold(on: Boolean) { try { mp?.let { if (on) { if (it.isPlaying) it.pause() } else if (!it.isPlaying) it.start() } } catch (e: Exception) {} }
+
+    /**
+     * The video's own colour, as "#rrggbb", once it shows: the backdrop then follows the moving picture instead of
+     * the photo it replaced. Taken from a small frame half a second in (the first frames are often a fade).
+     */
+    fun colourOnce(cb: (String) -> Unit) {
+        val prev = onPlaying
+        onPlaying = {
+            prev?.invoke()
+            postDelayed({ frame(48)?.let { b -> cb(MotionTint.of(b)); b.recycle() } }, 600)
+        }
+    }
+
     private var glassBmp: Bitmap? = null
     private var glassAt = 0L
     /**
@@ -388,4 +403,23 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { release(); return true }
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); fit() }
+}
+
+
+/** The colour a picture reads as: the average of its pixels, the vivid ones counting more than the grey ones. */
+object MotionTint {
+    fun of(b: Bitmap): String {
+        val w = b.width; val h = b.height
+        val px = IntArray(w * h)
+        b.getPixels(px, 0, w, 0, 0, w, h)
+        var r = 0.0; var g = 0.0; var bl = 0.0; var n = 0.0
+        for (c in px) {
+            val cr = (c shr 16) and 255; val cg = (c shr 8) and 255; val cb = c and 255
+            val mx = maxOf(cr, cg, cb); val mn = minOf(cr, cg, cb)
+            val wgt = 1.0 + 3.0 * (mx - mn) / 255.0
+            r += cr * wgt; g += cg * wgt; bl += cb * wgt; n += wgt
+        }
+        if (n <= 0) return "#2c3048"
+        return String.format("#%02x%02x%02x", (r / n).toInt(), (g / n).toInt(), (bl / n).toInt())
+    }
 }

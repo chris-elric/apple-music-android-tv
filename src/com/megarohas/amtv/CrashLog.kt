@@ -110,7 +110,16 @@ object CrashLog {
             val crash = x != null && x.reason in intArrayOf(ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_CRASH,
                 ApplicationExitInfo.REASON_ANR, ApplicationExitInfo.REASON_INITIALIZATION_FAILURE)
             if (!crash && !wasOnScreen) return null
-            if (x != null && x.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+            val trace = when (x?.reason) {
+                ApplicationExitInfo.REASON_ANR -> anrStack(x)
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> nativeHint(x)
+                else -> ""
+            }
+            // the glass is turned off only for a native crash in drawing (the memory collector crashing is not the
+            // glass), and only one from this version (an old crash told after an update says nothing about it)
+            val installed = try { c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime } catch (e: Throwable) { 0L }
+            val drawing = Regex("hwui|RenderThread|skia|Skia|libGLES|mali|vulkan|libEGL", RegexOption.IGNORE_CASE).containsMatchIn(trace)
+            if (x != null && x.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && drawing && x.timestamp > installed) {
                 com.megarohas.amtv.data.Prefs.set("gpuGlass", false)
                 sp.edit().putLong("glassOffAt", System.currentTimeMillis()).apply()
                 com.megarohas.amtv.ui.Gpu.enabled = false
@@ -118,11 +127,6 @@ object CrashLog {
             val head = if (x == null) "Se cerró sin aviso de Android (no dejó registro)"
                 else reasonName(x.reason) + (if (x.status != 0) " (${x.status})" else "") + " · " + (x.description ?: "") +
                     "\nmemoria al cerrar ${x.pss / 1024} MB (pss), ${x.rss / 1024} MB (rss)"
-            val trace = when (x?.reason) {
-                ApplicationExitInfo.REASON_ANR -> anrStack(x)
-                ApplicationExitInfo.REASON_CRASH_NATIVE -> nativeHint(x)
-                else -> ""
-            }
             head + (if (trace.isNotEmpty()) "\n$trace" else "") + (last?.let { "\n$it" } ?: "")
         } catch (e: Throwable) { if (wasOnScreen) "Se cerró sin aviso de Android\n$last" else null }
     }
