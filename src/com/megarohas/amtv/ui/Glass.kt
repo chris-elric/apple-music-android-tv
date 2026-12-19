@@ -518,6 +518,9 @@ interface GlassMask { fun glassMask(c: Canvas, w: Int, h: Int) }
  * its saturate()), then [under] (a tint), then its own fill and stroke (set like any GradientDrawable), then the
  * 1 px top highlight ([highlight], the page's `inset 0 1px 0`). Rounded like it.
  */
+/** The light white a glass surface adds over a playing video. */
+private val VIDEO_WASH = Theme.white(.10f)
+
 class GlassDrawable(
     private val host: View,
     private val sat: Float = 1.6f,
@@ -570,7 +573,10 @@ class GlassDrawable(
         c.save()
         c.clipPath(clip)
         drawGen = Gpu.showGen
-        val node = if (!Gpu.ok || c !is android.graphics.RecordingCanvas) null
+        // over a playing video the surface lets the video through, lightly whitened (the original's look: its
+        // backdrop-filter could not reach the video plane either, so the bar simply lay over the moving picture)
+        val overVideo = Tv.built && !Tv.backdropShown
+        val node = if (overVideo || !Gpu.ok || c !is android.graphics.RecordingCanvas) null
             else if (floating) { if (Gpu.recording) null else (if (heavy) Gpu.heavy else if (sat != 1f) Gpu.lightSat else Gpu.light) ?: Gpu.light }
             else { if (Gpu.recordingScene) null else (if (heavy) Gpu.sceneHeavy else if (sat != 1f) Gpu.sceneLightSat else Gpu.sceneLight) ?: Gpu.sceneLight }
         if (node != null) {
@@ -586,12 +592,13 @@ class GlassDrawable(
                 c.restore()
             }
         }
-        val snap = if (node != null) null else (if (heavy) Glass.heavy else Glass.light) ?: Glass.light
+        val snap = if (node != null || overVideo) null else (if (heavy) Glass.heavy else Glass.light) ?: Glass.light
+        if (overVideo) { underP.color = VIDEO_WASH; c.drawRect(dst, underP) }
         if (snap != null && Glass.srcFor(snap, host, src, b.width(), b.height())) {
             srcI.set(src.left.toInt(), src.top.toInt(), kotlin.math.ceil(src.right).toInt(), kotlin.math.ceil(src.bottom).toInt())
             c.drawBitmap(snap, srcI, dst, p)
         }
-        if (under != 0) { underP.color = under; c.drawRect(dst, underP) }
+        if (under != 0 && !overVideo) { underP.color = under; c.drawRect(dst, underP) }
         c.restore()
         super.draw(c)
         if (highlight != 0) {

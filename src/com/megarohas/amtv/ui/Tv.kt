@@ -159,7 +159,9 @@ object Tv {
     /** Off for the video screen: the shell turns see-through so the video surface under it shows (as the page did). */
     val backdropShown: Boolean get() = !built || tintView.visibility == View.VISIBLE
     fun backdropVisible(on: Boolean) {
+        val was = tintView.visibility == View.VISIBLE
         tintView.visibility = if (on) View.VISIBLE else View.INVISIBLE
+        if (was != on) Gpu.settle()
         root.setBackgroundColor(if (on) Theme.BASE else Color.TRANSPARENT)
     }
 
