@@ -56,6 +56,15 @@ object Glass {
     inline fun eachHost(f: (View) -> Unit) = hostList.each(f)
     @PublishedApi internal val hostList get() = hosts
     fun scene(v: View) { scenes.add(v); if (Gpu.ok) v.invalidate() }
+
+    /**
+     * What the glass shows where a protected video plays: its frames can't be read (a secure surface), so its own
+     * picture (the video's artwork) stands in for it under the tab bar and the controls.
+     */
+    var underlay: Bitmap? = null
+        set(v) { field = v; underlayGen++; if (Tv.built) Tv.root.invalidate() }
+    var underlayGen = 0
+        private set
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "glass").apply { priority = Thread.MIN_PRIORITY + 1 } }
 
@@ -360,6 +369,7 @@ internal object Gpu {
         try {
             rc.scale(1f / K, 1f / K)
             rc.drawColor(Theme.BASE)
+            drawUnderlay(rc, root)
             recording = true
             depth = 0
             walk(root, rc, true)
@@ -371,9 +381,18 @@ internal object Gpu {
         }
     }
 
+    private val underP = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val underR = Rect()
+    private fun drawUnderlay(rc: Canvas, root: View) {
+        val u = Glass.underlay ?: return
+        if (Tv.backdropShown) return
+        underR.set(0, 0, root.width, root.height)
+        rc.drawBitmap(u, null, underR, underP)
+    }
+
     /** Cheap: where each scene view is, its fade, and what it shows (an image changing changes it). */
     private fun sceneSignature(scenes: List<View>): Long {
-        var s = scenes.size.toLong()
+        var s = scenes.size.toLong() * 31 + Glass.underlayGen + (if (Tv.backdropShown) 1 else 0)
         for (v in scenes) {
             sm.reset(); v.transformMatrixToGlobal(sm); sm.getValues(mv)
             for (f in mv) s = s * 31 + f.toBits()
@@ -396,6 +415,7 @@ internal object Gpu {
             recordingScene = true
             rc.scale(1f / K, 1f / K)
             rc.drawColor(Theme.BASE)
+            drawUnderlay(rc, Tv.root)
             Tv.drawBackdrop(rc)
             for (v in scenes) {
                 val save = rc.save()

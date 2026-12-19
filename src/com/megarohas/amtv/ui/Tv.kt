@@ -157,6 +157,7 @@ object Tv {
 
     fun tint(color: String?) = tintView.set(color)
     /** Off for the video screen: the shell turns see-through so the video surface under it shows (as the page did). */
+    val backdropShown: Boolean get() = !built || tintView.visibility == View.VISIBLE
     fun backdropVisible(on: Boolean) {
         tintView.visibility = if (on) View.VISIBLE else View.INVISIBLE
         root.setBackgroundColor(if (on) Theme.BASE else Color.TRANSPARENT)

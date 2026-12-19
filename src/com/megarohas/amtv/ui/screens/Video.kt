@@ -278,6 +278,10 @@ object Video {
         val poster = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         s.el.addView(poster, 1, FrameLayout.LayoutParams(-1, -1))
         Images.load(Res.art(a.optJSONObject("artwork"), 1280, 720)).then { b ->
+            if (!s.closed) {
+                com.megarohas.amtv.ui.Glass.underlay = b
+                s.off.add { if (com.megarohas.amtv.ui.Glass.underlay === b) com.megarohas.amtv.ui.Glass.underlay = null }
+            }
             // the poster blurred and dimmed, like the page's blur(40px) brightness(.55)
             Task.run { blurredBars(b, 40f, .55f, 1f) }.then { bb -> poster.scaleType = ImageView.ScaleType.FIT_XY; poster.setImageBitmap(bb) }
         }
