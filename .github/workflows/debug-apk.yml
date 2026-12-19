@@ -189,6 +189,8 @@ jobs:
             adb shell wm size 1920x1080 && adb shell wm density 240 && sleep 3 && adb install -r apk/amtv.apk && adb shell am start -n com.chriselric.encore.native/com.megarohas.amtv.MainActivity --ez glasslab true && sleep 30 && adb exec-out screencap -p > lab1.png && sleep 2 && adb exec-out screencap -p > lab2.png && adb shell dumpsys gfxinfo com.chriselric.encore.native > gfx.txt; echo "alive: $(adb shell pidof com.chriselric.encore.native)" > log.txt; adb logcat -d -b crash >> log.txt; adb logcat -d -s amtv.glass:V AndroidRuntime:E System.err:W libc:F DEBUG:F >> log.txt; echo "-- end" >> log.txt; adb shell am force-stop com.chriselric.encore.native; adb logcat -c; adb shell am start -n com.chriselric.encore.native/com.megarohas.amtv.MainActivity --ez uilab true; sleep 12; adb exec-out screencap -p > ui1.png; for k in 19 22 23 22 23; do adb shell input keyevent $k; sleep 2; done; adb exec-out screencap -p > ui2.png; for k in 22 23 22 23 22 23 21 23 21 21 23; do adb shell input keyevent $k; sleep 1.5; done; adb exec-out screencap -p > ui3.png; echo "alive: $(adb shell pidof com.chriselric.encore.native)" > crash.txt; adb logcat -d -b crash >> crash.txt; adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F amtv.glass:V >> crash.txt; ls -la
       - name: Probe the free AI translation services (no keys)
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           P='Translate the lyrics of a song into Spanish (Mexico, Latin American Spanish).\nSong: "Test" by Nobody.\n\n【源文】\n1| I keep my head up when the night gets cold\n1b| (so cold)\n2| You never told me that you broke the mold\n\n【硬性要求】\n1. Output only the translated rows with exactly the same numbers, as "N| text" or "Nb| text". No greeting or notes.\n2. Mexican Spanish: tú and ustedes, never vosotros.'
           : > ai.txt
@@ -206,7 +208,8 @@ jobs:
           echo "== 35B, 10 of 40 lines (a part, as the app asks)" >> ai.txt
           curl -s -m 200 -o long.json -w 'HTTP %{http_code} %{time_total}s\n' -H 'Content-Type: application/json' -d "$body" https://index-translate.bilibili.com/v1/chat/completions >> ai.txt || true
           jq -r '.choices[0].message.content // .' long.json 2>/dev/null | head -c 600 >> ai.txt || true
-          echo >> ai.txt; python3 tools/ai_probe.py "My Chemical Romance" "The World Is Ugly" >> ai.txt 2>&1 || true
+          gh api "repos/$GITHUB_REPOSITORY/contents/tools/ai_probe.py?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw" > ai_probe.py || true
+          echo >> ai.txt; python3 ai_probe.py "My Chemical Romance" "The World Is Ugly" >> ai.txt 2>&1 || true
           cat ai.txt
       - name: Publish the screenshots
         env:
