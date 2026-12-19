@@ -243,7 +243,10 @@ object Artist {
             clipChildren = false
             media.addView(image, LayoutParams(-1, -1))
             addView(media, LayoutParams(-1, -1))
-            addView(Scrim(c), LayoutParams(-1, -1))
+            val scrim = Scrim(c)
+            addView(scrim, LayoutParams(-1, -1))
+            // the photo and its darkening are what the buttons' glass shows (the scene), not a second drawing of all
+            com.megarohas.amtv.ui.Glass.scene(media); com.megarohas.amtv.ui.Glass.scene(scrim)
             val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
             nameBox.addView(nameView, LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
             tx.addView(nameBox, LinearLayout.LayoutParams(-1, -2))

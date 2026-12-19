@@ -49,6 +49,10 @@ class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
     internal var from: FItem? = null
     internal var pageY = 0f
     private var yAnim: ValueAnimator? = null
+    /** Rows the last transition moved (put back at rest before the next one). */
+    internal val moved = ArrayList<View>()
+    /** Taken down to save memory (deep in a stack); made again when Back reaches it. */
+    internal var parked = false
 
     init {
         el.clipChildren = true                                // `.screen { overflow: hidden }`: the page runs on under it
@@ -136,7 +140,7 @@ object Tv {
         root.addView(nav, FrameLayout.LayoutParams(-1, Theme.dp(64)))
         // toast (bottom 36, centred)
         Theme.text(toastView, 15f, 400, Theme.TEXT)
-        toastView.background = gl(toastView, Theme.rgba(60, 60, 66, .72f), 16f, sat = 1f, blur = 24f)
+        toastView.background = gl(toastView, Theme.rgba(60, 60, 66, .72f), 16f, sat = 1f, blur = 24f).apply { floating = true }
         toastView.setPadding(Theme.dp(22), Theme.dp(12), Theme.dp(22), Theme.dp(12))
         toastView.maxWidth = (Theme.screenW * 0.7f).toInt()
         toastView.alpha = 0f
@@ -313,38 +317,77 @@ object Tv {
     }
 
     /**
-     * How a screen arrives. Tabs slide sideways the way the tab bar is read (left/right), a page opened from a
-     * card comes forward (scales up from 96.5 %, rises a little) while the one behind recedes, Back does the
-     * reverse, Now Playing settles from a slight zoom, a video fades in over black; a rebuild just appears.
+     * How a screen arrives. A tab: the old one fades away and the new one's rows rise into place one after another
+     * (a cascade). A page opened from a card: the one behind dims and eases back a hair, the new one's top (an
+     * artist's photo, an album's head) settles from a slight zoom and its rows rise in cascade. Back: the page
+     * leaves fading and sinking a little, the one behind comes back whole. Now Playing settles from a slight zoom,
+     * a video fades; a rebuild just appears. Only the rows in view move, each as one picture (a layer), and nothing
+     * else is redone while they move.
      */
     enum class Tr { NONE, TAB_LEFT, TAB_RIGHT, PUSH, POP, NOW, FADE }
     private val TAB_ORDER = listOf("now", "home", "browse", "radio", "library", "search", "settings")
-    /** Arrivals decelerate long and soft; departures accelerate away quickly (Material emphasized curves). */
+    /** Arrivals decelerate long and soft; departures leave on the standard curve. */
     private val ease = android.view.animation.PathInterpolator(.05f, .7f, .1f, 1f)
-    private val easeOut = android.view.animation.PathInterpolator(.3f, 0f, .8f, .15f)
+    private val easeOut = android.view.animation.PathInterpolator(.4f, 0f, .6f, 1f)
+
+    /** True while a screen transition runs: the glass keeps its last picture and arriving pictures wait. */
+    var moving = false
+        private set
+    private var movingEnd: Runnable? = null
+    /** Changes whenever the colour backdrop draws differently (the glass scene follows it). */
+    var backdropGen = 0
+
+    private fun startMoving(ms: Long) {
+        moving = true
+        ArtLoader.hold = true
+        Async.cancel(movingEnd)
+        movingEnd = Async.later(ms + 40) { moving = false; ArtLoader.hold = false; Gpu.settle(); ArtLoader.scan() }
+    }
 
     private fun rest(v: View) { v.animate().cancel(); v.animate().startDelay = 0; v.alpha = 1f; v.translationX = 0f; v.translationY = 0f; v.scaleX = 1f; v.scaleY = 1f }
 
-    /**
-     * Tabs fade through: the old screen is nearly gone before the new one arrives (screens of different scale never
-     * overlap), the new one drifts in 16 dp from the tab's side. Pages: the old one only dims, the new one rises
-     * 10 dp from 98 %; Back is the reverse. Returns when the arrival ends.
-     */
-    private fun animateIn(v: View, tr: Tr): Long {
-        rest(v)
+    private fun restRows(s: Screen) { for (v in s.moved) rest(v); s.moved.clear() }
+
+    /** The page's rows now in view rise into place one after another; the time it takes, or -1 if none. */
+    private fun cascade(s: Screen, riseDp: Float, heroFirst: Boolean, delay0: Long, step: Long): Long {
+        val H = s.el.height.toFloat().takeIf { it > 0f } ?: Theme.screenH.toFloat()
+        val ty = s.page.translationY
         val d = Theme.dp(1f)
-        val a = v.animate().alpha(1f).translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).setInterpolator(ease)
-        var delay = 0L
-        val ms = when (tr) {
-            Tr.TAB_LEFT, Tr.TAB_RIGHT -> { v.alpha = 0f; v.scaleX = .985f; v.scaleY = .985f; v.translationX = (if (tr == Tr.TAB_RIGHT) 16f else -16f) * d; delay = 110; 320L }
-            Tr.PUSH -> { v.alpha = 0f; v.scaleX = .98f; v.scaleY = .98f; v.translationY = 10f * d; delay = 70; 440L }
-            Tr.POP -> { v.alpha = 0f; v.scaleX = 1.008f; v.scaleY = 1.008f; delay = 80; 400L }
-            Tr.NOW -> { v.alpha = 0f; v.scaleX = 1.015f; v.scaleY = 1.015f; delay = 70; 440L }
-            Tr.FADE -> { v.alpha = 0f; 420L }
-            Tr.NONE -> 0L
+        var k = 0; var end = -1L
+        for (i in 0 until s.page.childCount) {
+            val v = s.page.getChildAt(i)
+            if (v.visibility != View.VISIBLE || v.height == 0) continue
+            val top = v.top + ty; val bottom = v.bottom + ty
+            if (bottom < 0 || top > H) continue
+            v.animate().cancel()
+            v.alpha = 0f
+            val hero = heroFirst && k == 0 && v.height > H * .35f
+            if (hero) { v.scaleX = 1.02f; v.scaleY = 1.02f } else v.translationY = riseDp * d
+            val delay = delay0 + k * step
+            val ms = if (hero) 560L else 520L
+            v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setStartDelay(delay).setDuration(ms).setInterpolator(ease).withLayer().start()
+            s.moved.add(v)
+            end = max(end, delay + ms)
+            if (++k >= 7) break
         }
-        if (ms > 0) a.setStartDelay(delay).setDuration(ms).withLayer().start() else a.cancel()
-        return ms + delay
+        return end
+    }
+
+    private fun animateIn(s: Screen, tr: Tr): Long {
+        val v = s.el
+        rest(v)
+        val a = v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setInterpolator(ease)
+        when (tr) {
+            Tr.TAB_LEFT, Tr.TAB_RIGHT, Tr.PUSH -> {
+                val c = if (tr == Tr.PUSH) cascade(s, 16f, true, 90, 50) else cascade(s, 14f, false, 120, 45)
+                if (c >= 0) { a.cancel(); return c }
+                v.alpha = 0f; a.setStartDelay(100).setDuration(420).withLayer().start(); return 520
+            }
+            Tr.POP -> { v.alpha = 0f; v.scaleX = .992f; v.scaleY = .992f; a.setStartDelay(100).setDuration(460).withLayer().start(); return 560 }
+            Tr.NOW -> { v.alpha = 0f; v.scaleX = 1.015f; v.scaleY = 1.015f; a.setStartDelay(70).setDuration(460).withLayer().start(); return 530 }
+            Tr.FADE -> { v.alpha = 0f; a.setStartDelay(0).setDuration(420).withLayer().start(); return 420 }
+            Tr.NONE -> { a.cancel(); return 0 }
+        }
     }
 
     private fun animateOut(v: View, tr: Tr): Long {
@@ -352,9 +395,9 @@ object Tv {
         val d = Theme.dp(1f)
         val a = v.animate().alpha(0f).setInterpolator(easeOut).setStartDelay(0)
         val ms = when (tr) {
-            Tr.TAB_LEFT, Tr.TAB_RIGHT -> { a.scaleX(.985f).scaleY(.985f); 150L }
-            Tr.PUSH -> { a.scaleX(1.008f).scaleY(1.008f); 220L }
-            Tr.POP -> { a.scaleX(.985f).scaleY(.985f).translationY(8f * d); 220L }
+            Tr.TAB_LEFT, Tr.TAB_RIGHT -> 200L
+            Tr.PUSH -> { a.scaleX(.992f).scaleY(.992f); 260L }
+            Tr.POP -> { a.translationY(6f * d); 240L }
             Tr.NOW -> { a.scaleX(.99f).scaleY(.99f); 220L }
             Tr.FADE -> 300L
             Tr.NONE -> 0L
@@ -368,25 +411,50 @@ object Tv {
         val prev = shownScreen?.takeIf { it !== s && it.el.parent != null && it.el.visibility == View.VISIBLE }
         prev?.onHide?.invoke()
         shownScreen = s
+        com.megarohas.amtv.CrashLog.where = (tab ?: "") + "/" + s.name
         Async.cancel(fadeT)
         for (i in 0 until stage.childCount) {
             val v = stage.getChildAt(i)
             if (v !== s.el && v !== prev?.el) { rest(v); v.visibility = View.GONE }
         }
+        restRows(s)
         s.el.visibility = View.VISIBLE
         rest(s.el)
         backdropVisible(s.name != "video")
         tint(s.tint ?: s.focusEl?.tint ?: "#2c3048")
         if (prev != null && tr != Tr.NONE) {
-            // Back: the page leaving stays on top while it recedes; otherwise the new one comes in over the old
+            // Back: the page leaving stays on top while it goes; otherwise the new one comes in over the old
             if (tr == Tr.POP) prev.el.bringToFront() else s.el.bringToFront()
-            val inMs = animateIn(s.el, tr)
+            restRows(prev)
             val outMs = animateOut(prev.el, tr)
+            startMoving(max(outMs, 600))
+            // the arrival starts once the new screen is laid out (just before it first draws), so building it never
+            // eats into the animation
+            s.el.alpha = 0f
             val p = prev
-            fadeT = Async.later(max(inMs, outMs) + 30) { if (shownScreen !== p) { p.el.visibility = View.GONE; rest(p.el) } }
+            var started = false
+            fun begin() {
+                if (started || shownScreen !== s) return
+                started = true
+                val inMs = animateIn(s, tr)
+                startMoving(max(inMs, outMs))
+                fadeT = Async.later(max(inMs, outMs) + 30) {
+                    if (shownScreen !== p) { p.el.visibility = View.GONE; rest(p.el); ArtLoader.release(p.el) }
+                }
+            }
+            s.el.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    s.el.viewTreeObserver.removeOnPreDrawListener(this)
+                    begin()
+                    return true
+                }
+            })
+            Async.later(80) { begin() }
         } else if (prev != null) {
             prev.el.visibility = View.GONE
+            ArtLoader.release(prev.el)
         }
+        ArtLoader.scan()                               // what is cached is in before the first frame
         nav.bringToFront(); toastView.bringToFront(); layer.bringToFront(); busyView.bringToFront()
         Overlays.front()
         nav.ghost(s.ghostNav)
@@ -466,7 +534,10 @@ object Tv {
             if (pendingOpen === s) { pendingOpen = null; Async.cancel(s.revealT); from?.let { busy(false, it) } }
             if (tab == home && !s.shown && !s.closed) {
                 s.shown = true
-                stacks[tab!!]!!.add(s)
+                val st = stacks[tab!!]!!
+                st.add(s)
+                // a deep stack keeps its first screen and the last three; the ones between are made again on Back
+                if (st.size > 4) st[st.size - 4].let { o -> if (!o.parked && o.name != "video") { drop(o); o.parked = true } }
                 show(s, true, if (name == "video") Tr.FADE else Tr.PUSH)
             }
         }
@@ -493,6 +564,8 @@ object Tv {
         val st = tab?.let { stacks[it] }
         if (st != null && st.size > 1) {
             val old = st.removeAt(st.size - 1)
+            val under = st.last()
+            if (under.parked) st[st.size - 1] = make(under.name, under.params).also { it.shown = true }
             show(active()!!, true, if (old.name == "video") Tr.FADE else Tr.POP)
             Async.later(360) { drop(old) }
             return true
@@ -720,12 +793,12 @@ class TintView(c: Activity) : View(c) {
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 700
-            addUpdateListener { v -> val f = v.animatedFraction; top.alpha = from + (1 - from) * f; old.alpha = oldFrom * (1 - f); invalidate(); Glass.refresh() }
+            addUpdateListener { v -> val f = v.animatedFraction; top.alpha = from + (1 - from) * f; old.alpha = oldFrom * (1 - f); Tv.backdropGen++; invalidate(); Glass.refresh() }
             start()
         }
     }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { for (l in layers) l.shade(w, h) }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { for (l in layers) l.shade(w, h); Tv.backdropGen++ }
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Theme.BASE)

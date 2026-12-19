@@ -217,30 +217,45 @@ object Detail {
             side.setNotes(d.pl, a)
             val listEl = list(emptyList())
             fun row(t: Res, i: Int) = SongRow(Tv.act, t, i, art = true, album = true).apply { onOk = { Actions.playSongs(d.tracks, i) }; onHold = { Actions.itemMenu(t) } }
-            d.tracks.forEachIndexed { i, t -> listEl.addView(row(t, i), LinearLayout.LayoutParams(-1, -2)) }
-            SongRow.markNow(s)
+            // the first rows at once; the rest a few per frame afterwards (never while a screen moves), so a playlist of
+            // hundreds opens as fast as a short one
             var query = ""
-            if (d.next != null) more(s, d, listEl, ::row, ::count) { if (query.isNotEmpty()) filterRows(listEl, query) }
+            var built = 0
+            var growing = false
+            fun grow() {
+                if (growing) return
+                growing = true
+                fun step() {
+                    if (s.closed) { growing = false; return }
+                    if (Tv.moving) { Async.later(120) { step() }; return }
+                    val upto = minOf(d.tracks.size, built + if (built == 0) 40 else 24)
+                    val at = (0 until listEl.childCount).firstOrNull { listEl.getChildAt(it).tag == "nofind" } ?: listEl.childCount
+                    for (i in built until upto) listEl.addView(row(d.tracks[i], i), at + (i - built), LinearLayout.LayoutParams(-1, -2))
+                    val first = built == 0
+                    built = upto
+                    if (!first) { SongRow.markNow(s); if (query.isNotEmpty()) filterRows(listEl, query) }
+                    if (built < d.tracks.size) listEl.postOnAnimation { step() } else growing = false
+                }
+                step()
+            }
+            grow()
+            SongRow.markNow(s)
+            if (d.next != null) more(s, d, ::grow, ::count)
             listOf(actions(d.pl, null, side, listEl) { q -> query = q }, listEl)
         }
     }
 
-    /** The rest of a long playlist, a page every 60 ms, rows appended; stops when the screen closes. */
-    private fun more(s: Screen, d: PlaylistData, listEl: LinearLayout, row: (Res, Int) -> View, count: () -> Unit, added: () -> Unit) {
+    /** The rest of a long playlist, a page every 60 ms (its rows are made by [grow]); stops when the screen closes. */
+    private fun more(s: Screen, d: PlaylistData, grow: () -> Unit, count: () -> Unit) {
         var guard = 0
         fun step() {
             val n = d.next
-            if (n == null || s.closed || guard++ >= 200) { d.next = null; count(); SongRow.markNow(s); return }
+            if (n == null || s.closed || guard++ >= 200) { d.next = null; count(); return }
             Api.get(n, emptyMap()).then { r ->
-                val add = Res.data(r).filter { !it.isUploadedVideo }
-                val from = d.tracks.size
-                d.tracks.addAll(add)                                    // the same list: the queue sees every song
+                d.tracks.addAll(Res.data(r).filter { !it.isUploadedVideo })   // the same list: the queue sees every song
                 d.next = r.optString("next").takeIf { it.isNotEmpty() }
-                // new rows go before a "nothing found" line, and follow the filter being typed
-                val at = (0 until listEl.childCount).firstOrNull { listEl.getChildAt(it).tag == "nofind" } ?: listEl.childCount
-                add.forEachIndexed { k, t -> listEl.addView(row(t, from + k), at + k, LinearLayout.LayoutParams(-1, -2)) }
                 count()
-                added()
+                grow()
                 Async.later(60) { step() }
             }.catch { d.next = null; count() }
         }

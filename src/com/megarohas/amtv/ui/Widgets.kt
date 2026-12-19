@@ -3,12 +3,14 @@ package com.megarohas.amtv.ui
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -65,10 +67,19 @@ fun setIconColor(v: ImageView, color: Int) { (v.drawable as? IconDrawable)?.colo
 
 /**
  * A picture from Apple's artwork template: placeholder colour (the art's own bgColor) until it loads; rounded
- * corners or a circle; cropped to fill.
+ * corners or a circle; cropped to fill. Pictures load only once they come near the screen ([ArtLoader]), at the size
+ * shown, and are let go when their screen is hidden. A focus ring can be drawn over it ([ring]).
  */
 class ArtView(c: Context, private val radiusDp: Float, private val circle: Boolean = false) : ImageView(c) {
-    private var url = ""
+    var url = ""
+        private set
+    /** Waiting for [ArtLoader] to find it near the screen. */
+    internal var wanted = false
+    private var ringA = 0f
+    private var ringAnim: android.animation.ValueAnimator? = null
+    private var ringPx = 0f
+    private val ringP by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Theme.white(.9f) } }
+    private val ringR = RectF()
 
     init {
         scaleType = ScaleType.CENTER_CROP
@@ -80,19 +91,154 @@ class ArtView(c: Context, private val radiusDp: Float, private val circle: Boole
             }
         }
         setBackgroundColor(Theme.white(.1f))
+        // placeholder colour and picture fade together, without an offscreen layer per picture
+        forceHasOverlappingRendering(false)
+    }
+
+    /** The focus ring ([widthDp] thick, white .9) eased in or out over .15 s. */
+    fun ring(on: Boolean, widthDp: Float = 2f) {
+        ringPx = dpf(widthDp)
+        val to = if (on) 1f else 0f
+        ringAnim?.cancel()
+        if (ringA == to) return
+        ringAnim = android.animation.ValueAnimator.ofFloat(ringA, to).apply {
+            duration = 150
+            addUpdateListener { ringA = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        if (ringA > 0f) {
+            ringP.strokeWidth = ringPx; ringP.alpha = (ringA * 230).toInt()
+            val h = ringPx / 2
+            ringR.set(h, h, width - h, height - h)
+            if (circle) canvas.drawOval(ringR, ringP) else { val r = dpf(radiusDp) - h; canvas.drawRoundRect(ringR, r, r, ringP) }
+        }
     }
 
     fun set(art: org.json.JSONObject?, wPx: Int, hPx: Int, crop: String? = null) {
         Res.color(art)?.let { setBackgroundColor(Theme.parse(it)) }
-        load(Res.art(art, wPx, hPx, crop))
+        // callers ask for twice the CSS size; on a TV that is more than the screen shows: ask for what it shows
+        val k = minOf(1f, Theme.density / 2f)
+        load(Res.art(art, kotlin.math.ceil(wPx * k).toInt(), kotlin.math.ceil(hPx * k).toInt(), crop))
     }
 
     fun load(u: String) {
         url = u
-        if (u.isEmpty()) { setImageDrawable(null); setBackgroundColor(Theme.white(.12f)); return }
-        Images.cached(u)?.let { setImageBitmap(it); return }
+        if (u.isEmpty()) { wanted = false; setImageDrawable(null); setBackgroundColor(Theme.white(.12f)); return }
+        Images.cachedArt(u)?.let { wanted = false; setImageBitmap(it); return }
         setImageDrawable(null)
-        Images.load(u).then { b -> if (url == u) { setImageBitmap(b); alpha = 0f; animate().alpha(1f).setDuration(200).start() } }
+        wanted = true
+        if (isAttachedToWindow) ArtLoader.want(this)
+    }
+
+    /** Let the picture go (its screen is hidden); it comes back from the cache once seen again. */
+    fun release() {
+        if (url.isEmpty() || drawable == null) return
+        setImageDrawable(null)
+        wanted = true
+        if (isAttachedToWindow) ArtLoader.want(this)
+    }
+
+    internal fun show(b: Bitmap, fade: Boolean) {
+        setImageBitmap(b)
+        if (fade) { alpha = 0f; animate().alpha(1f).setDuration(220).start() } else { animate().cancel(); alpha = 1f }
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (wanted) ArtLoader.want(this) }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); ArtLoader.forget(this) }
+}
+
+/**
+ * Starts the downloads and decodes of pictures that are near the screen (one screen around it), nearest first, a few
+ * times a second at most; pictures that arrive during a screen transition are put in when it ends, so a fade never
+ * forces the moving screen to be drawn again.
+ */
+object ArtLoader {
+    private val waiting = LinkedHashSet<ArtView>()
+    private val arrived = ArrayList<Pair<ArtView, Bitmap>>()
+    private var hooked: View? = null
+    private var lastScan = 0L
+    private var scanQueued = false
+    private val loc = IntArray(2)
+    /** True while a screen transition runs (Tv). */
+    var hold = false
+        set(v) { field = v; if (!v) flush() }
+
+    fun want(v: ArtView) {
+        waiting.add(v)
+        hook()
+        queueScan()
+    }
+
+    fun forget(v: ArtView) { waiting.remove(v) }
+
+    private fun hook() {
+        if (!Tv.built) return
+        val r = Tv.root
+        if (hooked === r) return
+        hooked = r
+        // something moved (a shelf slid, the page scrolled): look again, at most every 90 ms
+        r.viewTreeObserver.addOnPreDrawListener {
+            if (waiting.isNotEmpty() && SystemClock.uptimeMillis() - lastScan > 90) queueScan()
+            true
+        }
+    }
+
+    private fun queueScan() {
+        if (scanQueued || !Tv.built) return
+        scanQueued = true
+        Tv.root.postOnAnimation { scanQueued = false; scan() }
+    }
+
+    /** Now (before a screen is shown): what is cached goes in at once, the rest starts loading. */
+    fun scan() {
+        lastScan = SystemClock.uptimeMillis()
+        if (waiting.isEmpty()) return
+        val W = Theme.screenW.toFloat(); val H = Theme.screenH.toFloat()
+        val near = ArrayList<Pair<ArtView, Float>>()
+        val it = waiting.iterator()
+        while (it.hasNext()) {
+            val v = it.next()
+            if (!v.wanted || !v.isAttachedToWindow) { it.remove(); continue }
+            if (!v.isShown) continue
+            v.getLocationInWindow(loc)
+            val x = loc[0] + v.width / 2f; val y = loc[1] + v.height / 2f
+            if (x < -W * .6f || x > W * 1.6f || y < -H * .6f || y > H * 1.6f) continue
+            val cached = Images.cachedArt(v.url)
+            if (cached != null) { it.remove(); v.wanted = false; v.show(cached, false); continue }
+            val dx = (x - W / 2) / W; val dy = (y - H / 2) / H
+            near.add(v to (dx * dx + dy * dy))
+        }
+        near.sortBy { it.second }
+        for ((v, _) in near) {
+            waiting.remove(v); v.wanted = false
+            val u = v.url
+            Images.loadArt(u).then { b ->
+                if (v.url != u) return@then
+                if (hold) arrived.add(v to b)
+                else v.show(b, v.isShown && onScreen(v))
+            }.catch { if (v.url == u) { v.wanted = true; if (v.isAttachedToWindow) waiting.add(v) } }
+        }
+    }
+
+    private fun onScreen(v: View): Boolean {
+        v.getLocationInWindow(loc)
+        return loc[0] + v.width > 0 && loc[0] < Theme.screenW && loc[1] + v.height > 0 && loc[1] < Theme.screenH
+    }
+
+    private fun flush() {
+        if (arrived.isEmpty()) return
+        val list = ArrayList(arrived); arrived.clear()
+        for ((v, b) in list) if (v.isAttachedToWindow) v.show(b, v.isShown && onScreen(v))
+    }
+
+    /** Every picture under [root] let go (a hidden screen). */
+    fun release(root: View) {
+        if (root is ArtView) { root.release(); return }
+        if (root is ViewGroup) for (i in 0 until root.childCount) release(root.getChildAt(i))
     }
 }
 
@@ -171,25 +317,18 @@ fun scaleOn(v: View, on: Boolean, to: Float, ms: Long = 150) {
 /** `.card`: artwork (rounded or round), a title and a caption under it. */
 class CardItem(c: Context, val w: Int, val h: Int, round: Boolean) : FItem(c) {
     val art = ArtView(c, 14f, round)
-    private val ring = View(c)
-    /** `.card .art` box-shadow: 0 6 18 .28 at rest, 0 14 30 .5 focused — the focused one reaches the title under it. */
-    private val shadeView = ShadeView(c)
-    private val shade = Shade(shadeView, if (round) -1f else dpf(14f), ShadowSpec.css(6f, 18f, .28f), ShadowSpec.css(14f, 30f, .5f))
+    private val artBox = FrameLayout(c).apply { clipChildren = false }
+    /** `.card .art` box-shadow: 0 6 18 .28 at rest, 0 14 30 .5 focused — drawn by the art's box itself. */
+    private val shade = shaded(artBox, null, if (round) -1f else dpf(14f), ShadowSpec.css(6f, 18f, .28f), ShadowSpec.css(14f, 30f, .5f))
     val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     val t1 = label("", 13f, 600, Theme.TEXT)
     val t2 = label("", 11f, 400, Theme.white(.58f))
-    val badges = FrameLayout(c)
+    /** Made only for a card that has a badge. */
+    val badges: FrameLayout by lazy { FrameLayout(c).also { artBox.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
 
     init {
         clipChildren = false
-        val artBox = FrameLayout(c).apply { clipChildren = false }
-        shadeView.shade = shade
-        artBox.addView(shadeView, FrameLayout.LayoutParams(-1, -1))
         artBox.addView(art, FrameLayout.LayoutParams(-1, -1))
-        artBox.addView(badges, FrameLayout.LayoutParams(-1, -1))
-        ring.background = if (round) GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(2), Theme.white(.9f)) } else round(0, 14f, Theme.white(.9f), 2f)
-        ring.alpha = 0f
-        artBox.addView(ring, FrameLayout.LayoutParams(-1, -1))
         col.addView(artBox, LinearLayout.LayoutParams(dp(w), dp(h)))
         col.addView(t1, LinearLayout.LayoutParams(dp(w), -2).apply { topMargin = dp(8) })
         col.addView(t2, LinearLayout.LayoutParams(dp(w), -2).apply { topMargin = dp(2) })
@@ -203,7 +342,7 @@ class CardItem(c: Context, val w: Int, val h: Int, round: Boolean) : FItem(c) {
 
     override fun focusChanged(on: Boolean) {
         scaleOn(this, on, 1.09f)
-        ring.animate().alpha(if (on) 1f else 0f).setDuration(150).start()
+        art.ring(on)
         shade.set(on)
     }
 
@@ -317,7 +456,7 @@ object Common {
     fun menuBox(title: String?, items: List<Tv.MenuItem>, pick: (Tv.MenuItem) -> Unit): View {
         val box = LinearLayout(Tv.act).apply {
             orientation = LinearLayout.VERTICAL
-            background = gl(this, Theme.rgba(50, 50, 56, .78f), 22f, sat = 1.5f, blur = 34f)
+            background = gl(this, Theme.rgba(50, 50, 56, .78f), 22f, sat = 1.5f, blur = 34f).apply { floating = true }
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
         if (!title.isNullOrEmpty()) {
@@ -362,7 +501,7 @@ class MenuRow(c: Context, text: String, val on: Boolean) : FRow(c) {
     }
 
     override fun focusChanged(on: Boolean) {
-        background = round(if (on) Theme.white(.94f) else 0, 12f)
+        (background as GradientDrawable).setColor(if (on) Theme.white(.94f) else 0)
         tv.setTextColor(if (on) Color.BLACK else Theme.TEXT)
         tick.color = if (on) Color.BLACK else Color.WHITE
         if (on) (parent?.parent as? ClipScroll)?.reveal(this)
@@ -396,13 +535,14 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
     protected val box = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
     protected val ic = iconName?.let { icon(it, 16f, if (primary) Color.BLACK else Theme.TEXT) }
     protected val tv = label(text, 14f, 600, if (primary) Color.BLACK else Theme.TEXT)
+    private val bg = gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, sat = 1f, blur = 20f)
+    private val shade = shaded(this, bg, 999f, null, BTN_FOCUS_SHADOW)
 
     init {
         ic?.let { box.addView(it); (it.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) }
         box.addView(tv)
         box.setPadding(dp(22), dp(10), dp(22), dp(10))
         addView(box, FrameLayout.LayoutParams(-2, -2))
-        shaded(this, gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, sat = 1f, blur = 20f), 999f, null, BTN_FOCUS_SHADOW)
     }
 
     /** A new word (and icon) in place: Pause ↔ Play. */
@@ -416,7 +556,8 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
 
     override fun focusChanged(on: Boolean) {
         scaleOn(this, on, 1.08f)
-        shaded(this, gl(this, if (on || primary) (if (on) Color.WHITE else Theme.white(.92f)) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f, sat = 1f, blur = 20f), 999f, null, BTN_FOCUS_SHADOW).set(on)
+        bg.setColor(if (on || primary) (if (on) Color.WHITE else Theme.white(.92f)) else Theme.white(.2f))
+        bg.setStroke(if (on) Math.round(dpf(3f)) else 0, if (on) Theme.white(.35f) else 0); shade.set(on)
         val fg = if (on || primary) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)
         ic?.let { setIconColor(it, fg) }
@@ -437,6 +578,8 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
     private val ic = icon(iconName, if (primary) 16f else 17f, if (primary) Color.BLACK else Theme.TEXT)
     val tv = label(text, 14f, 600, if (primary) Color.BLACK else Theme.TEXT)
     private var anim: ValueAnimator? = null
+    private val bg = gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, sat = 1f, blur = 20f)
+    private val shade = shaded(this, bg, 999f, null, BTN_FOCUS_SHADOW)
 
     init {
         box.addView(ic)
@@ -444,7 +587,6 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
         if (!primary) tv.alpha = 0f
         box.setPadding(if (primary) dp(16) else dp(13), 0, if (primary) dp(16) else dp(13), 0)
         addView(box, FrameLayout.LayoutParams(-2, dp(42), Gravity.CENTER_VERTICAL))
-        shaded(this, gl(this, if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, sat = 1f, blur = 20f), 999f, null, BTN_FOCUS_SHADOW)
     }
 
     fun setText(s: String) { tv.text = s; if (!primary) open(focused || pinned, false) }
@@ -489,7 +631,8 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
             }
             box.setPadding(if (on) dp(18) else dp(16), 0, if (on) dp(22) else dp(16), 0)
         } else open(on || pinned)
-        shaded(this, gl(this, if (on) Color.WHITE else if (primary) Theme.white(.92f) else Theme.white(.2f), 999f, if (on) Theme.white(.35f) else 0, if (on) 3f else 0f, sat = 1f, blur = 20f), 999f, null, BTN_FOCUS_SHADOW).set(on)
+        bg.setColor(if (on) Color.WHITE else if (primary) Theme.white(.92f) else Theme.white(.2f))
+        bg.setStroke(if (on) Math.round(dpf(3f)) else 0, if (on) Theme.white(.35f) else 0); shade.set(on)
         val fg = if (on || primary) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)
         setIconColor(ic, fg)
@@ -530,7 +673,7 @@ class NavBar(c: Context) : FrameLayout(c) {
 
     init {
         // `.pill`: blur(28px) saturate(1.6), 0 6px 24px rgba(0,0,0,.18)
-        shaded(pill, gl(pill, Theme.white(.16f), 999f, sat = 1.6f, blur = 28f), 999f, ShadowSpec.css(6f, 24f, .18f), null)
+        shaded(pill, gl(pill, Theme.white(.16f), 999f, sat = 1.6f, blur = 28f).apply { floating = true }, 999f, ShadowSpec.css(6f, 24f, .18f), null)
         clipChildren = false
         forceHasOverlappingRendering(false)            // its fade (hiding) must not cut the pill's shadow square
         pill.setPadding(dp(7), dp(5), dp(7), dp(5))

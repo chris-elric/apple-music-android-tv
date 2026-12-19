@@ -16,8 +16,9 @@ import java.util.concurrent.Executors
  */
 object Images {
     private lateinit var dir: File
-    private val pool = Executors.newFixedThreadPool(4)
-    private val mem = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
+    // three workers at background priority: decoding never takes a core from the frame being drawn
+    private val pool = Executors.newFixedThreadPool(3) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "img") }
+    private val mem = object : LruCache<String, Bitmap>(minOf(Runtime.getRuntime().maxMemory() / 8, 48L shl 20).toInt() / 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
     }
     private val waiting = ConcurrentHashMap<String, Task<Bitmap>>()
@@ -27,12 +28,18 @@ object Images {
 
     fun cached(url: String): Bitmap? = if (url.isEmpty()) null else mem.get(url)
 
-    fun load(url: String): Task<Bitmap> {
+    /** Artwork only shown (never read back): kept in graphics memory (Android 8+), uploaded once when decoded. */
+    fun cachedArt(url: String): Bitmap? = if (url.isEmpty()) null else mem.get(artKey(url))
+    fun loadArt(url: String): Task<Bitmap> = load(url, hw = com.megarohas.amtv.ui.Gpu.ok)
+    private fun artKey(url: String) = if (com.megarohas.amtv.ui.Gpu.ok) "hw|$url" else url
+
+    fun load(url: String, hw: Boolean = false): Task<Bitmap> {
         if (url.isEmpty()) return Task.failed(IllegalArgumentException("no url"))
-        mem.get(url)?.let { return Task.of(it) }
-        waiting[url]?.let { return it }
+        val key = if (hw) "hw|$url" else url
+        mem.get(key)?.let { return Task.of(it) }
+        waiting[key]?.let { return it }
         val t = Task.pending<Bitmap>()
-        waiting[url] = t
+        waiting[key] = t
         pool.execute {
             try {
                 val f = File(dir, NativeCache.sha1(url))
@@ -45,15 +52,18 @@ object Images {
                         if (++writes % 50 == 0) NativeCache.trim(dir, "", 120L shl 20)
                     }
                 }
-                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }) ?: throw IllegalStateException("undecodable")
-                mem.put(url, bmp)
+                var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                    inPreferredConfig = if (hw && android.os.Build.VERSION.SDK_INT >= 26) Bitmap.Config.HARDWARE else Bitmap.Config.ARGB_8888
+                })
+                if (bmp == null && hw) bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bmp == null) throw IllegalStateException("undecodable")
+                if (!hw) bmp.prepareToDraw()
+                mem.put(key, bmp)
                 t.resolve(bmp)
             } catch (e: Throwable) {
                 t.reject(e)
             } finally {
-                waiting.remove(url)
+                waiting.remove(key)
             }
         }
         return t

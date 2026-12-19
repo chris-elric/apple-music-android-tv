@@ -14,6 +14,8 @@ private fun dp(v: Int) = Theme.dp(v)
 
 /** A glass song tile (`.gt`): 300×66, art 52, title + artist; focus: warm white, scale 1.04. */
 class SongTile(c: Context, x: Res) : FItem(c) {
+    private val bg = gl(this, Theme.white(.14f), 16f, sat = 1f, blur = 22f)
+    private val shade = shaded(this, bg, Theme.dp(16f), null, ShadowSpec.css(10f, 26f, .35f))
     private val title = label(x.title, 14f, 600, Theme.TEXT)
     private val sub = label(x.s("artistName"), 12f, 400, Theme.white(.62f))
 
@@ -25,14 +27,13 @@ class SongTile(c: Context, x: Res) : FItem(c) {
         tx.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
         addView(row, FrameLayout.LayoutParams(dp(300), dp(66)))
-        shaded(this, gl(this, Theme.white(.14f), 16f, sat = 1f, blur = 22f), Theme.dp(16f), null, ShadowSpec.css(10f, 26f, .35f))
         tint = Res.color(x.artwork)
         songId = x.id; songCatalogId = x.catalogId
     }
 
     override fun focusChanged(on: Boolean) {
         scaleOn(this, on, 1.04f)
-        shaded(this, gl(this, if (on) Theme.FOCUS_ROW else Theme.white(.14f), 16f, sat = 1f, blur = 22f), Theme.dp(16f), null, ShadowSpec.css(10f, 26f, .35f)).set(on)
+        bg.setColor(if (on) Theme.FOCUS_ROW else Theme.white(.14f)); shade.set(on)
         title.setTextColor(if (on) Color.BLACK else Theme.TEXT)
         sub.setTextColor(if (on) Theme.black(.55f) else Theme.white(.62f))
         elevation = if (on) Theme.dp(10f) else 0f
@@ -149,22 +150,16 @@ class SpotCard(c: Context) : FItem(c) {
     val sub = label("", 12f, 400, Theme.white(.6f))
     val art = ArtView(c, 16f)
     private val artBox = FrameLayout(c).apply { clipChildren = false }
-    private val ring = View(c)
-    /** `.spot .art`: 0 8 22 .3 at rest, 0 14 32 .5 focused. */
-    private val shadeView = ShadeView(c)
-    private val shade = Shade(shadeView, Theme.dp(16f), ShadowSpec.css(8f, 22f, .3f), ShadowSpec.css(14f, 32f, .5f))
+    /** `.spot .art`: 0 8 22 .3 at rest, 0 14 32 .5 focused (drawn by the art's box). */
+    private val shade = shaded(artBox, null, Theme.dp(16f), ShadowSpec.css(8f, 22f, .3f), ShadowSpec.css(14f, 32f, .5f))
 
     init {
         clipChildren = false
         val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
-        shadeView.shade = shade
-        artBox.addView(shadeView, FrameLayout.LayoutParams(-1, -1))
         val lb = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         lb.addView(badge); lb.addView(title, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) }); lb.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         col.addView(lb, LinearLayout.LayoutParams(dp(300), dp(58)))
         artBox.addView(art, FrameLayout.LayoutParams(-1, -1))
-        ring.background = round(0, 16f, Theme.white(.9f), 3f); ring.alpha = 0f
-        artBox.addView(ring, FrameLayout.LayoutParams(-1, -1))
         col.addView(artBox, LinearLayout.LayoutParams(dp(300), Math.round(dp(300) / 1.78f)).apply { topMargin = dp(8) })
         addView(col, FrameLayout.LayoutParams(dp(300), -2))
         pivotX = Theme.dp(150f); pivotY = Theme.dp(58f + 8f + 300f / 1.78f / 2f)
@@ -178,7 +173,7 @@ class SpotCard(c: Context) : FItem(c) {
             cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, rr, rr, rr, rr)       // the art's own bottom corners
         }
         b.setPadding(dp(10), dp(26), dp(10), dp(8))
-        artBox.addView(b, artBox.indexOfChild(ring), FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        artBox.addView(b, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
     }
 
     override val spinnerHost get() = artBox
@@ -186,7 +181,7 @@ class SpotCard(c: Context) : FItem(c) {
 
     override fun focusChanged(on: Boolean) {
         scaleOn(this, on, 1.05f)
-        ring.animate().alpha(if (on) 1f else 0f).setDuration(150).start()
+        art.ring(on, 3f)
         shade.set(on)
     }
 }
@@ -205,6 +200,8 @@ class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Bool
     private val dot = View(c)
     private val popDot = View(c)
     private var now = false
+    private var bg: GradientDrawable? = null
+    private var shade: Shade? = null
 
     init {
         val row = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(9), dp(14), dp(9)) }
@@ -226,7 +223,6 @@ class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Bool
         row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(14) })
         row.addView(d)
         addView(row, FrameLayout.LayoutParams(-1, -2))
-        background = round(0, 14f)
         songId = item.id; songCatalogId = item.catalogId
     }
 
@@ -237,7 +233,8 @@ class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Bool
     }
 
     override fun focusChanged(on: Boolean) {
-        shaded(this, round(if (on) Theme.FOCUS_ROW else 0, 14f), Theme.dp(14f), null, ShadowSpec.css(8f, 22f, .25f)).set(on)
+        if (bg == null) { bg = round(0, 14f); shade = shaded(this, bg, Theme.dp(14f), null, ShadowSpec.css(8f, 22f, .25f)) }
+        bg!!.setColor(if (on) Theme.FOCUS_ROW else 0); shade!!.set(on)
         elevation = if (on) Theme.dp(8f) else 0f
         val fg = if (on) Color.BLACK else Theme.TEXT
         val dim = if (on) Theme.black(.55f) else Theme.white(.6f)

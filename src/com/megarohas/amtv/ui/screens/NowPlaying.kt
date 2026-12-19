@@ -287,7 +287,7 @@ object NowPlaying {
             setWillNotDraw(false)
             setPadding(ui(6f), ui(6f), ui(6f), ui(6f))
             // blur(30u) saturate(1.6); 0 14u 40u rgba(0,0,0,.28) (focused 0 16u 44u .36); inset 0 1px 0 rgba(255,255,255,.22)
-            glassBg = com.megarohas.amtv.ui.GlassDrawable(this, 1.6f, 0, u(30f), Theme.white(.22f)).apply {
+            glassBg = com.megarohas.amtv.ui.GlassDrawable(this, 1.6f, 0, u(30f), Theme.white(.22f)).apply { floating = true;
                 orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.16f), Theme.white(.07f))
                 cornerRadius = 999f; setStroke(1, Theme.white(.18f))
             }
@@ -562,7 +562,7 @@ object NowPlaying {
             // frosted glass: what is behind (cover, field, lyrics) blurred, the cover's tint, a light gradient
             // `.foot`: blur(40u) saturate(1.7) under rgba(tint,.3) and a white .17→.07 gradient, 1 px white .2 border,
             // 0 26u 80u rgba(0,0,0,.36) and inset 0 1px 0 rgba(255,255,255,.3)
-            com.megarohas.amtv.ui.shaded(foot, com.megarohas.amtv.ui.GlassDrawable(foot, 1.7f, Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2]), u(40f), Theme.white(.3f)).apply {
+            com.megarohas.amtv.ui.shaded(foot, com.megarohas.amtv.ui.GlassDrawable(foot, 1.7f, Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2]), u(40f), Theme.white(.3f)).apply { floating = true;
                 orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.17f), Theme.white(.07f))
                 cornerRadius = u(54f); setStroke(1, Theme.white(.2f))
             }, u(54f), com.megarohas.amtv.ui.ShadowSpec(u(26f), u(80f), .36f), null)
@@ -788,7 +788,7 @@ object NowPlaying {
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui(24f) })
             // the songs on a glass card, like the controls' panel (the cover's tint under a light frost)
             val card = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(ui(36f), ui(18f), ui(36f), ui(18f)) }
-            com.megarohas.amtv.ui.shaded(card, com.megarohas.amtv.ui.GlassDrawable(card, 1.7f, Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2]), u(40f), Theme.white(.3f)).apply {
+            com.megarohas.amtv.ui.shaded(card, com.megarohas.amtv.ui.GlassDrawable(card, 1.7f, Color.argb(77, tintRgb[0], tintRgb[1], tintRgb[2]), u(40f), Theme.white(.3f)).apply { floating = true;
                 orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.17f), Theme.white(.07f))
                 cornerRadius = u(40f); setStroke(1, Theme.white(.2f))
             }, u(40f), com.megarohas.amtv.ui.ShadowSpec(u(26f), u(80f), .3f), null)

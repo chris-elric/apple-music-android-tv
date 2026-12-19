@@ -22,7 +22,7 @@ object Notice {
         val v = view ?: LinearLayout(Tv.act).apply {
             gravity = Gravity.CENTER_VERTICAL
             // `.notice`: blur(34px) saturate(1.7), 0 18px 50px rgba(0,0,0,.35); at most 64% of the screen wide
-            shaded(this, gl(this, Theme.rgba(44, 44, 50, .62f), 20f, Theme.white(.12f), 1f, sat = 1.7f, blur = 34f), Theme.dp(20f), ShadowSpec.css(18f, 50f, .35f), null)
+            shaded(this, gl(this, Theme.rgba(44, 44, 50, .62f), 20f, Theme.white(.12f), 1f, sat = 1.7f, blur = 34f).apply { floating = true }, Theme.dp(20f), ShadowSpec.css(18f, 50f, .35f), null)
             setPadding(Theme.dp(16), Theme.dp(14), Theme.dp(22), Theme.dp(14))
             elevation = Theme.dp(18f)
             root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Theme.dp(28) })
@@ -116,7 +116,7 @@ class SheetView(title: String, sub: String?, art: JSONObject?, body: View) : FRo
     init {
         val col = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
         // `.sheet`: blur(40px) saturate(1.6), 0 30px 80px rgba(0,0,0,.5)
-        shaded(this, gl(this, Theme.rgba(46, 46, 52, .74f), 26f, Theme.white(.12f), 1f, sat = 1.6f, blur = 40f), Theme.dp(26f), ShadowSpec.css(30f, 80f, .5f), null)
+        shaded(this, gl(this, Theme.rgba(46, 46, 52, .74f), 26f, Theme.white(.12f), 1f, sat = 1.6f, blur = 40f).apply { floating = true }, Theme.dp(26f), ShadowSpec.css(30f, 80f, .5f), null)
         elevation = Theme.dp(30f)
         post { (parent as? android.view.ViewGroup)?.clipChildren = false }
         col.setPadding(Theme.dp(26), Theme.dp(22), Theme.dp(26), Theme.dp(8))

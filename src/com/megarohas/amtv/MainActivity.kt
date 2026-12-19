@@ -622,8 +622,8 @@ class MainActivity : Activity() {
         windowManager.addView(cursor, lp)
     }
 
-    override fun onStart() { super.onStart(); started = true; root.removeCallbacks(pauseIfLeft); checkScreenReader() }
-    override fun onStop() { super.onStop(); started = false; root.postDelayed(pauseIfLeft, 1200) }
+    override fun onStart() { super.onStart(); started = true; CrashLog.foreground(this, true); root.removeCallbacks(pauseIfLeft); checkScreenReader() }
+    override fun onStop() { super.onStop(); started = false; CrashLog.foreground(this, false); root.postDelayed(pauseIfLeft, 1200) }
     override fun onPause() { super.onPause(); CookieManager.getInstance().flush() }
 
     override fun onDestroy() {

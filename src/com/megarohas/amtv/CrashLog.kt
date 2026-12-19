@@ -42,47 +42,89 @@ object CrashLog {
         } catch (ignored: Throwable) {}
     }
 
+    // ------------------------------------------------------------ the black box
+    // Every few seconds a line about the moment (screen, memory, glass) and whether the app is on screen. A box
+    // that closes the app without telling Android why leaves no exit record, but this line says it was on screen.
+    private fun beatFile(c: Context) = File(c.filesDir, "beat.txt")
+    private val beatThread = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "beat").apply { priority = Thread.MIN_PRIORITY } }
+    @Volatile private var onScreen = false
+    @Volatile var where = ""
+    private var beating: java.util.concurrent.ScheduledFuture<*>? = null
+
+    /** The activity came to the front ([on]) or left it. */
+    fun foreground(c: Context, on: Boolean) {
+        onScreen = on
+        val app = c.applicationContext
+        beatThread.execute { beat(app) }
+        if (on && beating == null) beating = beatThread.scheduleWithFixedDelay({ beat(app) }, 4, 4, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    private fun beat(c: Context) {
+        try {
+            val rt = Runtime.getRuntime(); val mb = 1024 * 1024
+            val pss = if (onScreen) android.os.Debug.getPss() / 1024 else -1
+            val line = "${System.currentTimeMillis()}|${if (onScreen) 1 else 0}|$where|java ${(rt.totalMemory() - rt.freeMemory()) / mb}/${rt.maxMemory() / mb} MB · nativa ${android.os.Debug.getNativeHeapAllocatedSize() / mb} MB · total ${pss} MB|cristal ${if (com.megarohas.amtv.ui.Gpu.ok) "GPU" else "CPU"}"
+            val f = beatFile(c); val tmp = File(c.filesDir, "beat.tmp")
+            tmp.writeText(line); tmp.renameTo(f)
+        } catch (ignored: Throwable) {}
+    }
+
+    private fun reasonName(r: Int): String = when (r) {
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "Nativo"
+        ApplicationExitInfo.REASON_CRASH -> "Java"
+        ApplicationExitInfo.REASON_ANR -> "Congelada (ANR)"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "Sin memoria (Android la cerró)"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Uso excesivo de recursos"
+        ApplicationExitInfo.REASON_SIGNALED -> "Cerrada por señal"
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Falló al iniciar"
+        ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "Murió un proceso del que depende"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "Detenida por el sistema o el usuario"
+        ApplicationExitInfo.REASON_USER_STOPPED -> "Detenida por el usuario"
+        ApplicationExitInfo.REASON_EXIT_SELF -> "Salió sola"
+        ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "Cambio de permisos"
+        ApplicationExitInfo.REASON_OTHER -> "Otro motivo del sistema"
+        else -> "Motivo $r"
+    }
+
     /**
      * How the app ended last time, if not normally and not shown yet: a Java stack, a native crash, an ANR (where the
-     * main thread was stuck), or Android closing it while on screen (memory, resources, a signal), with the memory it
-     * was using at the end.
+     * main thread was stuck), Android closing it, or — when Android recorded nothing — that it vanished while on
+     * screen, with the last black-box line (memory at that moment).
      */
     fun take(c: Context): String? {
         val f = file(c)
         val java = if (f.isFile) f.readText().also { f.delete() } else null
-        if (Build.VERSION.SDK_INT < 30) return java
+        val beat = try { beatFile(c).takeIf { it.isFile }?.readText()?.split("|") } catch (e: Throwable) { null }
+        val wasOnScreen = beat?.getOrNull(1) == "1"
+        val beatAt = beat?.getOrNull(0)?.toLongOrNull() ?: 0L
+        val last = beat?.let { b -> "Último registro (" + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(beatAt)) + "): " + b.drop(2).joinToString(" · ") }
+        if (java != null) return java + (last?.let { "\n$it" } ?: "")
+        if (Build.VERSION.SDK_INT < 30) return if (wasOnScreen) "Se cerró sin aviso de Android\n$last" else null
         return try {
             val am = c.getSystemService(ActivityManager::class.java)
-            val last = am.getHistoricalProcessExitReasons(c.packageName, 0, 1).firstOrNull() ?: return java
             val sp = c.getSharedPreferences("amtv.crash", Context.MODE_PRIVATE)
-            if (last.timestamp <= sp.getLong("seen", 0)) return java
-            sp.edit().putLong("seen", last.timestamp).apply()
-            val mem = "memoria al cerrar ${last.pss / 1024} MB (pss), ${last.rss / 1024} MB (rss)"
-            if (java != null) return java + "\n" + mem
-            val onScreen = last.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
-            val kind = when (last.reason) {
-                ApplicationExitInfo.REASON_CRASH_NATIVE -> "Nativo"
-                ApplicationExitInfo.REASON_CRASH -> "Java"
-                ApplicationExitInfo.REASON_ANR -> "Congelada (ANR)"
-                ApplicationExitInfo.REASON_LOW_MEMORY -> if (onScreen) "Sin memoria (Android la cerró)" else null
-                ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> if (onScreen) "Uso excesivo de recursos" else null
-                ApplicationExitInfo.REASON_SIGNALED -> if (onScreen) "Cerrada por señal ${last.status}" else null
-                ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Falló al iniciar"
-                ApplicationExitInfo.REASON_DEPENDENCY_DIED -> if (onScreen) "Murió un proceso del que depende" else null
-                else -> null
-            } ?: return null
-            if (last.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+            val seen = sp.getLong("seen", 0)
+            // the app's own process (a list: another of its processes may have ended last)
+            val x = am.getHistoricalProcessExitReasons(c.packageName, 0, 8).firstOrNull { it.processName == c.packageName && it.timestamp > seen }
+            if (x != null) sp.edit().putLong("seen", x.timestamp).apply()
+            val crash = x != null && x.reason in intArrayOf(ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_CRASH,
+                ApplicationExitInfo.REASON_ANR, ApplicationExitInfo.REASON_INITIALIZATION_FAILURE)
+            if (!crash && !wasOnScreen) return null
+            if (x != null && x.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) {
                 com.megarohas.amtv.data.Prefs.set("gpuGlass", false)
                 sp.edit().putLong("glassOffAt", System.currentTimeMillis()).apply()
                 com.megarohas.amtv.ui.Gpu.enabled = false
             }
-            val trace = when (last.reason) {
-                ApplicationExitInfo.REASON_ANR -> anrStack(last)
-                ApplicationExitInfo.REASON_CRASH_NATIVE -> nativeHint(last)
+            val head = if (x == null) "Se cerró sin aviso de Android (no dejó registro)"
+                else reasonName(x.reason) + (if (x.status != 0) " (${x.status})" else "") + " · " + (x.description ?: "") +
+                    "\nmemoria al cerrar ${x.pss / 1024} MB (pss), ${x.rss / 1024} MB (rss)"
+            val trace = when (x?.reason) {
+                ApplicationExitInfo.REASON_ANR -> anrStack(x)
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> nativeHint(x)
                 else -> ""
             }
-            "$kind · ${last.description ?: ""}\n$mem" + (if (trace.isNotEmpty()) "\n$trace" else "")
-        } catch (e: Throwable) { java }
+            head + (if (trace.isNotEmpty()) "\n$trace" else "") + (last?.let { "\n$it" } ?: "")
+        } catch (e: Throwable) { if (wasOnScreen) "Se cerró sin aviso de Android\n$last" else null }
     }
 
     /** The main thread's frames from the ANR trace: ours first, else the top ones. */

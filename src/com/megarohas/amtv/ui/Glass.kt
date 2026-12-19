@@ -48,6 +48,14 @@ object Glass {
     var capturing = false
         private set
     private val hosts = WeakList<View>()
+    /** Surfaces over the content (tab bar, player controls, menus): they show the live picture. */
+    val floats = WeakList<View>()
+    /** Big photos behind buttons (an artist's hero): part of the scene the other surfaces show. */
+    val scenes = WeakList<View>()
+    fun allHosts(): List<View> = hosts.all()
+    inline fun eachHost(f: (View) -> Unit) = hostList.each(f)
+    @PublishedApi internal val hostList get() = hosts
+    fun scene(v: View) { scenes.add(v); if (Gpu.ok) v.invalidate() }
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "glass").apply { priority = Thread.MIN_PRIORITY + 1 } }
 
@@ -77,7 +85,7 @@ object Glass {
         attachedTo = r
         if (Gpu.ok) {
             // Android 12+: the live picture (below); nothing to capture on the main thread
-            r.viewTreeObserver.addOnPreDrawListener { Gpu.frame(r, hosts.all()); true }
+            r.viewTreeObserver.addOnPreDrawListener { Gpu.frame(r, emptyList()); true }
             return
         }
         r.viewTreeObserver.addOnDrawListener(ViewTreeObserver.OnDrawListener {
@@ -202,44 +210,64 @@ internal object Gpu {
     /** Off after a crash in drawing (CrashLog): the glass falls back to the picture taken on the CPU. */
     @Volatile var enabled = true
     val ok: Boolean get() = enabled && android.os.Build.VERSION.SDK_INT >= 31
-    /** True while the interface is being recorded: a surface reached anyway draws no picture (never a loop). */
+    /** True while a picture is being recorded: a surface reached then draws no picture of that kind (never a loop). */
     var recording = false
         private set
+    var recordingScene = false
+        private set
     const val K = 6f                                            // the picture at a sixth: blurred this much, no loss
-    private const val MIN_GAP = 50L                             // at most 20 new pictures a second
+    private const val MIN_GAP = 50L                             // the live picture at most 20 times a second
     private var lastRec = 0L
     private var trailing = false
     private val vis = Rect()
+
+    /**
+     * Two pictures. The scene — the colour backdrop and the big photos registered as scene (an artist's hero) — is
+     * what lies behind buttons, tiles and chips: it is recorded again only when it changes, and those surfaces never
+     * make anything else be drawn twice. The live picture — everything on screen but the floating surfaces — is
+     * only for what floats over the content (the tab bar, the player's controls, menus, sheets), and only the area
+     * around them is recorded.
+     */
     var content: android.graphics.RenderNode? = null
         private set
     var light: android.graphics.RenderNode? = null
         private set
+    var lightSat: android.graphics.RenderNode? = null
+        private set
     var heavy: android.graphics.RenderNode? = null
+        private set
+    private var scene: android.graphics.RenderNode? = null
+    var sceneLight: android.graphics.RenderNode? = null
+        private set
+    var sceneLightSat: android.graphics.RenderNode? = null
+        private set
+    var sceneHeavy: android.graphics.RenderNode? = null
         private set
     private var w = 0; private var h = 0
     private val inside = HashSet<View>()
-    private val skip = HashSet<View>()
     private val zOrder = Comparator<View> { a, b -> a.z.compareTo(b.z) }
-    private val framePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var logged = 0
     var drawLog = 0
+    private var sceneSig = 0L
+    private var sceneShape = 0L
+    private var sceneLive = false
+    private val sm = android.graphics.Matrix()
+    private val mv = FloatArray(9)
 
-    /** A blurred copy of the picture, saturated on the GPU too ([sat] 1: as it is) — no layer per surface. */
-    private fun blurNode(name: String, css: Float, sat: Float): android.graphics.RenderNode {
+    /** A blurred copy of [src], saturated on the GPU too ([sat] 1: as it is) — no layer per surface. */
+    private fun blurNode(name: String, css: Float, sat: Float, src: android.graphics.RenderNode): android.graphics.RenderNode {
         val n = android.graphics.RenderNode(name)
         val sigma = css * Theme.density * Glass.STRENGTH / K
         val r = max(.5f, (sigma - .5f) / .57735f)
         var fx = android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP)
         if (sat != 1f) fx = android.graphics.RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(sat) }), fx)
         n.setRenderEffect(fx)
+        n.setPosition(0, 0, w, h)
+        val rc = n.beginRecording(); rc.drawRenderNode(src); n.endRecording()
         return n
     }
 
-    /** Light blur as it is (buttons, tiles, chips), light saturated (the tab bar), heavy saturated (panels). */
-    var lightSat: android.graphics.RenderNode? = null
-        private set
-
-    private fun glassOf(v: View): GlassDrawable? { val bg = v.background; return ((bg as? ShadeDrawable)?.inner ?: bg) as? GlassDrawable }
+    internal fun glassOf(v: View): GlassDrawable? { val bg = v.background; return ((bg as? ShadeDrawable)?.inner ?: bg) as? GlassDrawable }
 
     private var perfN = 0; private var perfSum = 0L; private var perfMax = 0L; private var perfAt = 0L
     /** Developer builds: how long the picture takes on the main thread (the bench logs it every 3 s). */
@@ -247,7 +275,7 @@ internal object Gpu {
 
     fun frame(root: View, hosts: List<View>) {
         val t0 = System.nanoTime()
-        try { frame0(root, hosts) } finally {
+        try { frame0(root) } finally {
             Perf.glassNs += System.nanoTime() - t0; Perf.glassN++
             if (perfLog) {
                 val d = System.nanoTime() - t0
@@ -261,67 +289,143 @@ internal object Gpu {
         }
     }
 
-    private fun frame0(root: View, hosts: List<View>) {
-        // only surfaces that are on screen count (a shelf's tiles far to the right do not)
-        val live = hosts.filter { it.isAttachedToWindow && it.isShown && it.getGlobalVisibleRect(vis) }
-        if (live.isEmpty() || root.width <= 0) return
-        // only what lies under a surface (plus the blur's reach) is drawn into the picture: a playlist of 500 rows
-        // used to be drawn in full 20 times a second, and that was the slowness
+    private fun nodes(root: View) {
+        val cw = (root.width / K).toInt().coerceAtLeast(2); val ch = (root.height / K).toInt().coerceAtLeast(2)
+        if (cw == w && ch == h && light != null) return
+        w = cw; h = ch
+        val c = content ?: android.graphics.RenderNode("glass").also { content = it }
+        c.setPosition(0, 0, w, h)
+        val sc = scene ?: android.graphics.RenderNode("glassScene").also { scene = it }
+        sc.setPosition(0, 0, w, h)
+        light = blurNode("glassLight", Glass.LIGHT_CSS, 1f, c)
+        lightSat = blurNode("glassLightSat", Glass.LIGHT_CSS, 1.6f, c)
+        heavy = blurNode("glassHeavy", Glass.HEAVY_CSS, 1.65f, c)
+        sceneLight = blurNode("sceneLight", Glass.LIGHT_CSS, 1f, sc)
+        sceneLightSat = blurNode("sceneLightSat", Glass.LIGHT_CSS, 1.6f, sc)
+        sceneHeavy = blurNode("sceneHeavy", Glass.HEAVY_CSS, 1.65f, sc)
+        sceneSig = -1
+        Glass.eachHost { v -> if (v.isAttachedToWindow) v.invalidate() }   // their drawings point at the new nodes
+    }
+
+    private fun frame0(root: View) {
+        if (root.width <= 0) return
+        nodes(root)
+        // 1. the scene, again only when something in it changed (colour, a photo, where a photo is)
+        val scenes = Glass.scenes.all().filter { it.isAttachedToWindow && it.isShown && it.alpha > 0f }
+        sceneLive = scenes.isNotEmpty()
+        // while a screen moves in, the backdrop's colour change waits (it would redraw every moving row each frame);
+        // a photo arriving or moving does not
+        val shape = sceneSignature(scenes)
+        val sig = shape * 31 + Tv.backdropGen
+        if (if (Tv.moving) shape != sceneShape else sig != sceneSig) { sceneSig = sig; sceneShape = shape; recordScene(scenes) }
+        // over a photo, a surface that moved (the page scrolled) shows its new part of it; over the colour backdrop
+        // (a soft gradient) the part it already shows is right enough and nothing is redrawn while moving
+        if (sceneLive && !Tv.moving) Glass.eachHost { v ->
+            val g = glassOf(v)
+            // only surfaces drawn since the screen came up (the others are on hidden screens)
+            if (g != null && !g.floating && g.drawGen == showGen && v.isAttachedToWindow && g.movedSinceDrawn()) v.invalidate()
+        }
+        // 2. the live picture, for floating surfaces on screen
+        val live = Glass.floats.all().filter { it.isAttachedToWindow && it.isShown && it.getGlobalVisibleRect(vis) }
+        if (live.isEmpty()) return
+        if (Tv.moving) {
+            // a screen is sliding in: the last picture stays (recording each frame is what made transitions stutter)
+            return
+        }
         need.clear()
-        val reach = 3f * Glass.HEAVY_CSS * Theme.density
+        var moved = false
         for (v in live) {
+            val g = glassOf(v)
             gm.reset(); v.transformMatrixToGlobal(gm)
             val r = RectF(0f, 0f, v.width.toFloat(), v.height.toFloat()); gm.mapRect(r)
+            val reach = 3f * (g?.blurCss ?: Glass.HEAVY_CSS) * Theme.density
             r.inset(-reach, -reach); need.add(r)
+            if (g?.movedSinceDrawn() == true) { moved = true; v.invalidate() }
         }
-        // a surface that moved (scrolling, its own focus scale) redraws now to keep its part aligned
-        var moved = false
-        for (v in live) if (glassOf(v)?.movedSinceDrawn() == true) { moved = true; v.invalidate() }
         val now = android.os.SystemClock.uptimeMillis()
-        if (!moved && now - lastRec < MIN_GAP && light != null) {
+        if (!moved && now - lastRec < MIN_GAP) {
             // not yet: one more picture once the gap is over, so the last change is never left out
             if (!trailing) { trailing = true; root.postOnAnimationDelayed({ trailing = false; root.invalidate() }, MIN_GAP - (now - lastRec)) }
             return
         }
         lastRec = now
-        val cw = (root.width / K).toInt().coerceAtLeast(2); val ch = (root.height / K).toInt().coerceAtLeast(2)
-        val c = content ?: android.graphics.RenderNode("glass").also { content = it }
-        if (cw != w || ch != h || light == null) {
-            w = cw; h = ch
-            c.setPosition(0, 0, w, h)
-            light = blurNode("glassLight", Glass.LIGHT_CSS, 1f).also { n -> n.setPosition(0, 0, w, h); val rc = n.beginRecording(); rc.drawRenderNode(c); n.endRecording() }
-            lightSat = blurNode("glassLightSat", Glass.LIGHT_CSS, 1.6f).also { n -> n.setPosition(0, 0, w, h); val rc = n.beginRecording(); rc.drawRenderNode(c); n.endRecording() }
-            heavy = blurNode("glassHeavy", Glass.HEAVY_CSS, 1.65f).also { n -> n.setPosition(0, 0, w, h); val rc = n.beginRecording(); rc.drawRenderNode(c); n.endRecording() }
-            for (v in live) v.invalidate()                        // their drawings point at the new nodes
-        }
-        // what not to record (the surfaces) and which groups must be walked into: those holding a surface, and
-        // those holding a moving cover (a TextureView is never drawn a second time: its picture is copied small)
-        skip.clear(); inside.clear()
-        for (v in hosts) if (v.isAttachedToWindow && v.isShown) {
-            skip.add(v)
-            var p = v.parent
-            while (p is View) { inside.add(p); if (p === root) break; p = p.parent }
-        }
+        // groups to walk into: those holding a floating surface (it is left out) or a moving cover
+        inside.clear()
+        for (v in live) { var p = v.parent; while (p is View) { inside.add(p); if (p === root) break; p = p.parent } }
         for (m in MotionView.all()) if (m.isAttachedToWindow && m.isShown) {
             var p = m.parent
             while (p is View) { inside.add(p); if (p === root) break; p = p.parent }
         }
+        val c = content!!
         val rc = c.beginRecording(w, h)
         try {
             rc.scale(1f / K, 1f / K)
             rc.drawColor(Theme.BASE)
             recording = true
             depth = 0
-            val tw0 = System.nanoTime()
             walk(root, rc, true)
-            val tw = (System.nanoTime() - tw0) / 1e6
-            if (perfLog && tw > 30) android.util.Log.i("amtv.glass", "slow walk %.1f ms".format(tw))
         } catch (e: Throwable) {
             if (logged++ < 5) android.util.Log.w("amtv.glass", "record failed", e)
         } finally {
             recording = false
             c.endRecording()
         }
+    }
+
+    /** Cheap: where each scene view is, its fade, and what it shows (an image changing changes it). */
+    private fun sceneSignature(scenes: List<View>): Long {
+        var s = scenes.size.toLong()
+        for (v in scenes) {
+            sm.reset(); v.transformMatrixToGlobal(sm); sm.getValues(mv)
+            for (f in mv) s = s * 31 + f.toBits()
+            s = s * 31 + v.alpha.toBits() + v.width * 7 + v.height
+            s = s * 31 + contentId(v)
+        }
+        return s
+    }
+
+    private fun contentId(v: View, depth: Int = 0): Int {
+        var id = System.identityHashCode((v as? android.widget.ImageView)?.drawable) + v.visibility + v.alpha.toBits()
+        if (v is android.view.ViewGroup && depth < 3) for (i in 0 until v.childCount) id = id * 17 + contentId(v.getChildAt(i), depth + 1)
+        return id
+    }
+
+    private fun recordScene(scenes: List<View>) {
+        val sc = scene ?: return
+        val rc = sc.beginRecording(w, h)
+        try {
+            recordingScene = true
+            rc.scale(1f / K, 1f / K)
+            rc.drawColor(Theme.BASE)
+            Tv.drawBackdrop(rc)
+            for (v in scenes) {
+                val save = rc.save()
+                sm.reset(); v.transformMatrixToGlobal(sm)
+                rc.concat(sm)
+                if (v.alpha < 1f) rc.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
+                val mask = v as? GlassMask
+                if (mask != null) rc.saveLayer(0f, 0f, v.width.toFloat(), v.height.toFloat(), null)
+                v.draw(rc)                                          // its children by reference: cheap
+                mask?.glassMask(rc, v.width, v.height)
+                rc.restoreToCount(save)
+            }
+        } catch (e: Throwable) {
+            if (logged++ < 5) android.util.Log.w("amtv.glass", "scene failed", e)
+        } finally {
+            recordingScene = false
+            sc.endRecording()
+        }
+    }
+
+    /** Counts screens shown: a surface drawn since the last one is on the screen up now. */
+    var showGen = 0
+
+    /** A transition ended: surfaces draw their part once more where they now are. */
+    fun settle() {
+        sceneSig = -1
+        showGen++
+        Glass.eachHost { v -> if (v.isAttachedToWindow && v.isShown) v.invalidate() }
+        if (Tv.built) Tv.root.invalidate()
     }
 
     /**
@@ -336,10 +440,12 @@ internal object Gpu {
     private val stack = Array(64) { android.graphics.Matrix() }
     private var depth = 0
     private val tr = RectF()
+    private val kidsPool = ArrayList<ArrayList<View>>()
 
     private fun walk(v: View, rc: android.graphics.RecordingCanvas, isRoot: Boolean = false) {
         if (!isRoot) {
-            if (v.visibility != View.VISIBLE || v.alpha <= 0f || v in skip) return
+            if (v.visibility != View.VISIBLE || v.alpha <= 0f) return
+            if (glassOf(v)?.floating == true) return               // a floating surface never shows itself
         }
         // where it is on screen: its parent's place, its own position, transform and the parent's scroll
         if (depth >= stack.size - 1) return
@@ -349,7 +455,7 @@ internal object Gpu {
             m1.preTranslate(v.left.toFloat(), v.top.toFloat())
             if (!v.matrix.isIdentity) m1.preConcat(v.matrix)
             tr.set(0f, 0f, v.width.toFloat(), v.height.toFloat()); m1.mapRect(tr)
-            if (need.none { RectF.intersects(it, tr) }) return      // nowhere near a glass surface
+            if (need.none { RectF.intersects(it, tr) }) return      // nowhere near a floating surface
         }
         depth++
         val save = rc.save()
@@ -360,8 +466,6 @@ internal object Gpu {
             if (v.alpha < 1f) rc.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
         }
         if (v is MotionView) {
-            // the moving cover's own texture, drawn a second time by reference: live, and nothing copied back from
-            // the GPU (a copy 4 times a second stalled the video and every frame around it)
             v.draw(rc)
         } else if (v is android.view.ViewGroup && (isRoot || v in inside || walkInto(v))) {
             val mask = v as? GlassMask
@@ -371,12 +475,13 @@ internal object Gpu {
             if (v.clipChildren) rc.clipRect(0, 0, v.width, v.height)
             rc.translate(-v.scrollX.toFloat(), -v.scrollY.toFloat())
             stack[depth].preTranslate(-v.scrollX.toFloat(), -v.scrollY.toFloat())
-            val kids = ArrayList<View>(v.childCount)
+            while (kidsPool.size <= depth) kidsPool.add(ArrayList())
+            val kids = kidsPool[depth]; kids.clear()
             for (i in 0 until v.childCount) kids.add(v.getChildAt(i))
             kids.sortWith(zOrder)                                 // stable: same z keeps the drawing order
-            for (k in kids) walk(k, rc)
+            for (k in ArrayList(kids)) walk(k, rc)
             rc.restoreToCount(inner)
-            mask?.glassMask(rc, v.width, v.height)                // the view's own fade (DST_IN), as it draws it
+            mask?.glassMask(rc, v.width, v.height)
         } else {
             if (v.layerType != View.LAYER_TYPE_NONE) rc.saveLayer(0f, 0f, v.width.toFloat(), v.height.toFloat(), null)
             v.draw(rc)
@@ -417,6 +522,14 @@ class GlassDrawable(
     private val inv = android.graphics.Matrix()
     private val lastGlobal = android.graphics.Matrix()
     private var drawnOnce = false
+    /** Over the content (tab bar, player controls, menus, sheets): shows the live picture, not just the scene. */
+    var floating = false
+        set(v) { field = v; if (v) Glass.floats.add(host) }
+    /** Its blur in CSS px (how far around it the live picture must reach). */
+    val blurCss: Float get() = blurPx / Theme.density
+    /** [Gpu.showGen] when it last drew. */
+    var drawGen = -1
+    private var hiW = -1; private var hiH = -1; private var hiR = -1f
 
     init { Glass.register(host) }
 
@@ -437,8 +550,10 @@ class GlassDrawable(
         clip.addRoundRect(dst, r, r, Path.Direction.CW)
         c.save()
         c.clipPath(clip)
-        val node = if (Gpu.ok && !Gpu.recording && c is android.graphics.RecordingCanvas)
-            (if (heavy) Gpu.heavy else if (sat != 1f) Gpu.lightSat else Gpu.light) ?: Gpu.light else null
+        drawGen = Gpu.showGen
+        val node = if (!Gpu.ok || c !is android.graphics.RecordingCanvas) null
+            else if (floating) { if (Gpu.recording) null else (if (heavy) Gpu.heavy else if (sat != 1f) Gpu.lightSat else Gpu.light) ?: Gpu.light }
+            else { if (Gpu.recordingScene) null else (if (heavy) Gpu.sceneHeavy else if (sat != 1f) Gpu.sceneLightSat else Gpu.sceneLight) ?: Gpu.sceneLight }
         if (node != null) {
             // the live picture, placed where this surface is on screen (its own scale and every parent's move undone)
             toGlobal.reset(); host.transformMatrixToGlobal(toGlobal)    // it multiplies into the matrix given: reset first
@@ -462,9 +577,13 @@ class GlassDrawable(
         super.draw(c)
         if (highlight != 0) {
             // inset 0 1px 0: the box minus itself moved down 1 px — a thin crescent along the top edge
-            hi.reset()
-            val moved = Path().apply { addRoundRect(RectF(dst.left, dst.top + 1.5f, dst.right, dst.bottom + 1.5f), r, r, Path.Direction.CW) }
-            hi.op(clip, moved, Path.Op.DIFFERENCE)
+            if (hiW != b.width() || hiH != b.height() || hiR != r) {
+                // made again only when the size changes (a path difference is slow work for every frame)
+                hiW = b.width(); hiH = b.height(); hiR = r
+                hi.reset()
+                val moved = Path().apply { addRoundRect(RectF(dst.left, dst.top + 1.5f, dst.right, dst.bottom + 1.5f), r, r, Path.Direction.CW) }
+                hi.op(clip, moved, Path.Op.DIFFERENCE)
+            }
             hiP.color = highlight
             c.drawPath(hi, hiP)
         }
