@@ -254,6 +254,9 @@ internal object Gpu {
         private set
     private var w = 0; private var h = 0
     private val inside = HashSet<View>()
+    /** The floating surfaces and videos on shown screens when the live picture was last taken. */
+    private val recorded = HashSet<View>()
+    private var liveFull = false
     private val zOrder = Comparator<View> { a, b -> a.z.compareTo(b.z) }
     private var logged = 0
     var drawLog = 0
@@ -336,8 +339,20 @@ internal object Gpu {
             if (g != null && !g.floating && g.drawGen == showGen && v.isAttachedToWindow && g.movedSinceDrawn()) v.invalidate()
         }
         // 2. the live picture, for floating surfaces on screen
+        // The picture holds whole groups by reference: their drawing is read when the screen is drawn, not when the
+        // picture was taken. A floating surface (or a video) put into such a group after the picture was taken
+        // would be drawn inside the picture it shows — a loop that overflowed the drawing thread (the RenderThread
+        // crash in prepareTree). So a new one forces a new picture in this very frame, before anything is drawn,
+        // and with no floating surface on screen the picture is emptied.
+        val shown = HashSet<View>()
+        Glass.floats.each { v -> if (v.isAttachedToWindow && v.isShown) shown.add(v) }
+        for (m in MotionView.all()) if (m.isAttachedToWindow && m.isShown) shown.add(m)
+        val fresh = shown.any { it !in recorded }
         val live = Glass.floats.all().filter { it.isAttachedToWindow && it.isShown && it.getGlobalVisibleRect(vis) }
-        if (live.isEmpty()) return
+        if (live.isEmpty()) {
+            if (liveFull || fresh) { content?.discardDisplayList(); liveFull = false; recorded.clear(); recorded.addAll(shown) }
+            return
+        }
         need.clear()
         var moved = false
         for (v in live) {
@@ -352,12 +367,13 @@ internal object Gpu {
         // while a screen moves in, a new picture at most every 120 ms (only the area around the bar: light work)
         val gap = if (Tv.moving) 120L else MIN_GAP
         if (Tv.backdropGen != liveBackdrop) { liveBackdrop = Tv.backdropGen; moved = true }
-        if (!moved && now - lastRec < gap) {
+        if (!moved && !fresh && now - lastRec < gap) {
             // not yet: one more picture once the gap is over, so the last change is never left out
             if (!trailing) { trailing = true; root.postOnAnimationDelayed({ trailing = false; root.invalidate() }, gap - (now - lastRec)) }
             return
         }
         lastRec = now
+        recorded.clear(); recorded.addAll(shown); liveFull = true
         // groups to walk into: those holding a floating surface (it is left out) or a moving cover. Every floating
         // surface on a shown screen counts, also one scrolled off or faded out: a group drawn whole would bring in
         // its drawing, which points at this very picture — a loop that overflowed the drawing thread's stack.
