@@ -38,6 +38,8 @@ object Lyrics {
         @Volatile var extrasDone = false
         /** Where the translation rows came from ("Apple Music", "Musixmatch", "Google", "IA · …"), shown with the credits. */
         @Volatile var trSource = ""
+        /** The AI translation's state while there is none yet: "", "…" (working) or why it did not come. */
+        @Volatile var aiState = ""
         /** The Apple lyrics path these came from (for Apple's English translation, the AI's guide). */
         var applePath = ""
     }
@@ -720,9 +722,12 @@ object Lyrics {
             res.trSource = "Google"; notify()
         }
         if (!Prefs.bool("aiTr")) return
-        val ai = try { AiTranslate.translate(res, r, Prefs.str("trlang").ifEmpty { "es" }) { appleEnglish(res) } } catch (e: Throwable) { null } ?: return
+        res.aiState = "…"; notify()
+        val ai = try { AiTranslate.translate(res, r, Prefs.str("trlang").ifEmpty { "es" }) { appleEnglish(res) } } catch (e: Throwable) { Timeline.add("traducción IA: " + e); null }
+        if (ai == null) { res.aiState = AiTranslate.lastWhy.ifEmpty { "sin respuesta" }; notify(); return }
         lines.forEachIndexed { i, l -> if (ai.main[i].isNotEmpty()) l.tr = ai.main[i]; l.bg?.let { b -> b.tr = ai.bg[i].orEmpty().ifEmpty { b.tr } } }
         res.trSource = "IA · " + ai.provider
+        res.aiState = ""
         notify()
     }
 

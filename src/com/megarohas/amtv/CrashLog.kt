@@ -142,12 +142,62 @@ object CrashLog {
         }
     } catch (e: Throwable) { "" }
 
-    /** Readable names out of the native tombstone (library and function names). */
+    /**
+     * The crashing thread out of the native tombstone (a protobuf): its name, the signal and address, an abort
+     * message if any, and its top frames as library!function. The thread listed first is often not the one that
+     * crashed, so the one whose id is the tombstone's own tid is picked.
+     */
     private fun nativeHint(x: ApplicationExitInfo): String = try {
         val bytes = x.traceInputStream?.use { it.readBytes() } ?: ByteArray(0)
-        val words = Regex("[A-Za-z0-9_./:<>~-]{6,}").findAll(String(bytes, Charsets.ISO_8859_1)).map { it.value }
-            .filter { it.contains(".so") || it.contains("::") || it.startsWith("Java_") || it.contains("megarohas") || it.startsWith("SIG") }
-            .distinct().take(10).toList()
-        words.joinToString(" | ")
+        val top = Pb(bytes).fields()
+        val tid = top.firstOrNull { it.n == 6 }?.v?.toInt() ?: -1
+        val sig = top.firstOrNull { it.n == 10 }?.b?.let { Pb(it).fields() }
+        val sigName = sig?.firstOrNull { it.n == 2 }?.s() ?: ""
+        val codeName = sig?.firstOrNull { it.n == 4 }?.s() ?: ""
+        val fault = sig?.firstOrNull { it.n == 9 }?.v
+        val abort = top.firstOrNull { it.n == 14 }?.s().orEmpty()
+        var thread: List<Pb.F>? = null
+        for (e in top.filter { it.n == 16 }) {
+            val entry = Pb(e.b ?: continue).fields()
+            val key = entry.firstOrNull { it.n == 1 }?.v?.toInt()
+            val value = entry.firstOrNull { it.n == 2 }?.b ?: continue
+            if (key == tid || thread == null) thread = Pb(value).fields()
+            if (key == tid) break
+        }
+        val name = thread?.firstOrNull { it.n == 2 }?.s().orEmpty()
+        val frames = thread?.filter { it.n == 4 }?.mapNotNull { f ->
+            val fr = Pb(f.b ?: return@mapNotNull null).fields()
+            val file = fr.firstOrNull { it.n == 6 }?.s().orEmpty().substringAfterLast('/')
+            val fn = fr.firstOrNull { it.n == 4 }?.s().orEmpty()
+            val rel = fr.firstOrNull { it.n == 1 }?.v ?: 0L
+            if (file.isEmpty() && fn.isEmpty()) null else file + "!" + (fn.ifEmpty { "+0x" + java.lang.Long.toHexString(rel) })
+        }.orEmpty()
+        buildString {
+            append("hilo ").append(name.ifEmpty { "?" }).append(" · ").append(sigName).append(' ').append(codeName)
+            if (fault != null) append(" en 0x").append(java.lang.Long.toHexString(fault))
+            if (abort.isNotEmpty()) append(" · ").append(abort.take(120))
+            for (f in frames.take(8)) append("\n").append(f)
+        }
     } catch (e: Throwable) { "" }
+
+    /** Just enough protobuf reading for a tombstone: each field's number and its number or bytes. */
+    private class Pb(private val d: ByteArray) {
+        class F(val n: Int, val v: Long?, val b: ByteArray?) { fun s() = b?.toString(Charsets.UTF_8) }
+        private var i = 0
+        private fun varint(): Long { var r = 0L; var sh = 0; while (i < d.size) { val c = d[i++].toInt(); r = r or ((c and 0x7f).toLong() shl sh); if (c and 0x80 == 0) break; sh += 7 }; return r }
+        fun fields(): List<F> {
+            val out = ArrayList<F>()
+            while (i < d.size) {
+                val k = varint(); val n = (k ushr 3).toInt()
+                when ((k and 7).toInt()) {
+                    0 -> out.add(F(n, varint(), null))
+                    1 -> { i += 8 }
+                    2 -> { val len = varint().toInt(); if (len < 0 || i + len > d.size) return out; out.add(F(n, null, d.copyOfRange(i, i + len))); i += len }
+                    5 -> { i += 4 }
+                    else -> return out
+                }
+            }
+            return out
+        }
+    }
 }

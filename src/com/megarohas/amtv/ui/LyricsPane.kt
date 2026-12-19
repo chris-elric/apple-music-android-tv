@@ -135,8 +135,7 @@ class LyricsPane(
         // where the translation came from (Apple, Musixmatch, Google, or the AI and which one)
         trCred = credLine("").also { tv ->
             trShown = res.trSource
-            tv.text = if (res.trSource.isEmpty()) "" else t("Перевод") + ": " + res.trSource
-            tv.visibility = if (res.trSource.isEmpty()) GONE else VISIBLE
+            trLabel(tv, res.trSource, res.aiState)
             cred.addView(tv, LayoutParams(-1, -2).apply { topMargin = (u(26f) * .35f).roundToInt() })
         }
         if (cred.childCount > 0) addView(cred, LayoutParams(-1, -2).apply { topMargin = ui(30f); bottomMargin = ui(200f) })
@@ -153,7 +152,16 @@ class LyricsPane(
     private var trCred: TextView? = null
     private var trShown = ""
 
-    fun refresh(list: List<Lyrics.Line>, trSource: String = trShown) {
+    /** "Translation: Google · AI translating…" — the source, and the AI's state while it has none yet. */
+    private fun trLabel(tv: TextView, src: String, ai: String) {
+        val parts = ArrayList<String>()
+        if (src.isNotEmpty()) parts.add(t("Перевод") + ": " + src)
+        if (ai == "…") parts.add(t("ИИ переводит…")) else if (ai.isNotEmpty()) parts.add(t("ИИ недоступен") + " (" + ai + ")")
+        tv.text = parts.joinToString(" · ")
+        tv.visibility = if (parts.isEmpty()) GONE else VISIBLE
+    }
+
+    fun refresh(list: List<Lyrics.Line>, trSource: String = trShown, aiState: String = "") {
         if (list !== shownFor) return
         // a better translation replacing the first one (the AI's over Google's) fades in
         val swap = trShown.isNotEmpty() && trSource != trShown
@@ -162,7 +170,7 @@ class LyricsPane(
             if (swap) v.fadeExtras()
         }
         trShown = trSource
-        trCred?.let { tv -> tv.text = if (trSource.isEmpty()) "" else t("Перевод") + ": " + trSource; tv.visibility = if (trSource.isEmpty()) GONE else VISIBLE }
+        trCred?.let { trLabel(it, trSource, aiState) }
         if (!plainOnly) post { scrollTo(if (active >= 0) active else max(0, lines.indexOfFirst { it.s > pos() }), false) }
     }
 

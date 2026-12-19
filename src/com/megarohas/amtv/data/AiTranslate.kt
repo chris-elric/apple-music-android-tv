@@ -38,6 +38,9 @@ object AiTranslate {
     private const val VERSION = 1
 
     private val lock = Any()
+    /** What happened with each service the last time (shown with the credits when no translation came). */
+    @Volatile var lastWhy = ""
+    private var lastCode = ""
     private val restUntil = HashMap<String, Long>()
 
     private fun dir(): File? = try { File(com.megarohas.amtv.ui.Tv.act.filesDir, "aitr").apply { mkdirs() } } catch (e: Throwable) { null }
@@ -55,10 +58,13 @@ object AiTranslate {
             load(file, lines.size)?.let { return it }                       // done while this one waited
             val en = if (!lang.startsWith("en")) try { guide() } catch (e: Throwable) { null } else null
             val prompt = prompt(lines, r, lang, style, en)
+            val notes = ArrayList<String>()
             for (p in PROVIDERS) {
                 val id = p.url + "#" + p.model
-                if ((restUntil[id] ?: 0L) > System.currentTimeMillis()) continue
-                var answer = ask(p, prompt, id) ?: continue
+                val short = p.label.substringBefore(' ') + " " + p.model.substringBefore('-').take(12)
+                if ((restUntil[id] ?: 0L) > System.currentTimeMillis()) { notes.add("$short: en pausa"); continue }
+                var answer = ask(p, prompt, id)
+                if (answer == null) { notes.add("$short: $lastCode"); lastWhy = notes.joinToString(" · "); continue }
                 var out = parse(answer, lines)
                 var why = if (out == null) "rows" else check(out, lines, lang)
                 if (why == "dialect" && out != null) {
@@ -69,13 +75,19 @@ object AiTranslate {
                     if (fix != null) { answer = fix; out = parse(fix, lines); why = if (out == null) "rows" else check(out!!, lines, lang) }
                 }
                 com.megarohas.amtv.ui.Timeline.add("traducción IA: ${p.label} ${p.model} → ${why ?: "ok"}")
-                if (why != null || out == null) continue
+                if (why != null || out == null) { notes.add("$short: " + whyEs(why)); lastWhy = notes.joinToString(" · "); continue }
+                lastWhy = ""
                 val done = Out(out.first, out.second, p.label)
                 save(file, done)
                 return done
             }
             return null
         }
+    }
+
+    private fun whyEs(w: String?) = when (w) {
+        "rows" -> "faltan líneas"; "refused" -> "se negó"; "censored" -> "censuró"; "untranslated" -> "sin traducir"
+        "odd" -> "respuesta rara"; "dialect" -> "español de España"; else -> w ?: "?"
     }
 
     // ---------------------------------------------------------------- the request
@@ -143,11 +155,14 @@ object AiTranslate {
             c.setRequestProperty("User-Agent", "encore-tv/1.0")
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = c.responseCode
+            lastCode = "HTTP $code"
             if (code == 429 || code >= 500) { restUntil[id] = System.currentTimeMillis() + 90_000; return null }
             if (code >= 400) { restUntil[id] = System.currentTimeMillis() + 30 * 60_000; return null }   // gone or refused
+            lastCode = "vacía"
             val text = c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)
             JSONObject(text).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() }
         } catch (e: Exception) {
+            lastCode = if (e is java.net.SocketTimeoutException) "tardó demasiado" else "sin conexión (" + e.javaClass.simpleName + ")"
             restUntil[id] = System.currentTimeMillis() + 30_000
             null
         } finally { c?.disconnect() }
@@ -159,25 +174,25 @@ object AiTranslate {
     private val ROW = Regex("^\\s*\\**\\s*(\\d+)(b?)\\s*\\**\\s*[|｜]\\s*\\**\\s*(.*)$")
     private val MARK = Regex("^\\s*\\[(?:voice|voz)\\s*2]\\s*", RegexOption.IGNORE_CASE)
 
-    /** The rows, by line: main and background. Null when a row is missing, doubled or extra. */
+    /**
+     * The rows, by line: main and background. A few missing rows (at most one in ten) are left empty for the caller
+     * to fill with the first translation; more, or a number that is not a line, and the answer is not used.
+     */
     private fun parse(answer: String, lines: List<Lyrics.Line>): Pair<List<String>, Map<Int, String>>? {
         val main = HashMap<Int, String>(); val bg = HashMap<Int, String>()
         for (raw in answer.lines()) {
             val m = ROW.find(raw) ?: continue
             val n = m.groupValues[1].toIntOrNull()?.minus(1) ?: continue
-            val t = m.groupValues[3].replace(MARK, "").trim()
+            val t = m.groupValues[3].replace(MARK, "").trim().removeSuffix("**").trim()
             if (n !in lines.indices) return null
             val into = if (m.groupValues[2] == "b") bg else main
-            if (n in into) return null
-            into[n] = t
+            if (n !in into && t.isNotEmpty()) into[n] = t
         }
-        for ((i, l) in lines.withIndex()) {
-            if (l.body.isNotBlank() && main[i].isNullOrBlank()) return null
-            if (l.body.isBlank() && i in main) return null
-            if (!l.bg?.text.isNullOrBlank() && bg[i].isNullOrBlank()) return null
-        }
-        if (bg.keys.any { lines[it].bg?.text.isNullOrBlank() }) return null
-        return Pair(lines.indices.map { main[it].orEmpty() }, bg)
+        var want = 0; var missing = 0
+        for ((i, l) in lines.withIndex()) if (l.body.isNotBlank()) { want++; if (main[i].isNullOrBlank()) missing++ }
+        if (want == 0 || missing > maxOf(1, want / 10)) return null
+        bg.keys.removeAll { lines[it].bg?.text.isNullOrBlank() }
+        return Pair(lines.indices.map { if (lines[it].body.isBlank()) "" else main[it].orEmpty() }, bg)
     }
 
     private val REFUSAL = Regex("(?i)\\b(i can't|i cannot|i'm sorry|as an ai|lo siento|no puedo|no es posible)\\b|抱歉|无法|不能提供")
@@ -194,8 +209,9 @@ object AiTranslate {
             val src = l.body.trim(); val t = out.first[i]
             if (src.isEmpty()) continue
             n++
-            if (src.length > 12 && fold(src) == fold(t)) same++
-            if (t.length > src.length * 4 + 20 || (src.length > 20 && t.length * 5 < src.length)) odd++
+            if (src.length > 12 && t.isNotEmpty() && fold(src) == fold(t)) same++
+            val k = if (src.any { it.code >= 0x2E80 }) 10 else 4
+            if (t.isNotEmpty() && (t.length > src.length * k + 20 || (src.length > 20 && t.length * 5 < src.length))) odd++
         }
         if (n > 0 && same * 10 > n * 4) return "untranslated"
         if (n > 0 && odd * 10 > n * 3) return "odd"

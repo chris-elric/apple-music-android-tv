@@ -361,6 +361,7 @@ internal object Gpu {
         // groups to walk into: those holding a floating surface (it is left out) or a moving cover
         inside.clear()
         for (v in live) { var p = v.parent; while (p is View) { inside.add(p); if (p === root) break; p = p.parent } }
+        // groups holding a video surface are gone into too, so the surface itself can be left out (below)
         for (m in MotionView.all()) if (m.isAttachedToWindow && m.isShown) {
             var p = m.parent
             while (p is View) { inside.add(p); if (p === root) break; p = p.parent }
@@ -425,7 +426,7 @@ internal object Gpu {
                 if (v.alpha < 1f) rc.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
                 val mask = v as? GlassMask
                 if (mask != null) rc.saveLayer(0f, 0f, v.width.toFloat(), v.height.toFloat(), null)
-                v.draw(rc)                                          // its children by reference: cheap
+                drawTree(v, rc)
                 mask?.glassMask(rc, v.width, v.height)
                 rc.restoreToCount(save)
             }
@@ -439,6 +440,32 @@ internal object Gpu {
 
     /** Counts screens shown: a surface drawn since the last one is on the screen up now. */
     var showGen = 0
+
+    /** [v] and what it holds, drawn into a picture, except video surfaces (see walk). */
+    private fun drawTree(v: View, rc: Canvas) {
+        if (v is android.view.TextureView) return
+        if (v !is android.view.ViewGroup || !holdsVideo(v)) { v.draw(rc); return }
+        v.background?.draw(rc)
+        for (i in 0 until v.childCount) {
+            val k = v.getChildAt(i)
+            if (k.visibility != View.VISIBLE || k.alpha <= 0f) continue
+            val save = rc.save()
+            rc.translate((k.left - v.scrollX).toFloat(), (k.top - v.scrollY).toFloat())
+            if (!k.matrix.isIdentity) rc.concat(k.matrix)
+            if (k.alpha < 1f) rc.saveLayerAlpha(0f, 0f, k.width.toFloat(), k.height.toFloat(), (k.alpha * 255).toInt())
+            drawTree(k, rc)
+            rc.restoreToCount(save)
+        }
+    }
+
+    private fun holdsVideo(g: android.view.ViewGroup): Boolean {
+        for (i in 0 until g.childCount) {
+            val k = g.getChildAt(i)
+            if (k is android.view.TextureView) return true
+            if (k is android.view.ViewGroup && holdsVideo(k)) return true
+        }
+        return false
+    }
 
     /** A transition ended: surfaces draw their part once more where they now are. */
     fun settle() {
@@ -485,8 +512,10 @@ internal object Gpu {
             if (!m.isIdentity) rc.concat(m)
             if (v.alpha < 1f) rc.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
         }
-        if (v is MotionView) {
-            v.draw(rc)
+        if (v is android.view.TextureView) {
+            // a video surface is never put in a picture: its frames live in a layer the video owns, and once that
+            // layer is freed (the video ends, its page closes) a picture still pointing at it crashes the drawing
+            // thread. What lies under it (the cover) shows through instead.
         } else if (v is android.view.ViewGroup && (isRoot || v in inside || walkInto(v))) {
             val mask = v as? GlassMask
             if (mask != null) rc.saveLayer(0f, 0f, v.width.toFloat(), v.height.toFloat(), null)
