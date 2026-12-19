@@ -627,7 +627,7 @@ class MainActivity : Activity() {
     override fun onPause() { super.onPause(); CookieManager.getInstance().flush() }
 
     override fun onDestroy() {
-        unregisterReceiver(dreams)
+        try { unregisterReceiver(dreams) } catch (ignored: IllegalArgumentException) {}   // never registered (an early return)
         (getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager).removeAccessibilityStateChangeListener(a11yChanged)
         if (cursor.isAttachedToWindow) windowManager.removeViewImmediate(cursor)
         for (p in popups) p.destroy()

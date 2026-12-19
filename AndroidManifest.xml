@@ -21,14 +21,14 @@
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
 
-        <!-- configChanges: a remote or keyboard (dis)connecting must not recreate
-             the activity, that would tear down the WebView and stop the music. -->
+        <!-- configChanges: a remote or keyboard (dis)connecting, or the TV switching its picture mode (HDR on a
+             video: colorMode), must not recreate the activity: that tore everything down and closed the app. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|colorMode|layoutDirection|locale|mcc|mnc|touchscreen"
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
