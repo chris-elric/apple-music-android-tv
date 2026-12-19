@@ -358,9 +358,11 @@ internal object Gpu {
             return
         }
         lastRec = now
-        // groups to walk into: those holding a floating surface (it is left out) or a moving cover
+        // groups to walk into: those holding a floating surface (it is left out) or a moving cover. Every floating
+        // surface on a shown screen counts, also one scrolled off or faded out: a group drawn whole would bring in
+        // its drawing, which points at this very picture — a loop that overflowed the drawing thread's stack.
         inside.clear()
-        for (v in live) { var p = v.parent; while (p is View) { inside.add(p); if (p === root) break; p = p.parent } }
+        Glass.floats.each { v -> if (v.isAttachedToWindow && v.isShown) { var p = v.parent; while (p is View) { inside.add(p); if (p === root) break; p = p.parent } } }
         // groups holding a video surface are gone into too, so the surface itself can be left out (below)
         for (m in MotionView.all()) if (m.isAttachedToWindow && m.isShown) {
             var p = m.parent
@@ -441,9 +443,9 @@ internal object Gpu {
     /** Counts screens shown: a surface drawn since the last one is on the screen up now. */
     var showGen = 0
 
-    /** [v] and what it holds, drawn into a picture, except video surfaces (see walk). */
+    /** [v] and what it holds, drawn into a picture, except video surfaces and glass surfaces (see walk). */
     private fun drawTree(v: View, rc: Canvas) {
-        if (v is android.view.TextureView) return
+        if (v is android.view.TextureView || glassOf(v) != null) return
         if (v !is android.view.ViewGroup || !holdsVideo(v)) { v.draw(rc); return }
         v.background?.draw(rc)
         for (i in 0 until v.childCount) {
@@ -461,7 +463,7 @@ internal object Gpu {
     private fun holdsVideo(g: android.view.ViewGroup): Boolean {
         for (i in 0 until g.childCount) {
             val k = g.getChildAt(i)
-            if (k is android.view.TextureView) return true
+            if (k is android.view.TextureView || glassOf(k) != null) return true
             if (k is android.view.ViewGroup && holdsVideo(k)) return true
         }
         return false

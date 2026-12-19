@@ -61,7 +61,7 @@ object AiTranslate {
             val notes = ArrayList<String>()
             for (p in PROVIDERS) {
                 val id = p.url + "#" + p.model
-                val short = p.label.substringBefore(' ') + " " + p.model.substringBefore('-').take(12)
+                val short = p.model.removePrefix("Index-Translate-").substringBefore("-Instruct")
                 if ((restUntil[id] ?: 0L) > System.currentTimeMillis()) { notes.add("$short: en pausa"); continue }
                 var answer = ask(p, prompt, id)
                 if (answer == null) { notes.add("$short: $lastCode"); lastWhy = notes.joinToString(" · "); continue }
@@ -77,7 +77,8 @@ object AiTranslate {
                 com.megarohas.amtv.ui.Timeline.add("traducción IA: ${p.label} ${p.model} → ${why ?: "ok"}")
                 if (why != null || out == null) { notes.add("$short: " + whyEs(why)); lastWhy = notes.joinToString(" · "); continue }
                 lastWhy = ""
-                val done = Out(out.first, out.second, p.label)
+                // the services that failed before this one, told with it ("9B (35B: too slow)")
+                val done = Out(out.first, out.second, p.label + if (notes.isEmpty()) "" else " (" + notes.joinToString(" · ") + ")")
                 save(file, done)
                 return done
             }
@@ -148,7 +149,7 @@ object AiTranslate {
             c = URL(p.url).openConnection() as HttpURLConnection
             c.requestMethod = "POST"
             c.connectTimeout = 8000
-            c.readTimeout = 90_000
+            c.readTimeout = if (p.url == BILI) 150_000 else 90_000           // the big model writes a whole song
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
             c.setRequestProperty("Accept", "application/json")

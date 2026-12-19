@@ -268,10 +268,12 @@ class MainActivity : Activity() {
     private fun closePage() {
         pageFor = ""
         showSite(false)
-        for (p in popups) { pages.removeView(p); p.destroy() }
+        // a page torn down while it still works crashes inside the WebView: stopped and blanked first, destroyed later
+        val gone = popups.toList() + listOfNotNull(web)
         popups.clear()
-        web?.let { pages.removeView(it); it.destroy() }
         web = null
+        for (w in gone) { try { w.stopLoading(); w.loadUrl("about:blank"); w.onPause() } catch (e: Exception) {} ; pages.removeView(w) }
+        pages.postDelayed({ for (w in gone) try { w.destroy() } catch (e: Exception) {} }, 1500)
         pages.visibility = View.GONE
         CookieManager.getInstance().flush()
         Timeline.add("página: cerrada")

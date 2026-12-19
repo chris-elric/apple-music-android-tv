@@ -199,6 +199,12 @@ jobs:
             curl -s -m 90 -w '\nHTTP %{http_code} %{time_total}s\n' -H 'Content-Type: application/json' -H 'User-Agent: encore-tv/1.0' -d "$body" "$1" | jq -r '.choices[0].message.content // .' 2>/dev/null | head -c 1500 >> ai.txt || true
             echo >> ai.txt
           done
+          # a whole song's length (40 invented lines): how long the big model takes
+          L=""; for n in $(seq 1 40); do L="$L$n| The streetlights hum a tune I almost know, number $n\n"; done
+          body=$(jq -n --arg p "$(printf "Translate the lyrics of a song into Spanish (Mexico).\n\n【源文】\n${L}\n【硬性要求】\n1. Output only the translated rows with the same numbers.")" '{model:"Index-Translate-35B-A3B",temperature:0.2,max_tokens:6000,messages:[{role:"user",content:$p}]}')
+          echo "== 35B, 40 lines" >> ai.txt
+          curl -s -m 200 -o long.json -w 'HTTP %{http_code} %{time_total}s\n' -H 'Content-Type: application/json' -d "$body" https://index-translate.bilibili.com/v1/chat/completions >> ai.txt || true
+          jq -r '.choices[0].message.content // .' long.json 2>/dev/null | head -c 600 >> ai.txt || true
           cat ai.txt
       - name: Publish the screenshots
         env:
