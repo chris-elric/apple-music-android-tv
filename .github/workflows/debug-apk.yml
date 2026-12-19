@@ -206,6 +206,7 @@ jobs:
           echo "== 35B, 10 of 40 lines (a part, as the app asks)" >> ai.txt
           curl -s -m 200 -o long.json -w 'HTTP %{http_code} %{time_total}s\n' -H 'Content-Type: application/json' -d "$body" https://index-translate.bilibili.com/v1/chat/completions >> ai.txt || true
           jq -r '.choices[0].message.content // .' long.json 2>/dev/null | head -c 600 >> ai.txt || true
+          echo >> ai.txt; python3 tools/ai_probe.py "My Chemical Romance" "The World Is Ugly" >> ai.txt 2>&1 || true
           cat ai.txt
       - name: Publish the screenshots
         env:
