@@ -798,6 +798,9 @@ class TintView(c: Activity) : View(c) {
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 700
             addUpdateListener { v -> val f = v.animatedFraction; top.alpha = from + (1 - from) * f; old.alpha = oldFrom * (1 - f); Tv.backdropGen++; invalidate(); Glass.refresh() }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { Tv.backdropGen++; invalidate(); Glass.refresh() }
+            })
             start()
         }
     }

@@ -259,6 +259,7 @@ internal object Gpu {
     var drawLog = 0
     private var sceneSig = 0L
     private var sceneShape = 0L
+    private var liveBackdrop = -1
     private var sceneLive = false
     private val sm = android.graphics.Matrix()
     private val mv = FloatArray(9)
@@ -350,7 +351,7 @@ internal object Gpu {
         val now = android.os.SystemClock.uptimeMillis()
         // while a screen moves in, a new picture at most every 120 ms (only the area around the bar: light work)
         val gap = if (Tv.moving) 120L else MIN_GAP
-        if (Tv.moving) moved = false
+        if (Tv.backdropGen != liveBackdrop) { liveBackdrop = Tv.backdropGen; moved = true }
         if (!moved && now - lastRec < gap) {
             // not yet: one more picture once the gap is over, so the last change is never left out
             if (!trailing) { trailing = true; root.postOnAnimationDelayed({ trailing = false; root.invalidate() }, gap - (now - lastRec)) }
@@ -519,7 +520,7 @@ interface GlassMask { fun glassMask(c: Canvas, w: Int, h: Int) }
  * 1 px top highlight ([highlight], the page's `inset 0 1px 0`). Rounded like it.
  */
 /** The light white a glass surface adds over a playing video. */
-private val VIDEO_WASH = Theme.white(.10f)
+private val VIDEO_WASH = Theme.white(.05f)
 
 class GlassDrawable(
     private val host: View,

@@ -27,8 +27,8 @@ object Perf {
             val now = android.os.SystemClock.uptimeMillis()
             if (now - at >= 2000) {
                 val g = if (glassN > 0) glassNs / 1e6 / glassN else 0.0
-                text = String.format(java.util.Locale.US, "%d fps · hilo %.1f ms (máx %.0f) · cuadro %.1f ms · %d lentos · cristal %.1f ms",
-                    (n * 1000L / maxOf(1L, now - at)), ui / 1e6 / maxOf(1, n), uiMax / 1e6, tot / 1e6 / maxOf(1, n), slow, g)
+                text = String.format(java.util.Locale.US, "%d fps · hilo %.1f ms (máx %.0f) · cuadro %.1f ms · %d lentos · cristal %s %.1f ms",
+                    (n * 1000L / maxOf(1L, now - at)), ui / 1e6 / maxOf(1, n), uiMax / 1e6, tot / 1e6 / maxOf(1, n), slow, if (Gpu.ok) "GPU" else "CPU", g)
                 n = 0; ui = 0; uiMax = 0; tot = 0; slow = 0; at = now; glassNs = 0; glassN = 0
             }
         }, Handler(Looper.getMainLooper()))
