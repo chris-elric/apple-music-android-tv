@@ -838,7 +838,7 @@ class TintView(c: Activity) : View(c) {
 
 
 /** See Tv.topFade: the backdrop, solid under the tab bar and fading out below it, drawn once into a layer. */
-class TopFade(c: Context) : View(c) {
+class TopFade(c: android.content.Context) : View(c) {
     private val mask = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
     init { setLayerType(LAYER_TYPE_HARDWARE, null) }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {

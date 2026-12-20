@@ -216,7 +216,8 @@ object ArtLoader {
             if (cached != null) { it.remove(); v.wanted = false; v.show(cached, false); continue }
             // a picture that failed waits its turn (asking again every scan hammered the server, which then
             // refused every picture: the coloured squares after a while)
-            failed[v.url]?.let { (at, _) -> if (at > SystemClock.uptimeMillis()) continue }
+            val f = failed[v.url]
+            if (f != null && f.first > SystemClock.uptimeMillis()) continue
             val dx = (x - W / 2) / W; val dy = (y - H / 2) / H
             near.add(v to (dx * dx + dy * dy))
         }
