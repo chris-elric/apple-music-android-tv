@@ -48,8 +48,8 @@ object Images {
                     f.readBytes()
                 } else {
                     NativeCache.get(url, 20L shl 20).also { b ->
-                        f.writeBytes(b)
-                        if (++writes % 50 == 0) NativeCache.trim(dir, "", 120L shl 20)
+                        // a full disk must not cost the picture: it is shown anyway, just not kept
+                        try { f.writeBytes(b); if (++writes % 50 == 0) NativeCache.trim(dir, "", 120L shl 20) } catch (e: Exception) { f.delete() }
                     }
                 }
                 var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {

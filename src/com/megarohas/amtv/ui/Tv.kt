@@ -64,17 +64,17 @@ class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
         if (y == pageY) return
         pageY = y
         yAnim?.cancel()
-        if (!animate) { page.translationY = -y; return }
+        if (!animate) { page.translationY = -y; Tv.pageMoved(this); return }
         yAnim = ValueAnimator.ofFloat(page.translationY, -y).apply {
             duration = 250
             interpolator = DecelerateInterpolator(1.4f)
-            addUpdateListener { page.translationY = it.animatedValue as Float }
+            addUpdateListener { page.translationY = it.animatedValue as Float; Tv.pageMoved(this@Screen) }
             start()
         }
     }
 
     /** T.scrollTop */
-    fun scrollTop() { yAnim?.cancel(); pageY = 0f; page.translationY = 0f }
+    fun scrollTop() { yAnim?.cancel(); pageY = 0f; page.translationY = 0f; Tv.pageMoved(this) }
 
     /** Replaces the page's content. */
     fun setContent(views: List<View>) {
@@ -98,6 +98,25 @@ object Tv {
 
     /** The colour backdrop, for the glass picture. */
     fun drawBackdrop(cv: Canvas) { if (tintView.visibility == View.VISIBLE && tintView.width > 0) tintView.draw(cv) }
+
+    /** The colour backdrop drew differently: the glass scene and the top fade follow. */
+    fun backdropChanged() { backdropGen++; if (::topFade.isInitialized) topFade.invalidate() }
+
+    /**
+     * The band under the tab bar where a scrolled page disappears (the web page's scroller faded out there): the
+     * backdrop itself drawn over the content, solid behind the bar and fading out below it. Shown once the page is
+     * scrolled, so nothing at the top of a page is covered.
+     */
+    private lateinit var topFade: TopFade
+
+    fun pageMoved(s: Screen) { if (s === shownScreen) fadeFor(s) }
+
+    private fun fadeFor(s: Screen) {
+        if (!::topFade.isInitialized) return
+        val a = if (s.name == "now" || s.name == "video") 0f else (-s.page.translationY / Theme.dp(40f)).coerceIn(0f, 1f)
+        topFade.alpha = a
+        topFade.visibility = if (a > 0f) View.VISIBLE else View.INVISIBLE
+    }
     private lateinit var tintView: TintView
     private lateinit var nav: NavBar
     lateinit var stage: FrameLayout
@@ -137,6 +156,8 @@ object Tv {
         busyView = BusySpinner(a, 64, true)
         root.addView(tintView, FrameLayout.LayoutParams(-1, -1))
         root.addView(stage, FrameLayout.LayoutParams(-1, -1))
+        topFade = TopFade(act).apply { visibility = View.INVISIBLE }
+        root.addView(topFade, FrameLayout.LayoutParams(-1, Theme.dp(104)))
         root.addView(nav, FrameLayout.LayoutParams(-1, Theme.dp(64)))
         // toast (bottom 36, centred)
         Theme.text(toastView, 15f, 400, Theme.TEXT)
@@ -424,6 +445,7 @@ object Tv {
         s.el.visibility = View.VISIBLE
         rest(s.el)
         backdropVisible(s.name != "video")
+        fadeFor(s)
         tint(s.tint ?: s.focusEl?.tint ?: "#2c3048")
         if (prev != null && tr != Tr.NONE) {
             // Back: the page leaving stays on top while it goes; otherwise the new one comes in over the old
@@ -797,19 +819,35 @@ class TintView(c: Activity) : View(c) {
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 700
-            addUpdateListener { v -> val f = v.animatedFraction; top.alpha = from + (1 - from) * f; old.alpha = oldFrom * (1 - f); Tv.backdropGen++; invalidate(); Glass.refresh() }
+            addUpdateListener { v -> val f = v.animatedFraction; top.alpha = from + (1 - from) * f; old.alpha = oldFrom * (1 - f); Tv.backdropChanged(); invalidate(); Glass.refresh() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(a: android.animation.Animator) { Tv.backdropGen++; invalidate(); Glass.refresh() }
+                override fun onAnimationEnd(a: android.animation.Animator) { Tv.backdropChanged(); invalidate(); Glass.refresh() }
             })
             start()
         }
     }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { for (l in layers) l.shade(w, h); Tv.backdropGen++ }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { for (l in layers) l.shade(w, h); Tv.backdropChanged() }
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Theme.BASE)
         layers[i xor 1].draw(canvas)
         layers[i].draw(canvas)
+    }
+}
+
+
+/** See Tv.topFade: the backdrop, solid under the tab bar and fading out below it, drawn once into a layer. */
+class TopFade(c: Context) : View(c) {
+    private val mask = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
+    init { setLayerType(LAYER_TYPE_HARDWARE, null) }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        mask.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(android.graphics.Color.BLACK, android.graphics.Color.BLACK, 0), floatArrayOf(0f, .55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+    }
+    override fun onDraw(c: Canvas) {
+        c.save(); c.clipRect(0, 0, width, height)
+        Tv.drawBackdrop(c)
+        c.restore()
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mask)
     }
 }

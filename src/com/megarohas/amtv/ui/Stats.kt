@@ -129,6 +129,7 @@ object Stats {
         run {
             val rt = Runtime.getRuntime(); val mb = 1024 * 1024
             row(sb, "Memoria", "Java ${(rt.totalMemory() - rt.freeMemory()) / mb}/${rt.maxMemory() / mb} MB · nativa ${android.os.Debug.getNativeHeapAllocatedSize() / mb} MB")
+            row(sb, "Imágenes", "cargando ${ArtLoader.loading} · fallidas ${ArtLoader.failures}" + if (ArtLoader.lastError.isNotEmpty()) " (${ArtLoader.lastError})" else "")
         }
         val it = Playback.item
         if (e == null) {

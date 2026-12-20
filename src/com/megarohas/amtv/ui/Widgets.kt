@@ -163,6 +163,11 @@ object ArtLoader {
     private var lastScan = 0L
     private var scanQueued = false
     private val loc = IntArray(2)
+    /** Pictures that failed: not asked again before their time (each failure waits longer, up to a minute). */
+    private val failed = HashMap<String, Pair<Long, Int>>()
+    @Volatile var failures = 0
+    @Volatile var lastError = ""
+    @Volatile var loading = 0
     /** True while a screen transition runs (Tv). */
     var hold = false
         set(v) { field = v; if (!v) flush() }
@@ -209,6 +214,9 @@ object ArtLoader {
             if (x < -W * .6f || x > W * 1.6f || y < -H * .6f || y > H * 1.6f) continue
             val cached = Images.cachedArt(v.url)
             if (cached != null) { it.remove(); v.wanted = false; v.show(cached, false); continue }
+            // a picture that failed waits its turn (asking again every scan hammered the server, which then
+            // refused every picture: the coloured squares after a while)
+            failed[v.url]?.let { (at, _) -> if (at > SystemClock.uptimeMillis()) continue }
             val dx = (x - W / 2) / W; val dy = (y - H / 2) / H
             near.add(v to (dx * dx + dy * dy))
         }
@@ -216,11 +224,22 @@ object ArtLoader {
         for ((v, _) in near) {
             waiting.remove(v); v.wanted = false
             val u = v.url
+            loading++
             Images.loadArt(u).then { b ->
+                loading--
+                failed.remove(u)
                 if (v.url != u) return@then
                 if (hold) arrived.add(v to b)
                 else v.show(b, v.isShown && onScreen(v))
-            }.catch { if (v.url == u) { v.wanted = true; if (v.isAttachedToWindow) waiting.add(v) } }
+            }.catch { e ->
+                loading--
+                failures++
+                lastError = (e.message ?: e.javaClass.simpleName).take(60)
+                val n = (failed[u]?.second ?: 0) + 1
+                failed[u] = Pair(SystemClock.uptimeMillis() + minOf(60_000L, 2_000L shl minOf(n, 5)), n)
+                if (failed.size > 2000) failed.clear()
+                if (v.url == u) { v.wanted = true; if (v.isAttachedToWindow) waiting.add(v) }
+            }
         }
     }
 

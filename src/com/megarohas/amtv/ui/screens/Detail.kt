@@ -68,6 +68,12 @@ object Detail {
             // the page's own left edge cuts what slides out of a shelf (the web page's column had overflow hidden):
             // a card scrolled past it no longer lands on the cover
             s.page.clipBounds = android.graphics.Rect(-dp(8), -1_000_000, 1_000_000, 1_000_000)
+            // and each shelf on it is cut where its first card begins (less the gap), so a card slid past is gone
+            // instead of peeking into the margin
+            s.page.setOnHierarchyChangeListener(object : android.view.ViewGroup.OnHierarchyChangeListener {
+                override fun onChildViewAdded(parent: View?, child: View?) { if (child is com.megarohas.amtv.ui.ShelfRow) child.clipBounds = android.graphics.Rect(dp(34), -100_000, 100_000, 100_000) }
+                override fun onChildViewRemoved(parent: View?, child: View?) {}
+            })
             s.page.setPadding(0, s.page.paddingTop, dp(48), s.page.paddingBottom)
             setNotes(x, x.a)
         }
