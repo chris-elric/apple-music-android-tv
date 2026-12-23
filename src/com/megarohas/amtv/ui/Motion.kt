@@ -297,11 +297,22 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         fun suspendAll() { for (v in live.all()) v.suspend() }
         fun resumeAll() { for (v in live.all()) v.resume() }
 
+        /** For the statistics: covers that exist, those holding a player (a video decoder each), paused, failed. */
+        @Volatile var lastError = ""
+        fun census(): String {
+            var n = 0; var players = 0; var paused = 0; var susp = 0
+            for (v in live.all()) { n++; if (v.mp != null) players++; if (v.held) paused++; if (v.suspended) susp++ }
+            return "$n · con reproductor $players · en pausa $paused · por video $susp" + if (lastError.isNotEmpty()) " · último error $lastError" else ""
+        }
+
         /** Every animated cover there is (the glass picture leaves them out). */
         fun all(): List<View> = live.all()
     }
 
-    private var mp: MediaPlayer? = null
+    internal var mp: MediaPlayer? = null
+        private set
+    internal var held = false
+        private set
     private var path: String? = null
     private var surface: Surface? = null
     var onPlaying: (() -> Unit)? = null
@@ -309,7 +320,8 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     var fadeMs = 600L
     private var vw = 0; private var vh = 0
     private var stopped = false
-    private var suspended = false
+    internal var suspended = false
+        private set
 
     fun suspend() {
         if (stopped || suspended || path == null) return
@@ -370,10 +382,10 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
                     }
                     false
                 }
-                setOnErrorListener { _, what, extra -> Timeline.add("portada ($place): error del reproductor $what/$extra"); fail(); true }
+                setOnErrorListener { _, what, extra -> lastError = "$what/$extra"; Timeline.add("portada ($place): error del reproductor $what/$extra"); fail(); true }
                 prepareAsync()
             }
-        } catch (e: Exception) { Timeline.add("portada ($place): no arrancó: ${e.javaClass.simpleName} ${e.message ?: ""}".take(120)); fail() }
+        } catch (e: Exception) { lastError = e.javaClass.simpleName; Timeline.add("portada ($place): no arrancó: ${e.javaClass.simpleName} ${e.message ?: ""}".take(120)); fail() }
     }
 
     private var retries = 0
@@ -418,7 +430,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null }
 
     /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
-    fun hold(on: Boolean) { try { mp?.let { if (on) { if (it.isPlaying) it.pause() } else if (!it.isPlaying) it.start() } } catch (e: Exception) {} }
+    fun hold(on: Boolean) { held = on; try { mp?.let { if (on) { if (it.isPlaying) it.pause() } else if (!it.isPlaying) it.start() } } catch (e: Exception) {} }
 
     /**
      * The video's own colour, as "#rrggbb", once it shows: the backdrop then follows the moving picture instead of
