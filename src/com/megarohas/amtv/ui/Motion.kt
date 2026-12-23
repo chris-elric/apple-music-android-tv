@@ -407,7 +407,9 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
             })
             val uri = if (p.startsWith("/")) android.net.Uri.fromFile(java.io.File(p)) else android.net.Uri.parse(p)
             x.setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
-            if (resumeAt > 0) { x.seekTo(resumeAt); resumeAt = 0 }
+            // back on screen it starts from the clip's beginning: started part-way (a seek), the box's decoder drew
+            // broken blocks over the picture that stayed through every loop until the player was made anew
+            resumeAt = 0
             x.playWhenReady = true
             x.prepare()
             xp = x

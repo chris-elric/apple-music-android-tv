@@ -108,7 +108,8 @@ object Tv {
 
     private fun fadeFor(s: Screen) {
         if (!::topFade.isInitialized) return
-        val a = if (s.name == "now" || s.name == "video") 0f else (-s.page.translationY / Theme.dp(40f)).coerceIn(0f, 1f)
+        // (none on an artist's page: its rows run right up to the edge, as asked)
+        val a = if (s.name == "now" || s.name == "video" || s.name == "artist") 0f else (-s.page.translationY / Theme.dp(40f)).coerceIn(0f, 1f)
         topFade.alpha = a
         topFade.visibility = if (a > 0f) View.VISIBLE else View.INVISIBLE
     }
