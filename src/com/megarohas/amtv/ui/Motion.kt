@@ -370,6 +370,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     private fun start() {
         val p = path ?: return
         val st = surfaceTexture ?: return
+        if (held) return                                        // its screen is hidden: it starts when shown (hold)
         release()
         try {
             val s = Surface(st).also { surface = it }
@@ -403,7 +404,8 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
             })
             val uri = if (p.startsWith("/")) android.net.Uri.fromFile(java.io.File(p)) else android.net.Uri.parse(p)
             x.setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
-            x.playWhenReady = !held
+            if (resumeAt > 0) { x.seekTo(resumeAt); resumeAt = 0 }
+            x.playWhenReady = true
             x.prepare()
             xp = x
         } catch (e: Throwable) { lastError = e.javaClass.simpleName; Timeline.add("portada ($place): no arrancó: ${e.javaClass.simpleName} ${e.message ?: ""}".take(120)); fail() }
@@ -451,9 +453,25 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
 
     fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null }
 
-    /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
-    /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
-    fun hold(on: Boolean) { held = on; try { xp?.playWhenReady = !on } catch (e: Exception) {} }
+    /**
+     * Its screen hidden (another tab over a still open artist page): the player is let go entirely — a paused
+     * player keeps its video decoder, and the box has too few for every other cover to start — and where it was is
+     * kept; shown again, it starts over from there and fades in over the still.
+     */
+    fun hold(on: Boolean) {
+        if (held == on) return
+        held = on
+        if (on) {
+            val x = xp ?: return
+            resumeAt = try { x.currentPosition } catch (e: Exception) { 0L }
+            Timeline.add("portada ($place): suelta su decodificador (pantalla oculta)")
+            release(); animate().cancel(); alpha = 0f
+        } else if (!stopped && !suspended && path != null && isAvailable && xp == null) {
+            Timeline.add("portada ($place): vuelve (pantalla a la vista)")
+            start()
+        }
+    }
+    private var resumeAt = 0L
 
     /**
      * The video's own colour, as "#rrggbb", once it shows: the backdrop then follows the moving picture instead of

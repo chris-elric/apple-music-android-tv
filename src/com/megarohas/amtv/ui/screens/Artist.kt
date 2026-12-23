@@ -449,6 +449,38 @@ object Artist {
             Pair(art, from)
         }.then { (art, from) ->
             if (art == null) { Timeline.add("artista $name: sin logotipo ($from)"); return@then }
+            val tries = triesFor(art)
+            logos.request(art.optString("url"), tries) { r ->
+                val src = r.optString("src").takeIf { !r.isNull("src") && it.isNotEmpty() }
+                Timeline.add("artista $name: logotipo de $from " + if (src != null) "mostrado (${r.optString("note")})" else "no mostrado: ${r.optString("note")}")
+                if (src == null) return@request
+                val f = logos.file(src)
+                val bmp = try {
+                    if (f != null) BitmapFactory.decodeFile(f.path)
+                    else NativeCache.get(src, 16L shl 20).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                } catch (e: Exception) { null } ?: return@request
+                Async.main { if (!s.closed) hero.showLogo(bmp) }
+            }
+        }
+    }
+
+    /** Developer bench: the public page's logo through the same steps, and the page's motion portrait. */
+    internal fun debugLogo(id: String, store: String, done: (String) -> Unit) {
+        val logos = Logos.shared ?: return done("sin Logos")
+        Task.run { page("https://music.apple.com/$store/artist/$id") }.then { html ->
+            val art = logoFromPage(html)
+            val motion = com.megarohas.amtv.ui.Motion.motionFromHtml(html)
+            val head = "página ${html.length / 1024} KB · logotipo " + (art?.optString("url")?.takeLast(60) ?: "no") + " · video " + (motion?.takeLast(50) ?: "no")
+            if (art == null) { done(head); return@then }
+            logos.request(art.optString("url"), triesFor(art)) { r ->
+                val src = r.optString("src").takeIf { !r.isNull("src") && it.isNotEmpty() }
+                val bmp = src?.let { sr -> try { logos.file(sr)?.let { BitmapFactory.decodeFile(it.path) } ?: NativeCache.get(sr, 16L shl 20).let { BitmapFactory.decodeByteArray(it, 0, it.size) } } catch (e: Exception) { null } }
+                done(head + " → " + (if (src != null) "mostrado" else "NO mostrado") + " · imagen " + (bmp?.let { "${it.width}x${it.height}" } ?: "ninguna") + " · " + r.optString("note"))
+            }
+        }
+    }
+
+    private fun triesFor(art: JSONObject): JSONArray {
             val tries = JSONArray()
             fun add(label: String, url: String?) {
                 if (url == null) return
@@ -465,18 +497,7 @@ object Artist {
                 add("original-us", "https://a5.mzstatic.com/us/r1000/0/" + it.groupValues[1])
                 add("original", "https://a1.mzstatic.com/r1000/0/" + it.groupValues[1])
             }
-            logos.request(art.optString("url"), tries) { r ->
-                val src = r.optString("src").takeIf { !r.isNull("src") && it.isNotEmpty() }
-                Timeline.add("artista $name: logotipo de $from " + if (src != null) "mostrado (${r.optString("note")})" else "no mostrado: ${r.optString("note")}")
-                if (src == null) return@request
-                val f = logos.file(src)
-                val bmp = try {
-                    if (f != null) BitmapFactory.decodeFile(f.path)
-                    else NativeCache.get(src, 16L shl 20).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                } catch (e: Exception) { null } ?: return@request
-                Async.main { if (!s.closed) hero.showLogo(bmp) }
-            }
-        }
+            return tries
     }
 
     fun register() {

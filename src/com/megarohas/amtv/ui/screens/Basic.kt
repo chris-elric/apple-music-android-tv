@@ -178,6 +178,12 @@ object Basic {
                 val l = com.megarohas.amtv.ui.Timeline.list.filter { it.contains("portada") || it.contains("artista") }.takeLast(12)
                 Tv.menu(t("Диагностика обложек"), l.ifEmpty { empty() }.map { Tv.MenuItem(it) {} })
             }
+            item("Último cierre de la app", "El informe completo del último cierre inesperado") {
+                val txt = com.megarohas.amtv.CrashLog.full(Tv.act) ?: "Sin cierres registrados"
+                val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
+                for (l in txt.lines()) body.addView(label(l, 13f, 400, Theme.white(.85f), 3).apply { setPadding(0, dp(3), 0, dp(3)) })
+                Tv.sheet(com.megarohas.amtv.ui.SheetView("Último cierre de la app", "encore", null, body))
+            }
             item(t("Хронология запуска"), t("Шаги первого запуска и подвисания интерфейса")) {
                 val lines = com.megarohas.amtv.ui.Timeline.list.toList().ifEmpty { empty() }
                 val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }

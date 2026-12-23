@@ -91,6 +91,10 @@ object CrashLog {
      * main thread was stuck), Android closing it, or — when Android recorded nothing — that it vanished while on
      * screen, with the last black-box line (memory at that moment).
      */
+    /** The last report in full (the notice shows only its first lines): Settings → developers → last close. */
+    private fun keepFull(c: Context, t: String) { try { File(c.filesDir, "lastcrash-full.txt").writeText(java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(java.util.Date()) + "\n" + t) } catch (e: Throwable) {} }
+    fun full(c: Context): String? = try { File(c.filesDir, "lastcrash-full.txt").takeIf { it.isFile }?.readText() } catch (e: Throwable) { null }
+
     fun take(c: Context): String? {
         val f = file(c)
         val stack = if (f.isFile) f.readText().also { f.delete() } else null
@@ -98,7 +102,7 @@ object CrashLog {
         val wasOnScreen = beat?.getOrNull(1) == "1"
         val beatAt = beat?.getOrNull(0)?.toLongOrNull() ?: 0L
         val last = beat?.let { b -> "Último registro (" + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(beatAt)) + "): " + b.drop(2).joinToString(" · ") }
-        if (stack != null) return stack + (last?.let { "\n$it" } ?: "")
+        if (stack != null) return (stack + (last?.let { "\n$it" } ?: "")).also { keepFull(c, it) }
         if (Build.VERSION.SDK_INT < 30) return if (wasOnScreen) "Se cerró sin aviso de Android\n$last" else null
         return try {
             val am = c.getSystemService(ActivityManager::class.java)
@@ -125,7 +129,7 @@ object CrashLog {
             val head = if (x == null) "Se cerró sin aviso de Android (no dejó registro)"
                 else reasonName(x.reason) + (if (x.status != 0) " (${x.status})" else "") + " · " + (x.description ?: "") +
                     "\nmemoria al cerrar ${x.pss / 1024} MB (pss), ${x.rss / 1024} MB (rss)"
-            head + (if (trace.isNotEmpty()) "\n$trace" else "") + (last?.let { "\n$it" } ?: "")
+            (head + (if (trace.isNotEmpty()) "\n$trace" else "") + (last?.let { "\n$it" } ?: "")).also { keepFull(c, it) }
         } catch (e: Throwable) { if (wasOnScreen) "Se cerró sin aviso de Android\n$last" else null }
     }
 
@@ -174,7 +178,7 @@ object CrashLog {
             append("hilo ").append(name.ifEmpty { "?" }).append(" · ").append(sigName).append(' ').append(codeName)
             if (fault != null) append(" en 0x").append(java.lang.Long.toHexString(fault))
             if (abort.isNotEmpty()) append(" · ").append(abort.take(120))
-            for (f in frames.take(8)) append("\n").append(f)
+            for (f in frames.take(16)) append("\n").append(f)
         }
     } catch (e: Throwable) { "" }
 

@@ -206,6 +206,18 @@ object NowPlaying {
         return b
     }
 
+    /** Developer bench: the full layout's field and faded cover pane as drawn, for a given cover. */
+    internal fun debugCompose(img: Bitmap): Bitmap {
+        val W = Theme.screenW; val H = Theme.screenH
+        val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(Color.BLACK)
+        val fp = Paint(Paint.FILTER_BITMAP_FLAG)
+        soft(img, false)?.let { f -> val ew = W * .04f; val eh = H * .04f; c.drawBitmap(f, null, RectF(-ew, -eh, W + ew, H + eh), fp) }
+        c.drawBitmap(pane(img), null, Rect(0, 0, (W * PANE).roundToInt(), H), fp)
+        return out
+    }
+
     /** Classic: the cover as a square, centre-cropped, at most 1100 px (27.5% of the width). */
     private fun square(img: Bitmap): Bitmap {
         val side = min(1100, (Theme.screenW * .275f).roundToInt())

@@ -154,6 +154,47 @@ object TestBench {
             File(dir, "log.txt").appendText("— registro —\n" + synchronized(Timeline) { Timeline.list.filter { it.contains("portada") }.joinToString("\n") } + "\n")
             snap("t8-end")
         }
+        // a screen hidden by another tab while its video plays (an artist page): its decoder is let go, and back on screen it goes on
+        val box = android.widget.FrameLayout(a)
+        var shownTimes = 0
+        at(1000) {
+            (Tv.root as android.widget.FrameLayout).addView(box, android.widget.FrameLayout.LayoutParams(Theme.dp(320), Theme.dp(180)))
+            val mv = MotionView(a, 0f)
+            box.addView(mv, android.widget.FrameLayout.LayoutParams(-1, -1))
+            mv.onPlaying = { shownTimes++ }
+            mv.play(clip.path, "artist")
+        }
+        at(3500) { state("oculta-antes: se movió $shownTimes vez") ; box.visibility = View.GONE; ArtLoader.release(box) }
+        at(1500) { state("oculta: (debe decir con reproductor 0, en pausa 1)") }
+        at(500) { box.visibility = View.VISIBLE; ArtLoader.wake(box) }
+        at(3500) { state("de-vuelta: se movió $shownTimes veces (debe ser 2)"); (Tv.root as android.widget.FrameLayout).removeView(box) }
+        // over the network: artist logos and motion portraits from the public pages, and a dark album's Now Playing
+        at(500) {
+            fun line(m: String) { Log.i(TAG, m); synchronized(this) { File(dir, "log.txt").appendText(m + "\n") } }
+            com.megarohas.amtv.data.Task.run {
+                val ed = try { JSONObject(com.megarohas.amtv.media.NativeCache.text("https://itunes.apple.com/search?term=ed+maverick&entity=musicArtist&limit=1&country=mx"))
+                    .getJSONArray("results").getJSONObject(0).optLong("artistId").toString() } catch (e: Throwable) { line("itunes: $e"); "" }
+                ed
+            }.then { ed ->
+                for ((nm, id) in listOf("Ed Maverick" to ed, "Taylor Swift" to "159260351", "Ed Sheeran" to "183313439")) {
+                    if (id.isEmpty()) continue
+                    com.megarohas.amtv.ui.screens.Artist.debugLogo(id, "mx") { r -> line("artista $nm ($id): $r") }
+                }
+            }
+            com.megarohas.amtv.data.Task.run {
+                val res = JSONObject(com.megarohas.amtv.media.NativeCache.text("https://itunes.apple.com/search?term=ed+maverick+la+nube+en+el+jardin&entity=album&limit=8&country=mx")).getJSONArray("results")
+                val names = (0 until res.length()).map { res.getJSONObject(it).optString("collectionName") }
+                line("álbumes: " + names.joinToString(" | "))
+                val pick = (0 until res.length()).map { res.getJSONObject(it) }.firstOrNull { it.optString("collectionName").contains("Vivo", true) } ?: res.getJSONObject(0)
+                val u = pick.optString("artworkUrl100").replace("100x100bb", "1200x1200bb")
+                val bytes = com.megarohas.amtv.media.NativeCache.get(u, 8L shl 20)
+                File(dir, "cover.jpg").writeBytes(bytes)
+                val img = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                val out = com.megarohas.amtv.ui.screens.NowPlaying.debugCompose(img)
+                File(dir, "np-dark.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                pick.optString("collectionName")
+            }.then { n -> line("reproduciendo (oscuro) dibujado: $n") }.catch { e -> line("álbum oscuro: $e") }
+        }
         for ((ms, f) in steps) main.postDelayed({ try { f() } catch (e: Throwable) { state("paso falló: $e") } }, ms)
     }
 }
