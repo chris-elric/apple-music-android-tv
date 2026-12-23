@@ -434,7 +434,8 @@ internal object Gpu {
     }
 
     private fun contentId(v: View, depth: Int = 0): Int {
-        var id = System.identityHashCode((v as? android.widget.ImageView)?.drawable) + v.visibility + v.alpha.toBits()
+        var id = System.identityHashCode((v as? android.widget.ImageView)?.drawable) + v.visibility + v.alpha.toBits() +
+            ((v as? MotionView)?.let { m -> m.glassFrame(); m.glassStamp * 131 } ?: 0)
         if (v is android.view.ViewGroup && depth < 3) for (i in 0 until v.childCount) id = id * 17 + contentId(v.getChildAt(i), depth + 1)
         return id
     }
@@ -473,6 +474,7 @@ internal object Gpu {
 
     /** [v] and what it holds, drawn into a picture, except video surfaces and glass surfaces (see walk). */
     private fun drawTree(v: View, rc: Canvas) {
+        if (v is MotionView) { drawFrame(v, rc); return }
         if (v is android.view.TextureView || glassOf(v) != null) return
         if (v !is android.view.ViewGroup || !holdsVideo(v)) { v.draw(rc); return }
         v.background?.draw(rc)
@@ -486,6 +488,15 @@ internal object Gpu {
             drawTree(k, rc)
             rc.restoreToCount(save)
         }
+    }
+
+    private val frameP = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val frameR = RectF()
+    private fun drawFrame(v: MotionView, rc: Canvas) {
+        val b = v.glassFrame() ?: return
+        frameR.set(0f, 0f, v.width.toFloat(), v.height.toFloat())
+        // (its fade is already applied by the walk around it)
+        rc.drawBitmap(b, null, frameR, frameP)
     }
 
     private fun holdsVideo(g: android.view.ViewGroup): Boolean {
@@ -544,7 +555,9 @@ internal object Gpu {
             if (!m.isIdentity) rc.concat(m)
             if (v.alpha < 1f) rc.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
         }
-        if (v is android.view.TextureView) {
+        if (v is MotionView) {
+            drawFrame(v, rc)                                     // its latest small copy (see MotionView.glassFrame)
+        } else if (v is android.view.TextureView) {
             // a video surface is never put in a picture: its frames live in a layer the video owns, and once that
             // layer is freed (the video ends, its page closes) a picture still pointing at it crashes the drawing
             // thread. What lies under it (the cover) shows through instead.

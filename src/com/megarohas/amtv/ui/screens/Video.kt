@@ -452,10 +452,11 @@ object Video {
             }
         }
         val me = current
-        s.onDrop = { if (current === me) current = null; player.stop() }
+        // when the video closes, the animated covers start again (once the player has let go of the decoder)
+        s.onDrop = { if (current === me) current = null; player.stop(); Async.later(700) { com.megarohas.amtv.ui.MotionView.resumeAll() } }
 
-        // animated covers stop first and their decoders are given back before the video asks for one
-        com.megarohas.amtv.ui.MotionView.stopAll()
+        // animated covers pause first and their decoders are given back before the video asks for one
+        com.megarohas.amtv.ui.MotionView.suspendAll()
         Async.later(350) {
             if (!s.closed) player.playVideo(JSONObject().put("id", item.id).put("storefront", Session.storefront).put("devToken", Session.dev).put("userToken", Session.user).toString())
         }

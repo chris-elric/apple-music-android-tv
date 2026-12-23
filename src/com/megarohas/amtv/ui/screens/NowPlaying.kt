@@ -1120,18 +1120,14 @@ object NowPlaying {
         }
 
         val drifting = if (std) arrayOf<View>(head, right, coverBox) else arrayOf<View>(head, right, clock)
-        var driftX = Float.NaN; var driftY = Float.NaN
         fun driftStep() {
             Async.cancel(driftTimer)
             if (s.closed || s.el.visibility != View.VISIBLE) return
             val tt = (SystemClock.uptimeMillis() - floatFrom) / 1000.0
             val x = (12 * sin(2 * PI * tt / 97)).toFloat() * Theme.density
             val y = (8 * sin(2 * PI * tt / 131 + 1.3)).toFloat() * Theme.density
-            // only when the drift has moved a visible step (it creeps under 1 px a second)
-            if (driftX.isNaN() || abs(x - driftX) >= .5f || abs(y - driftY) >= .5f) {
-                driftX = x; driftY = y
-                for (v in drifting) { v.translationX = x; v.translationY = y }
-            }
+            // every tick, in fractions of a pixel: moved only by whole steps the text visibly hopped
+            for (v in drifting) { v.translationX = x; v.translationY = y }
             field.pose((2 * PI * tt / 40).toFloat())
             paintProgress()
             // the panel's and switch's glass shows what is behind them (a new picture ~3 times a second)

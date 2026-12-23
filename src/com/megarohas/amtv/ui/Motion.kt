@@ -289,6 +289,14 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
          */
         fun stopAll() { for (v in live.all()) v.stop() }
 
+        /**
+         * Every animated cover lets go of its decoder for a while (a music video plays: these boxes have very few,
+         * and the protected one must find one free) and starts again with [resumeAll]. Stopping them for good left
+         * every cover, artist video and moving portrait still after a video had played.
+         */
+        fun suspendAll() { for (v in live.all()) v.suspend() }
+        fun resumeAll() { for (v in live.all()) v.resume() }
+
         /** Every animated cover there is (the glass picture leaves them out). */
         fun all(): List<View> = live.all()
     }
@@ -301,6 +309,20 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     var fadeMs = 600L
     private var vw = 0; private var vh = 0
     private var stopped = false
+    private var suspended = false
+
+    fun suspend() {
+        if (stopped || suspended || path == null) return
+        suspended = true
+        release()
+        animate().cancel(); alpha = 0f                         // the still under it shows meanwhile
+    }
+
+    fun resume() {
+        if (!suspended) return
+        suspended = false
+        if (!stopped && isAvailable) start()
+    }
 
     init {
         live.add(this)
@@ -317,7 +339,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
 
     /** Find the clip for [place] and play it. */
     fun play(src: String, place: String) {
-        Motion.clip(src, place).then { p -> if (!stopped && p != null) { path = p; if (isAvailable) start() } }
+        Motion.clip(src, place).then { p -> if (!stopped && p != null) { path = p; if (isAvailable && !suspended) start() } }
     }
 
     private fun start() {
@@ -359,6 +381,29 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     /** A frame of the clip as a small bitmap (Now Playing makes its colour field from it). */
     fun frame(w: Int): Bitmap? = try { if (vw > 0 && vh > 0) getBitmap(w, max(2, w * vh / vw)) else null } catch (e: Exception) { null }
 
+    /**
+     * For the glass: a small copy of the frame on screen, new at most every 400 ms (a video surface itself can't be
+     * put in the glass's picture — its layer may be freed under it — so the glass over a moving portrait showed the
+     * grey under it). [glassStamp] changes when the copy does.
+     */
+    private var glassBmp: Bitmap? = null
+    private var glassAt = 0L
+    var glassStamp = 0
+        private set
+    fun glassFrame(): Bitmap? {
+        if (mp == null || vw <= 0 || vh <= 0 || alpha <= 0f || width <= 0 || height <= 0) return null
+        val now = android.os.SystemClock.uptimeMillis()
+        if (glassBmp != null && now - glassAt < 400) return glassBmp
+        val w = 160; val h = max(2, w * height / width)
+        var b = glassBmp
+        try {
+            if (b == null || b.width != w || b.height != h) { b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); glassBmp = b }
+            getBitmap(b)
+            glassAt = now; glassStamp++
+        } catch (e: Exception) { return glassBmp }
+        return b
+    }
+
     /** The current frame copied into one bitmap kept for it (the glass asks a few times a second: a new bitmap each
      *  time was 1 MB of garbage a second). */
     private var reuse: Bitmap? = null
@@ -371,7 +416,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         }
     } catch (e: Exception) { null }
 
-    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null }
+    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null }
 
     /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
     fun hold(on: Boolean) { try { mp?.let { if (on) { if (it.isPlaying) it.pause() } else if (!it.isPlaying) it.start() } } catch (e: Exception) {} }
@@ -410,7 +455,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         surface?.release(); surface = null
     }
 
-    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { if (!stopped && path != null) start() }
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { if (!stopped && !suspended && path != null) start() }
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = fit()
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { release(); return true }
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
