@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.SurfaceTexture
-import android.media.MediaPlayer
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -302,7 +301,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         @Volatile var lastError = ""
         fun census(): String {
             var n = 0; var players = 0; var paused = 0; var susp = 0
-            for (v in live.all()) { n++; if (v.mp != null) players++; if (v.held) paused++; if (v.suspended) susp++ }
+            for (v in live.all()) { n++; if (v.xp != null) players++; if (v.held) paused++; if (v.suspended) susp++ }
             return "$n · con reproductor $players · en pausa $paused · por video $susp" + if (lastError.isNotEmpty()) " · último error $lastError" else ""
         }
 
@@ -310,7 +309,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         fun all(): List<View> = live.all()
     }
 
-    internal var mp: MediaPlayer? = null
+    internal var xp: androidx.media3.exoplayer.ExoPlayer? = null
         private set
     internal var held = false
         private set
@@ -362,37 +361,52 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         }
     }
 
+    /**
+     * The clip plays on Media3 (ExoPlayer), muted and looping, with decoder fallback: when the box's hardware video
+     * decoder can't be had (these boxes have very few, and the system's MediaPlayer then failed every cover with
+     * "error 1/-1007" until the app was restarted), the next decoder is tried — the software one if need be — so a
+     * cover still moves. Which decoder each cover got is in the covers' diagnostics.
+     */
     private fun start() {
         val p = path ?: return
         val st = surfaceTexture ?: return
         release()
         try {
             val s = Surface(st).also { surface = it }
-            mp = MediaPlayer().apply {
-                setSurface(s)
-                setDataSource(p)
-                isLooping = true
-                setVolume(0f, 0f)
-                setOnPreparedListener { m -> vw = m.videoWidth; vh = m.videoHeight; fit(); m.start() }
-                setOnVideoSizeChangedListener { _, w, h -> vw = w; vh = h; fit() }
-                setOnInfoListener { _, what, _ ->
-                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                        animate().alpha(1f).setDuration(fadeMs).start(); onPlaying?.invoke()
-                        Timeline.add("portada ($place): en movimiento"); retries = 0
-                        if (glassColor == 0) postDelayed({ if (mp != null) frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 1500)
-                    }
-                    false
+            val rf = androidx.media3.exoplayer.DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+            val x = androidx.media3.exoplayer.ExoPlayer.Builder(context, rf).build()
+            x.trackSelectionParameters = x.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
+            x.setVideoSurface(s)
+            x.volume = 0f
+            x.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+            x.addListener(object : androidx.media3.common.Player.Listener {
+                override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0) { vw = v.width; vh = v.height; fit() } }
+                override fun onRenderedFirstFrame() {
+                    if (xp !== x) return
+                    animate().alpha(1f).setDuration(fadeMs).start(); onPlaying?.invoke()
+                    Timeline.add("portada ($place): en movimiento"); retries = 0
+                    if (glassColor == 0) postDelayed({ if (xp != null) frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 1500)
                 }
-                setOnErrorListener { _, what, extra ->
-                    lastError = "$what/$extra"
-                    Timeline.add("portada ($place): error del reproductor $what/$extra · " + (path?.let { if (it.startsWith("/")) "archivo " + (java.io.File(it).length() / 1024) + " KB" else "streaming" } ?: ""))
-                    // a broken file on disk (-1007: malformed) is thrown away: the next time it is downloaded again
-                    if (extra == -1007) path?.takeIf { it.startsWith("/") }?.let { p -> try { java.io.File(p).delete() } catch (e: Exception) {} ; retries = 2 }
-                    fail(); true
+                override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
+                    if (xp !== x) return
+                    lastError = e.errorCodeName.removePrefix("ERROR_CODE_")
+                    Timeline.add("portada ($place): error ${lastError} · ${e.cause?.javaClass?.simpleName ?: ""} ${e.cause?.message ?: ""}".take(140))
+                    fail()
                 }
-                prepareAsync()
-            }
-        } catch (e: Exception) { lastError = e.javaClass.simpleName; Timeline.add("portada ($place): no arrancó: ${e.javaClass.simpleName} ${e.message ?: ""}".take(120)); fail() }
+            })
+            x.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                override fun onVideoDecoderInitialized(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, name: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                    Timeline.add("portada ($place): decodificador $name")
+                }
+            })
+            val uri = if (p.startsWith("/")) android.net.Uri.fromFile(java.io.File(p)) else android.net.Uri.parse(p)
+            x.setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
+            x.playWhenReady = !held
+            x.prepare()
+            xp = x
+        } catch (e: Throwable) { lastError = e.javaClass.simpleName; Timeline.add("portada ($place): no arrancó: ${e.javaClass.simpleName} ${e.message ?: ""}".take(120)); fail() }
     }
 
     private var retries = 0
@@ -439,7 +453,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
 
     /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
     /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
-    fun hold(on: Boolean) { held = on; try { mp?.let { if (on) { if (it.isPlaying) it.pause() } else if (!it.isPlaying) it.start() } } catch (e: Exception) {} }
+    fun hold(on: Boolean) { held = on; try { xp?.playWhenReady = !on } catch (e: Exception) {} }
 
     /**
      * The video's own colour, as "#rrggbb", once it shows: the backdrop then follows the moving picture instead of
@@ -476,8 +490,8 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     }
 
     private fun release() {
-        try { mp?.release() } catch (e: Exception) {}
-        mp = null
+        try { xp?.release() } catch (e: Exception) {}
+        xp = null
         surface?.release(); surface = null
     }
 
