@@ -291,8 +291,28 @@ internal object Gpu {
         n.setRenderEffect(fx)
         n.setPosition(0, 0, w, h)
         val rc = n.beginRecording(); rc.drawRenderNode(src); n.endRecording()
+        blurSrc[n] = src
         return n
     }
+
+    private val blurSrc = java.util.IdentityHashMap<android.graphics.RenderNode, android.graphics.RenderNode>()
+
+    /**
+     * A picture nothing on screen draws for a while (all the glass was plain over a music video) has its drawing
+     * thrown away by the system's renderer; drawn again later it shows nothing — the glass looked switched off after
+     * every video, and now and then out of nowhere. Every frame: any of them that lost its drawing records it again.
+     */
+    private fun keepDrawings() {
+        for (n in arrayOf(light, lightSat, heavy, sceneLight, sceneLightSat, sceneHeavy)) {
+            if (n == null || n.hasDisplayList()) continue
+            val src = blurSrc[n] ?: continue
+            val rc = n.beginRecording(); rc.drawRenderNode(src); n.endRecording()
+            lostDrawings++
+        }
+        if (content?.hasDisplayList() == false && liveFull) { lastRec = 0; lostDrawings++ }
+        if (scene?.hasDisplayList() == false) { sceneSig = -1; lostDrawings++ }
+    }
+    @Volatile var lostDrawings = 0
 
     internal fun glassOf(v: View): GlassDrawable? { val bg = v.background; return ((bg as? ShadeDrawable)?.inner ?: bg) as? GlassDrawable }
 
@@ -327,6 +347,7 @@ internal object Gpu {
         c.setPosition(0, 0, w, h)
         val sc = scene ?: android.graphics.RenderNode("glassScene").also { scene = it; it.setUseCompositingLayer(true, null) }
         sc.setPosition(0, 0, w, h)
+        blurSrc.clear()
         light = blurNode("glassLight", Glass.LIGHT_CSS, 1f, c)
         lightSat = blurNode("glassLightSat", Glass.LIGHT_CSS, 1.6f, c)
         heavy = blurNode("glassHeavy", Glass.HEAVY_CSS, 1.65f, c)
@@ -340,6 +361,7 @@ internal object Gpu {
     private fun frame0(root: View) {
         if (root.width <= 0) return
         nodes(root)
+        keepDrawings()
         // 1. the scene, again only when something in it changed (colour, a photo, where a photo is)
         val scenes = Glass.scenes.all().filter { it.isAttachedToWindow && it.isShown && it.alpha > 0f }
         sceneLive = scenes.isNotEmpty()
