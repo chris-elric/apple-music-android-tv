@@ -312,6 +312,7 @@ object NowPlaying {
             row.requestLayout()
         }
 
+        private val knobF = RectF()
         override fun dispatchDraw(cv: Canvas) {
             val half = row.width / 2f
             if (half > 0) {
@@ -319,7 +320,8 @@ object NowPlaying {
                 val h = row.height.toFloat()
                 knobBox.set(x.roundToInt(), paddingTop, (x + half).roundToInt(), (paddingTop + h).roundToInt())
                 com.megarohas.amtv.ui.Shadows.draw(cv, knobBox, h / 2, knobShadow, 1f)   // the knob's 0 4u 14u .25
-                cv.drawRoundRect(RectF(x, paddingTop.toFloat(), x + half, paddingTop + h), h / 2, h / 2, knobP)
+                knobF.set(x, paddingTop.toFloat(), x + half, paddingTop + h)
+                cv.drawRoundRect(knobF, h / 2, h / 2, knobP)
             }
             super.dispatchDraw(cv)
         }
@@ -472,8 +474,15 @@ object NowPlaying {
         var tintRgb = intArrayOf(22, 24, 44)
         var accRgb = intArrayOf(255, 255, 255)
         val side = object : View(c) {
+            // drawn on screen and again into the glass pictures: its gradient is made again only when the width or
+            // the tint changes
+            private var shW = -1; private var shC = 0
             override fun onDraw(cv: Canvas) {
-                sideP.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, intArrayOf(0, 0, Color.argb(31, tintRgb[0], tintRgb[1], tintRgb[2])), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
+                val col = Color.argb(31, tintRgb[0], tintRgb[1], tintRgb[2])
+                if (shW != width || shC != col) {
+                    shW = width; shC = col
+                    sideP.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, intArrayOf(0, 0, col), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
+                }
                 cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), sideP)
             }
         }
@@ -692,19 +701,19 @@ object NowPlaying {
         // ---- idle chrome: the controls fade after a while; the first key only brings them back
         fun goIdle() {
             idle = true
-            foot.animate().alpha(0f).translationY(u(26f)).setDuration(900).withEndAction { if (idle) foot.visibility = View.INVISIBLE }.start()
+            foot.animate().alpha(0f).translationY(u(26f)).setDuration(900).withLayer().withEndAction { if (idle) foot.visibility = View.INVISIBLE }.start()
             clock.animate().alpha(0f).setDuration(900).start()
             scrimB.animate().alpha(0f).setDuration(900).start()
-            if (sw.visibility == View.VISIBLE) sw.animate().alpha(0f).setDuration(900).withEndAction { if (idle) sw.visibility = View.INVISIBLE }.start()
+            if (sw.visibility == View.VISIBLE) sw.animate().alpha(0f).setDuration(900).withLayer().withEndAction { if (idle) sw.visibility = View.INVISIBLE }.start()
             if (FocusPath.inside(s.el)) Tv.focus(bPlay)
         }
         fun wake() {
             idle = false
             foot.visibility = View.VISIBLE
-            foot.animate().alpha(1f).translationY(0f).setDuration(450).setInterpolator(android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)).start()
+            foot.animate().alpha(1f).translationY(0f).setDuration(450).withLayer().setInterpolator(android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)).start()
             clock.animate().alpha(1f).setDuration(450).start()
             scrimB.animate().alpha(1f).setDuration(450).start()
-            if (video != null) { sw.visibility = View.VISIBLE; sw.animate().alpha(1f).setDuration(450).start() }
+            if (video != null) { sw.visibility = View.VISIBLE; sw.animate().alpha(1f).setDuration(450).withLayer().start() }
             lastFill = -1f; paintProgress()
             Async.cancel(idleTimer)
             idleTimer = Async.later(if (Tv.cur === pr) 15000 else CHROME_MS) { goIdle() }
@@ -1042,6 +1051,7 @@ object NowPlaying {
         var glassTick = 0
         // What lies behind the glass on this screen, drawn into the glass picture (screen coordinates).
         val loc = IntArray(2)
+        val mvDst = RectF()
         fun drawAt(cv: Canvas, v: View, layer: Boolean = false) {
             if (v.visibility != View.VISIBLE || v.alpha <= 0f || v.width == 0) return
             v.getLocationInWindow(loc)
@@ -1056,19 +1066,25 @@ object NowPlaying {
             if (std) { drawAt(cv, paneA); drawAt(cv, paneB) }        // (a TextureView can't be drawn here)
             else {
                 for (i in 0 until s.el.childCount) { val v = s.el.getChildAt(i); if (v === paneA || v === paneB) drawAt(cv, v) }
-                motionView?.let { mv -> mv.frame(320)?.let { fr -> mv.getLocationInWindow(loc); cv.drawBitmap(fr, null, RectF(loc[0].toFloat(), loc[1].toFloat(), loc[0] + mv.width.toFloat(), loc[1] + mv.height.toFloat()), null) } }
+                motionView?.let { mv -> mv.frameShared(320)?.let { fr -> mv.getLocationInWindow(loc); mvDst.set(loc[0].toFloat(), loc[1].toFloat(), loc[0] + mv.width.toFloat(), loc[1] + mv.height.toFloat()); cv.drawBitmap(fr, null, mvDst, null) } }
                 drawAt(cv, side)
             }
             drawAt(cv, right, true)                                // the lyrics behind the panel
         }
 
+        val drifting = if (std) arrayOf<View>(head, right, coverBox) else arrayOf<View>(head, right, clock)
+        var driftX = Float.NaN; var driftY = Float.NaN
         fun driftStep() {
             Async.cancel(driftTimer)
             if (s.closed || s.el.visibility != View.VISIBLE) return
             val tt = (SystemClock.uptimeMillis() - floatFrom) / 1000.0
             val x = (12 * sin(2 * PI * tt / 97)).toFloat() * Theme.density
             val y = (8 * sin(2 * PI * tt / 131 + 1.3)).toFloat() * Theme.density
-            for (v in if (std) listOf(head, right, coverBox) else listOf(head, right, clock)) { v.translationX = x; v.translationY = y }
+            // only when the drift has moved a visible step (it creeps under 1 px a second)
+            if (driftX.isNaN() || abs(x - driftX) >= .5f || abs(y - driftY) >= .5f) {
+                driftX = x; driftY = y
+                for (v in drifting) { v.translationX = x; v.translationY = y }
+            }
             field.pose((2 * PI * tt / 40).toFloat())
             paintProgress()
             // the panel's and switch's glass shows what is behind them (a new picture ~3 times a second)

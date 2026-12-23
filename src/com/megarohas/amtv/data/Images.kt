@@ -24,7 +24,18 @@ object Images {
     private val waiting = ConcurrentHashMap<String, Task<Bitmap>>()
     private var writes = 0
 
-    fun init(c: Context) { dir = File(c.cacheDir, "img").apply { mkdirs() } }
+    fun init(c: Context) {
+        dir = File(c.cacheDir, "img").apply { mkdirs() }
+        // a box that says it is short of memory (1-1.5 GB) keeps half as many pictures in memory
+        val am = c.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        if (am?.isLowRamDevice == true) mem.resize(maxOf(8 shl 10, mem.maxSize() / 2))
+    }
+
+    /** The system asks for memory back: out of sight, the pictures in memory go (the disk keeps them). */
+    fun trim(level: Int) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) mem.evictAll()
+        else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) mem.trimToSize(mem.maxSize() / 2)
+    }
 
     fun cached(url: String): Bitmap? = if (url.isEmpty()) null else mem.get(url)
 

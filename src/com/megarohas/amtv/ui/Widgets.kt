@@ -136,6 +136,7 @@ class ArtView(c: Context, private val radiusDp: Float, private val circle: Boole
 
     /** Let the picture go (its screen is hidden); it comes back from the cache once seen again. */
     fun release() {
+        ArtLoader.holding.remove(this)
         if (url.isEmpty() || drawable == null) return
         setImageDrawable(null)
         wanted = true
@@ -144,11 +145,12 @@ class ArtView(c: Context, private val radiusDp: Float, private val circle: Boole
 
     internal fun show(b: Bitmap, fade: Boolean) {
         setImageBitmap(b)
+        ArtLoader.holding.add(this)
         if (fade) { alpha = 0f; animate().alpha(1f).setDuration(220).start() } else { animate().cancel(); alpha = 1f }
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); if (wanted) ArtLoader.want(this) }
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); ArtLoader.forget(this) }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); ArtLoader.forget(this); ArtLoader.holding.remove(this) }
 }
 
 /**
@@ -159,6 +161,11 @@ class ArtView(c: Context, private val radiusDp: Float, private val circle: Boole
 object ArtLoader {
     private val waiting = LinkedHashSet<ArtView>()
     private val arrived = ArrayList<Pair<ArtView, Bitmap>>()
+    /** Pictures put in by the loader: the ones that end up far off (three screens away) are let go, so the memory
+     *  cache can drop them; they come back from it, or the disk, when seen again. */
+    internal val holding = LinkedHashSet<ArtView>()
+    private var lastSweep = 0L
+    private var flushQueued = false
     private var hooked: View? = null
     private var lastScan = 0L
     private var scanQueued = false
@@ -201,6 +208,7 @@ object ArtLoader {
     /** Now (before a screen is shown): what is cached goes in at once, the rest starts loading. */
     fun scan() {
         lastScan = SystemClock.uptimeMillis()
+        if (lastScan - lastSweep > 1500 && !hold) { lastSweep = lastScan; sweep() }
         if (waiting.isEmpty()) return
         val W = Theme.screenW.toFloat(); val H = Theme.screenH.toFloat()
         val near = ArrayList<Pair<ArtView, Float>>()
@@ -230,8 +238,9 @@ object ArtLoader {
                 loading--
                 failed.remove(u)
                 if (v.url != u) return@then
-                if (hold) arrived.add(v to b)
-                else v.show(b, v.isShown && onScreen(v))
+                // put in together at the start of the next frame, not one message at a time between frames
+                arrived.add(v to b)
+                if (!hold) queueFlush()
             }.catch { e ->
                 loading--
                 failures++
@@ -247,6 +256,25 @@ object ArtLoader {
     private fun onScreen(v: View): Boolean {
         v.getLocationInWindow(loc)
         return loc[0] + v.width > 0 && loc[0] < Theme.screenW && loc[1] + v.height > 0 && loc[1] < Theme.screenH
+    }
+
+    private fun queueFlush() {
+        if (flushQueued || !Tv.built) return
+        flushQueued = true
+        Tv.root.postOnAnimation { flushQueued = false; if (!hold) flush() }
+    }
+
+    private fun sweep() {
+        if (holding.size < 60) return
+        val W = Theme.screenW.toFloat(); val H = Theme.screenH.toFloat()
+        val far = ArrayList<ArtView>()
+        for (v in holding) {
+            if (!v.isAttachedToWindow || !v.isShown) continue
+            v.getLocationInWindow(loc)
+            val x = loc[0] + v.width / 2f; val y = loc[1] + v.height / 2f
+            if (x < -W * 2f || x > W * 3f || y < -H * 2f || y > H * 3f) far.add(v)
+        }
+        for (v in far) v.release()
     }
 
     private fun flush() {
@@ -286,16 +314,18 @@ class BusySpinner(c: Context, private val sizeDp: Int, private val box: Boolean)
         if (on && !running) { running = true; post(tick) } else if (!on) { running = false; removeCallbacks(tick) }
     }
 
+    private val spoke = RectF()
     override fun onDraw(canvas: Canvas) {
         val s = width / sizeDp.toFloat()
         val cx = width / 2f; val cy = height / 2f
-        val (sw, sh, r) = if (box) Triple(3f, 9f, 18f) else Triple(3f, 7f, 12f)
+        val sw = 3f; val sh = if (box) 9f else 7f; val r = if (box) 18f else 12f
         for (k in 0 until 8) {
             p.alpha = ((1 - ((k - step + 8) % 8) * 0.11f) * 255).roundToInt()
             canvas.save()
             canvas.rotate(k * 45f, cx, cy)
             val top = cy - r * s
-            canvas.drawRoundRect(RectF(cx - sw * s / 2, top, cx + sw * s / 2, top + sh * s), sw * s / 2, sw * s / 2, p)
+            spoke.set(cx - sw * s / 2, top, cx + sw * s / 2, top + sh * s)
+            canvas.drawRoundRect(spoke, sw * s / 2, sw * s / 2, p)
             canvas.restore()
         }
     }
@@ -457,7 +487,7 @@ object Common {
                 if (s.closed) return@then
                 try {
                     s.setContent(render(d).filterNotNull())
-                    if (FocusTree.focusables(s.page).isEmpty()) s.page.addView(msg(t("Здесь пока пусто")))
+                    if (FocusTree.firstItem(s.page) == null) s.page.addView(msg(t("Здесь пока пусто")))
                     Tv.ready(s)
                 } catch (e: Throwable) {
                     fail(s, e) { s.setContent(skeleton()); run() }

@@ -42,7 +42,7 @@ object AiTranslate {
     @Volatile var lastWhy = ""
     @Volatile private var lastCode = ""
     private val restUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val parts = java.util.concurrent.Executors.newFixedThreadPool(4)
+    private val parts = java.util.concurrent.Executors.newFixedThreadPool(4, Async.lowFactory("ai", 10))
 
     private fun dir(): File? = try { File(com.megarohas.amtv.ui.Tv.act.filesDir, "aitr").apply { mkdirs() } } catch (e: Throwable) { null }
 

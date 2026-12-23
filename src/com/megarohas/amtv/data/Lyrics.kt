@@ -741,7 +741,7 @@ object Lyrics {
 
     // ---------------------------------------------------------------- the public API
 
-    private val pool = Executors.newCachedThreadPool { r -> Thread(r, "amtv-lyrics").apply { isDaemon = true } }
+    private val pool = Executors.newCachedThreadPool(Async.lowFactory("amtv-lyrics", 10))
     private val cache = object : LinkedHashMap<String, Task<Result?>>(16, .75f, false) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Task<Result?>>?) = size > 12
     }

@@ -241,6 +241,7 @@ object Video {
         var rect: RectF? = null
         var art: Bitmap? = null
         private val p = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val full = RectF()
         override fun onDraw(cv: Canvas) {
             val r = rect ?: return
             if (r.left <= 0 && r.top <= 0 && r.right >= width && r.bottom >= height) return
@@ -249,7 +250,8 @@ object Video {
             val a = art
             if (mode == "blur" && a != null) {
                 // already the screen's shape, blurred and toned (see [blurredBars])
-                cv.drawBitmap(a, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), p)
+                full.set(0f, 0f, width.toFloat(), height.toFloat())
+                cv.drawBitmap(a, null, full, p)
             } else cv.drawColor(when (mode) { "gray" -> 0xFF26262A.toInt(); "white" -> 0xFFF2F2F4.toInt(); else -> Color.BLACK })
             cv.restore()
         }

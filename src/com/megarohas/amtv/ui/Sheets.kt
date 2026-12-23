@@ -56,9 +56,9 @@ object Notice {
         v.layoutParams = v.layoutParams
         v.bringToFront()
         v.alpha = 0f; v.translationY = -Theme.dp(16f); v.scaleX = .98f; v.scaleY = .98f
-        v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(450).setInterpolator(PathInterpolator(.2f, .9f, .25f, 1.15f)).start()
+        v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(450).withLayer().setInterpolator(PathInterpolator(.2f, .9f, .25f, 1.15f)).start()
         Async.cancel(timer)
-        timer = Async.later(ms) { v.animate().alpha(0f).translationY(-Theme.dp(16f)).setDuration(350).start() }
+        timer = Async.later(ms) { v.animate().alpha(0f).translationY(-Theme.dp(16f)).setDuration(350).withLayer().start() }
     }
 
     /** "Dolby Atmos" struck through → AAC chip (the fallback notice's icon). */

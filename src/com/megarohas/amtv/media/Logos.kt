@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 class Logos(ctx: Context) {
 
     private val dir = File(ctx.cacheDir, "logos").apply { mkdirs() }
-    private val pool = Executors.newFixedThreadPool(2)
+    private val pool = Executors.newFixedThreadPool(2, com.megarohas.amtv.data.Async.lowFactory("logos", 10))
 
     /** [tries]: [{label, url}…] in order; [key]: the logo template. [done] gets {src, note} on a background thread. */
     fun request(key: String, tries: JSONArray, done: (JSONObject) -> Unit) {

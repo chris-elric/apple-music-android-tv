@@ -457,11 +457,21 @@ class MainActivity : Activity() {
 
     private fun isOk(k: Int) = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BUTTON_A
 
+    private var repeatWaiting = false
+
     /** Remote → the native interface: arrows on press (and repeat), OK on release, a held OK is "hold". */
     private fun uiDispatch(e: KeyEvent): Boolean {
         val k = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
-        direction(k)?.let { if (down) Tv.key(it); return true }
+        direction(k)?.let {
+            if (!down) return true
+            // A held arrow repeats faster than a slow frame can be drawn: one repeat per drawn frame, the rest let go,
+            // so focus keeps pace with the picture and stops where it is seen when the key is released.
+            if (e.repeatCount > 0 && repeatWaiting) return true
+            Tv.key(it)
+            if (!repeatWaiting) { repeatWaiting = true; android.view.Choreographer.getInstance().postFrameCallback { repeatWaiting = false } }
+            return true
+        }
         if (isOk(k)) {
             if (down && e.repeatCount == 0) { okDown = true; okHeld = false }
             else if (down && e.repeatCount == 1 && okDown) { okHeld = true; Tv.key("hold") }
@@ -628,6 +638,13 @@ class MainActivity : Activity() {
     override fun onStart() { super.onStart(); started = true; CrashLog.foreground(this, true); root.removeCallbacks(pauseIfLeft); checkScreenReader() }
     override fun onStop() { super.onStop(); started = false; CrashLog.foreground(this, false); root.postDelayed(pauseIfLeft, 1200) }
     override fun onPause() { super.onPause(); CookieManager.getInstance().flush() }
+
+    /** The system is short of memory, or the app went out of sight: what can be made again is let go, so the
+     *  system has less reason to close the app (and the next start is not a slow cold one). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        try { com.megarohas.amtv.data.Images.trim(level) } catch (e: Exception) {}
+    }
 
     override fun onDestroy() {
         try { unregisterReceiver(dreams) } catch (ignored: IllegalArgumentException) {}   // never registered (an early return)

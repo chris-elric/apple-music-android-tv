@@ -96,7 +96,16 @@ object Async {
     private val n = AtomicInteger()
     // Not a fixed pool: background work waits on other background work (a screen's fetch awaits its API calls), and
     // a fixed number of threads could all end up waiting on tasks queued behind them. Idle threads are reused.
-    private val pool = Executors.newCachedThreadPool(ThreadFactory { r -> Thread(r, "amtv-io-" + n.incrementAndGet()).apply { isDaemon = true } })
+    private val pool = Executors.newCachedThreadPool(lowFactory("amtv-io", 5))
+
+    /**
+     * Threads below the interface's own (the main thread and the one that draws): on a box with few cores the
+     * downloads, decodes and parsing must never take time from a frame. 5: screens' data; 10: work nobody waits on.
+     */
+    fun lowFactory(name: String, nice: Int): ThreadFactory {
+        val k = AtomicInteger()
+        return ThreadFactory { r -> Thread({ try { android.os.Process.setThreadPriority(nice) } catch (e: Exception) {}; r.run() }, name + "-" + k.incrementAndGet()).apply { isDaemon = true } }
+    }
 
     fun io(fn: () -> Unit) { pool.execute(fn) }
     fun main(fn: () -> Unit) { if (Looper.myLooper() == Looper.getMainLooper()) fn() else mainH.post(fn) }

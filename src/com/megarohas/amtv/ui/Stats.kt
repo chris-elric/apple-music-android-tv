@@ -126,6 +126,7 @@ object Stats {
         val e = last?.takeIf { System.currentTimeMillis() - lastAt < 3000 }
         val sb = SpannableStringBuilder()
         if (Perf.text.isNotEmpty()) row(sb, "Interfaz", Perf.text)
+        if (Perf.stages.isNotEmpty()) row(sb, "Cuadros", Perf.stages)
         run {
             val rt = Runtime.getRuntime(); val mb = 1024 * 1024
             row(sb, "Memoria", "Java ${(rt.totalMemory() - rt.freeMemory()) / mb}/${rt.maxMemory() / mb} MB · nativa ${android.os.Debug.getNativeHeapAllocatedSize() / mb} MB")

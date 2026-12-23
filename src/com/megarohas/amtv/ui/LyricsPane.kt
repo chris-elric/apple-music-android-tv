@@ -264,9 +264,16 @@ class LyricsPane(
     /** A word: drawn by itself so the part already sung can be filled as the clock moves across it. */
     private inner class WordSpan(val w: Lyrics.Word, val bg: Boolean) : ReplacementSpan() {
         private val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        // The soft edge of the fill: one gradient, made again only when the colours change, slid and stretched under
+        // the word by its matrix (a new gradient 30 times a second made garbage that ended in collector pauses).
+        private var edgeShader: LinearGradient? = null
+        private var edgeLit = 0; private var edgeDim = 0
+        private val edgeM = android.graphics.Matrix()
+        private var wdSize = -1f; private var wdCached = 0f
         override fun getSize(p: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
             if (fm != null) p.getFontMetricsInt(fm)
-            return p.measureText(text, start, end).roundToInt()
+            wdSize = p.textSize; wdCached = p.measureText(text, start, end)
+            return wdCached.roundToInt()
         }
 
         override fun draw(cv: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, p: Paint) {
@@ -275,7 +282,7 @@ class LyricsPane(
             val on = lv.isActive
             val dim = lv.dimColor(bg)
             val lit = lv.litColor(bg)
-            val wd = p.measureText(text, start, end)
+            val wd = if (p.textSize == wdSize) wdCached else p.measureText(text, start, end).also { wdSize = p.textSize; wdCached = it }
             when {
                 !on || t < w.s -> { p.color = dim; cv.drawText(text, start, end, x, y.toFloat(), p) }
                 t >= w.e -> { p.color = lit; cv.drawText(text, start, end, x, y.toFloat(), p) }
@@ -288,7 +295,15 @@ class LyricsPane(
                     // the gradient, and the lit part shone at half strength until the word ended and jumped to full
                     shaderPaint.color = Color.BLACK
                     // the page's gradient (45%→55% of a background 220% wide): a soft edge 22% of the word
-                    shaderPaint.shader = LinearGradient(edge - wd * .11f, 0f, edge + wd * .11f, 0f, lit, dim, Shader.TileMode.CLAMP)
+                    var sh = edgeShader
+                    if (sh == null || edgeLit != lit || edgeDim != dim) {
+                        sh = LinearGradient(-.5f, 0f, .5f, 0f, lit, dim, Shader.TileMode.CLAMP)
+                        edgeShader = sh; edgeLit = lit; edgeDim = dim
+                    }
+                    edgeM.setScale(maxOf(1e-3f, wd * .22f), 1f)
+                    edgeM.postTranslate(edge, 0f)
+                    sh.setLocalMatrix(edgeM)
+                    shaderPaint.shader = sh
                     cv.drawText(text, start, end, x, y.toFloat(), shaderPaint)
                 }
             }
@@ -436,12 +451,13 @@ class LyricsPane(
             } else alpha = when (level) { 1 -> .85f; 2 -> .7f; 3 -> .58f; 4 -> .48f; else -> 1f }
         }
 
-        /** While the line is sung its words are redrawn from the clock (30 a second). */
+        /** While the line is sung its words are redrawn from the clock, once per screen refresh (a 33 ms timer fell
+         *  between the 60 Hz frames and the fill moved in uneven steps). */
         private val frame = object : Runnable {
             override fun run() {
                 if (!looping) return
                 main.invalidate(); for (e in extras) e.invalidate(); gapView?.invalidate()
-                postDelayed(this, 33)
+                postOnAnimation(this)
             }
         }
         fun frames(on: Boolean) {

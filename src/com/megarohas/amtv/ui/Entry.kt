@@ -281,5 +281,5 @@ fun swapBody(body: ViewGroup, views: List<View?>, fallback: FItem?) {
     val had = Tv.cur?.let { FocusTree.contains(body, it) } == true
     body.removeAllViews()
     for (v in views) if (v != null) body.addView(v, LinearLayout.LayoutParams(-1, -2))
-    if (had) body.post { Tv.focus(FocusTree.focusables(body).firstOrNull() ?: fallback) }
+    if (had) body.post { Tv.focus(FocusTree.firstItem(body) ?: fallback) }
 }

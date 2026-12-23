@@ -48,7 +48,7 @@ class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
     internal var revealT: Runnable? = null
     internal var from: FItem? = null
     internal var pageY = 0f
-    private var yAnim: ValueAnimator? = null
+    private val yGlide = Glide { page.translationY = it; Tv.pageMoved(this) }
     /** Rows the last transition moved (put back at rest before the next one). */
     internal val moved = ArrayList<View>()
     /** Taken down to save memory (deep in a stack); made again when Back reaches it. */
@@ -63,18 +63,13 @@ class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
     fun slideY(y: Float, animate: Boolean = true) {
         if (y == pageY) return
         pageY = y
-        yAnim?.cancel()
-        if (!animate) { page.translationY = -y; Tv.pageMoved(this); return }
-        yAnim = ValueAnimator.ofFloat(page.translationY, -y).apply {
-            duration = 250
-            interpolator = DecelerateInterpolator(1.4f)
-            addUpdateListener { page.translationY = it.animatedValue as Float; Tv.pageMoved(this@Screen) }
-            start()
-        }
+        if (!animate) { yGlide.jump(-y); return }
+        if (yGlide.value != page.translationY) yGlide.jump(page.translationY)
+        yGlide.to(-y)
     }
 
     /** T.scrollTop */
-    fun scrollTop() { yAnim?.cancel(); pageY = 0f; page.translationY = 0f; Tv.pageMoved(this) }
+    fun scrollTop() { pageY = 0f; yGlide.jump(0f) }
 
     /** Replaces the page's content. */
     fun setContent(views: List<View>) {
@@ -264,7 +259,7 @@ object Tv {
             } else if (snapRow) y = top - Theme.dp(12f)
             else if (top - y < Theme.dp(70f)) y = top - Theme.dp(70f)
             else if (top + hgt - y > H - Theme.dp(70f)) y = top + hgt - H + Theme.dp(70f)
-            val f0 = FocusTree.focusables(page).firstOrNull()
+            val f0 = FocusTree.firstItem(page)
             if (f0 != null && (target === f0 || FocusTree.contains(target, f0)) && top + hgt <= H - Theme.dp(20f)) y = 0f
             y = max(0f, min(y, page.height - H))
             s.slideY(y)
@@ -641,9 +636,9 @@ object Tv {
     fun toast(text: String) {
         toastView.text = text
         toastView.animate().cancel()
-        if (toastView.alpha < 1f) { toastView.translationY = Theme.dp(20f); toastView.animate().alpha(1f).translationY(0f).setDuration(200).start() }
+        if (toastView.alpha < 1f) { toastView.translationY = Theme.dp(20f); toastView.animate().alpha(1f).translationY(0f).setDuration(200).withLayer().start() }
         Async.cancel(toastT)
-        toastT = Async.later(2600) { toastView.animate().alpha(0f).translationY(Theme.dp(20f)).setDuration(200).start() }
+        toastT = Async.later(2600) { toastView.animate().alpha(0f).translationY(Theme.dp(20f)).setDuration(200).withLayer().start() }
     }
 
     private var menuReturn: FItem? = null
@@ -672,7 +667,7 @@ object Tv {
         layer.removeAllViews()
         layer.addView(content, FrameLayout.LayoutParams(Theme.dp(620), -2, Gravity.CENTER))
         layer.visibility = View.VISIBLE
-        layer.post { focus(FocusTree.focusables(layer).firstOrNull()) }
+        layer.post { focus(FocusTree.firstItem(layer)) }
     }
 
     fun closeMenu() {

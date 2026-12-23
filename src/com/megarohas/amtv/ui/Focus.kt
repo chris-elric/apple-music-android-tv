@@ -70,7 +70,6 @@ open class FRow(c: Context) : FItem(c), Row {
 
 /** The strip of a shelf: cards side by side, slid with translationX (.22 s ease-out) so the focused one shows. */
 class Track(c: Context, val padDp: Int = 48, val gapDp: Int = 14) : LinearLayout(c) {
-    private var anim: ValueAnimator? = null
     var pos = 0f
         private set
 
@@ -89,17 +88,14 @@ class Track(c: Context, val padDp: Int = 48, val gapDp: Int = 14) : LinearLayout
         addView(v, lp)
     }
 
+    private val glide = Glide { translationX = it }
+
     fun slideTo(nx: Float, animate: Boolean = true) {
         if (nx == pos) return
         pos = nx
-        anim?.cancel()
-        if (!animate) { translationX = -nx; return }
-        anim = ValueAnimator.ofFloat(translationX, -nx).apply {
-            duration = 220
-            interpolator = DecelerateInterpolator(1.4f)
-            addUpdateListener { translationX = it.animatedValue as Float }
-            start()
-        }
+        if (!animate) { glide.jump(-nx); return }
+        if (glide.value != translationX) glide.jump(translationX)
+        glide.to(-nx)
     }
 }
 
@@ -128,28 +124,42 @@ internal object FocusTree {
         return v.isAttachedToWindow
     }
 
-    /** Every visible item in [scope] (scope included), in document order. */
+    /** Every visible item in [scope] (scope included), in document order. One walk, nothing made but the list: a
+     *  hidden branch is skipped as a whole, so what is reached is visible once [scope] itself is (this ran on every
+     *  key press and, through [rows], looked at the whole page once per row). */
     fun focusables(scope: View): List<FItem> {
         val out = ArrayList<FItem>()
-        fun walk(v: View) {
-            if (v.visibility != View.VISIBLE) return
-            if (v is FItem) out.add(v)
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        }
-        walk(scope)
-        return out.filter { visible(it) }
+        if (visible(scope)) collect(scope, out)
+        return out
+    }
+
+    private fun collect(v: View, out: ArrayList<FItem>) {
+        if (v.visibility != View.VISIBLE) return
+        if (v is FItem) out.add(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i), out)
+    }
+
+    /** The first visible item in [scope], or null: stops at the first one. */
+    fun firstItem(scope: View): FItem? = if (visible(scope)) first(scope) else null
+
+    private fun first(v: View): FItem? {
+        if (v.visibility != View.VISIBLE) return null
+        if (v is FItem) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) { val f = first(v.getChildAt(i)); if (f != null) return f }
+        return null
     }
 
     /** Every visible row in [scope] that is an item or holds one, in document order. */
     fun rows(scope: View): List<View> {
         val out = ArrayList<View>()
-        fun walk(v: View) {
-            if (v.visibility != View.VISIBLE) return
-            if (v is Row && v.isRow && (v is FItem || focusables(v).isNotEmpty())) out.add(v)
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        }
-        walk(scope)
-        return out.filter { visible(it) }
+        if (visible(scope)) collectRows(scope, out)
+        return out
+    }
+
+    private fun collectRows(v: View, out: ArrayList<View>) {
+        if (v.visibility != View.VISIBLE) return
+        if (v is Row && v.isRow && (v is FItem || first(v) != null)) out.add(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) collectRows(v.getChildAt(i), out)
     }
 
     fun rowOf(v: View?): View? {
@@ -262,4 +272,45 @@ open class Viewport(c: Context, var maxH: Int = Int.MAX_VALUE) : android.widget.
         }
         setMeasuredDimension(W, H)
     }
+}
+
+
+/**
+ * A slide that can be redirected mid-way without stopping: a critically damped spring stepped once per screen
+ * refresh. A new target keeps the speed it already has (a held arrow used to cancel the ease-out and start it again
+ * from rest on every repeat, so shelves and pages moved in jerks); it settles like the old .22-.25 s ease-out.
+ */
+class Glide(private val apply: (Float) -> Unit) : android.view.Choreographer.FrameCallback {
+    var value = 0f
+        private set
+    private var vel = 0f
+    private var target = 0f
+    private var last = 0L
+    private var running = false
+
+    fun jump(v: Float) { stop(); value = v; target = v; vel = 0f; apply(v) }
+
+    fun to(t: Float) {
+        target = t
+        if (!running) { running = true; last = 0L; android.view.Choreographer.getInstance().postFrameCallback(this) }
+    }
+
+    fun stop() { if (running) { android.view.Choreographer.getInstance().removeFrameCallback(this); running = false } }
+
+    override fun doFrame(ns: Long) {
+        val dt = if (last == 0L) 1 / 60f else ((ns - last) / 1e9f).coerceIn(.001f, .05f)
+        last = ns
+        var left = dt
+        while (left > 0f) {                                   // small steps: steady whatever the frame time
+            val h = minOf(left, 1 / 240f)
+            vel += (K * (target - value) - 2 * W * vel) * h
+            value += vel * h
+            left -= h
+        }
+        if (kotlin.math.abs(target - value) < .5f && kotlin.math.abs(vel) < 20f) { value = target; vel = 0f; running = false; apply(value); return }
+        apply(value)
+        android.view.Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    private companion object { const val W = 24f; const val K = W * W }
 }

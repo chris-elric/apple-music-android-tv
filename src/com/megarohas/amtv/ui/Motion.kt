@@ -359,7 +359,19 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     /** A frame of the clip as a small bitmap (Now Playing makes its colour field from it). */
     fun frame(w: Int): Bitmap? = try { if (vw > 0 && vh > 0) getBitmap(w, max(2, w * vh / vw)) else null } catch (e: Exception) { null }
 
-    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f }
+    /** The current frame copied into one bitmap kept for it (the glass asks a few times a second: a new bitmap each
+     *  time was 1 MB of garbage a second). */
+    private var reuse: Bitmap? = null
+    fun frameShared(w: Int): Bitmap? = try {
+        if (vw <= 0 || vh <= 0) null else {
+            val h = max(2, w * vh / vw)
+            var b = reuse
+            if (b == null || b.width != w || b.height != h) { b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); reuse = b }
+            getBitmap(b)
+        }
+    } catch (e: Exception) { null }
+
+    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null }
 
     /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
     fun hold(on: Boolean) { try { mp?.let { if (on) { if (it.isPlaying) it.pause() } else if (!it.isPlaying) it.start() } } catch (e: Exception) {} }

@@ -88,7 +88,7 @@ jobs:
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/25.1.8937393" bash tools/build-ffmpeg-aar.sh
 
       - name: Build
-        run: make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/release.keystore" all
+        run: make SDK="$ANDROID_HOME" KEYSTORE="$RUNNER_TEMP/release.keystore" R8=1 all
 
       - name: Verify
         run: |
