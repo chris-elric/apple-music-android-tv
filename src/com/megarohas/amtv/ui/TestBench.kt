@@ -29,6 +29,13 @@ object TestBench {
         val video = Res(JSONObject().put("id", "test").put("type", "music-videos")
             .put("attributes", JSONObject().put("name", "Test video").put("artistName", "Bench")
                 .put("artwork", JSONObject().put("url", "").put("bgColor", "3355aa"))))
+        // a number for the glass: how much the colour changes from one pixel to the next inside the tab bar
+        fun sharpness(b: Bitmap): String {
+            val y = Theme.dp(24); var sum = 0L; var n = 0
+            val x0 = b.width / 2 - Theme.dp(150); val x1 = b.width / 2 + Theme.dp(150)
+            for (x in x0 until x1 - 1) { val c1 = b.getPixel(x, y); val c2 = b.getPixel(x + 1, y); sum += Math.abs(((c1 shr 16) and 255) - ((c2 shr 16) and 255)) + Math.abs((c1 and 255) - (c2 and 255)); n++ }
+            return "nitidez bajo la barra = ${if (n > 0) sum / n else -1} (borrosa < 6, nítida > 20)"
+        }
         fun state(tag: String) {
             val s = "$tag · fondo=${Tv.backdropShown} superficie=${if (surface.visibility == View.VISIBLE) "visible" else "oculta"} underlay=${Glass.underlay != null} " +
                 "flotantes=${Gpu.liveCount} imagenHace=${Gpu.liveAge()} sinImagen=${Gpu.missed} fallos=${Gpu.failed} ${Gpu.lastError} · portadas ${MotionView.census()} · tab=${Tv.currentTab()} pantalla=${Tv.shownName()}"
@@ -59,13 +66,6 @@ object TestBench {
             // under the screens (the backdrop's level): seen through the tab bar on every page
             root.addView(stripes(), root.indexOfChild(Tv.stage), android.widget.FrameLayout.LayoutParams(-1, Theme.dp(60)))
         }, 6000)
-        // a number for the glass: how much the colour changes from one pixel to the next inside the tab bar
-        fun sharpness(b: Bitmap): String {
-            val y = Theme.dp(24); var sum = 0L; var n = 0
-            val x0 = b.width / 2 - Theme.dp(150); val x1 = b.width / 2 + Theme.dp(150)
-            for (x in x0 until x1 - 1) { val c1 = b.getPixel(x, y); val c2 = b.getPixel(x + 1, y); sum += Math.abs(((c1 shr 16) and 255) - ((c2 shr 16) and 255)) + Math.abs((c1 and 255) - (c2 and 255)); n++ }
-            return "nitidez bajo la barra = ${if (n > 0) sum / n else -1} (borrosa < 6, nítida > 20)"
-        }
         val steps = ArrayList<Pair<Long, () -> Unit>>()
         var t = 9000L
         fun at(dt: Long, f: () -> Unit) { t += dt; steps.add(t to f) }
