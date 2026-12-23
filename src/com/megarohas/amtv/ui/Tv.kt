@@ -229,7 +229,7 @@ object Tv {
         val run = {
             val vp = tr.parent as View
             val W = vp.width.toFloat()
-            val pad = Theme.dp(48f)
+            val pad = tr.paddingLeft.toFloat()                      // 48 dp, none on album / playlist pages
             val peek = Theme.dp(70f)
             val last = tr.getChildAt(tr.childCount - 1)
             val mx = max(0f, last.right + pad - W)

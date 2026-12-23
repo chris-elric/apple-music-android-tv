@@ -515,7 +515,8 @@ object NowPlaying {
         // the right-hand column: Up next (lyrics come in stage 4)
         val right = Masked(c)
         val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(ui(70f), 0, ui(40f), 0) }
-        right.addView(col, FrameLayout.LayoutParams(-1, -2))
+        // (Up next sits on the page itself, beside the lyrics' column: placed by what is around it, not faded by
+        // the lyrics' soft edges)
 
         // controls
         val bFav = Tb(c, "favorite", "sm", std)
@@ -597,6 +598,7 @@ object NowPlaying {
             page.addView(right, FrameLayout.LayoutParams((W - (W * .437f - u(70f)) - (W * .045f - u(40f))).roundToInt(), (H * (1 - .30f - .03f)).roundToInt()).apply {
                 leftMargin = (W * .437f - u(70f)).roundToInt(); topMargin = (H * .30f).roundToInt()
             })
+            page.addView(col, FrameLayout.LayoutParams((right.layoutParams as FrameLayout.LayoutParams).width, -2).apply { leftMargin = (right.layoutParams as FrameLayout.LayoutParams).leftMargin })
             page.addView(sw, FrameLayout.LayoutParams(cs, -2).apply { leftMargin = cl; topMargin = ct - ui(96f) })
             sw.fillTo(cs)
             page.addView(foot, FrameLayout.LayoutParams((W - cl - W * .045f).roundToInt(), -2, Gravity.BOTTOM).apply {
@@ -607,6 +609,7 @@ object NowPlaying {
             page.addView(right, FrameLayout.LayoutParams((W - (W * .585f - u(70f)) - (W * .039f - u(40f))).roundToInt(), -1).apply {
                 leftMargin = (W * .585f - u(70f)).roundToInt(); topMargin = ui(228f)
             })
+            page.addView(col, FrameLayout.LayoutParams((right.layoutParams as FrameLayout.LayoutParams).width, -2).apply { leftMargin = (right.layoutParams as FrameLayout.LayoutParams).leftMargin })
             page.addView(sw, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = (W * .585f).roundToInt(); topMargin = ui(34f) })
             page.addView(foot, FrameLayout.LayoutParams((W - (W * .585f - u(40f)) - (W * .039f - u(40f))).roundToInt(), -2, Gravity.BOTTOM).apply {
                 leftMargin = (W * .585f - u(40f)).roundToInt(); bottomMargin = ui(48f)
@@ -787,6 +790,38 @@ object NowPlaying {
             Tv.menu(np.title, items)
         }
 
+        /**
+         * Only the songs that fit whole: under the title and above the controls (they used to run on under the panel),
+         * or, in the classic layout, centred beside the cover. Measured once laid out; the rest are taken off.
+         */
+        fun placeUpNext(card: LinearLayout) {
+            if (col.visibility != View.VISIBLE || col.childCount < 2 || card.childCount == 0) { col.alpha = 1f; return }
+            val at = IntArray(2)
+            fun top(v: View): Float { v.getLocationInWindow(at); return at[1] - v.translationY }
+            val base = top(col)                                        // the column's own top on screen
+            val headerH = col.getChildAt(0).height + ui(24f)
+            val pad = card.paddingTop + card.paddingBottom
+            val items = (0 until card.childCount).map { card.getChildAt(it).height }
+            val footTop = top(foot)
+            fun blk(n: Int) = headerH + pad + items.take(n).sum()
+            var n: Int
+            val y: Float
+            if (std) {
+                val centre = top(coverBox) + coverBox.height / 2f
+                val lo = top(head) - u(30f)                             // never down to the title under the cover
+                n = minOf(4, items.size)
+                while (n > 1 && (centre - blk(n) / 2f < u(40f) || centre + blk(n) / 2f > minOf(lo, footTop - u(30f)))) n--
+                y = (centre - blk(n) / 2f).coerceAtLeast(u(40f))
+            } else {
+                y = top(head) + head.height + u(44f)
+                n = items.size
+                while (n > 1 && y + blk(n) > footTop - u(36f)) n--
+            }
+            while (card.childCount > n) card.removeViewAt(card.childCount - 1)
+            col.translationY = y - base
+            col.animate().alpha(1f).setDuration(220).start()
+        }
+
         fun upNext() {
             lyr.clear()
             col.visibility = View.VISIBLE
@@ -808,8 +843,10 @@ object NowPlaying {
                 card.addView(qi)
             }
             col.addView(card, LinearLayout.LayoutParams(-1, -2).apply { marginStart = -ui(36f) })
-            right.post { col.translationY = right.height * 0.2f }
+            col.alpha = 0f
+            col.post { placeUpNext(card) }
         }
+
 
         // ---- the cover and the colour field; then the exact edition's sharpest still and its animated cover
         var front = paneA
