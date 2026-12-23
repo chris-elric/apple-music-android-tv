@@ -314,6 +314,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     fun suspend() {
         if (stopped || suspended || path == null) return
         suspended = true
+        Timeline.add("portada ($place): en pausa (video)")
         release()
         animate().cancel(); alpha = 0f                         // the still under it shows meanwhile
     }
@@ -321,6 +322,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     fun resume() {
         if (!suspended) return
         suspended = false
+        Timeline.add("portada ($place): sigue" + if (!isAvailable) " (sin superficie aún)" else "")
         if (!stopped && isAvailable) start()
     }
 
@@ -338,8 +340,13 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     }
 
     /** Find the clip for [place] and play it. */
+    private var place = ""
     fun play(src: String, place: String) {
-        Motion.clip(src, place).then { p -> if (!stopped && p != null) { path = p; if (isAvailable && !suspended) start() } }
+        this.place = place
+        Motion.clip(src, place).then { p ->
+            if (p == null) Timeline.add("portada ($place): sin clip")
+            if (!stopped && p != null) { path = p; if (isAvailable && !suspended) start() else Timeline.add("portada ($place): esperando superficie" + if (suspended) " (en pausa por un video)" else "") }
+        }
     }
 
     private fun start() {
@@ -358,17 +365,29 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
                 setOnInfoListener { _, what, _ ->
                     if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
                         animate().alpha(1f).setDuration(fadeMs).start(); onPlaying?.invoke()
+                        Timeline.add("portada ($place): en movimiento"); retries = 0
                         if (glassColor == 0) postDelayed({ frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 700)
                     }
                     false
                 }
-                setOnErrorListener { _, _, _ -> fail(); true }
+                setOnErrorListener { _, what, extra -> Timeline.add("portada ($place): error del reproductor $what/$extra"); fail(); true }
                 prepareAsync()
             }
-        } catch (e: Exception) { fail() }
+        } catch (e: Exception) { Timeline.add("portada ($place): no arrancó: ${e.javaClass.simpleName} ${e.message ?: ""}".take(120)); fail() }
     }
 
-    private fun fail() { release(); animate().alpha(0f).setDuration(200).start(); onFail?.invoke() }
+    private var retries = 0
+    /** A decoder that is still busy (a music video just let it go) is asked again twice, 1.5 s apart, before giving up. */
+    private fun fail() {
+        release()
+        if (!stopped && retries < 2 && path != null) {
+            retries++
+            Timeline.add("portada ($place): otro intento ($retries)")
+            postDelayed({ if (!stopped && !suspended && isAvailable) start() }, 1500)
+            return
+        }
+        animate().alpha(0f).setDuration(200).start(); onFail?.invoke()
+    }
 
     /** Cover-crop the picture to the view. */
     private fun fit() {

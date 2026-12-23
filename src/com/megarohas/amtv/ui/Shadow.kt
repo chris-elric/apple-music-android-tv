@@ -79,6 +79,9 @@ object Shadows {
             while (p is android.view.ViewGroup) {
                 if (p is Viewport) break
                 p.clipChildren = false; p.clipToPadding = false
+                // a parent fading (a row arriving, the queue appearing) is drawn through a layer of its own box
+                // unless told its children don't overlap: that layer cut the shadow off square (the polygons)
+                p.forceHasOverlappingRendering(false)
                 p = p.parent
             }
         }

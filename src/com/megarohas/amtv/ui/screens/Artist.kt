@@ -406,7 +406,7 @@ object Artist {
 
     /** What the page said, per artist: a logo for 3 days, "none" for 1 day. Unknown → null; none → empty object. */
     private fun memo(id: String): JSONObject? {
-        val raw = Prefs.raw().getString("logo2.$id", null) ?: return null
+        val raw = Prefs.raw().getString("logo3.$id", null) ?: return null
         return try {
             val v = JSONObject(raw)
             val u = v.optJSONObject("u")
@@ -415,7 +415,7 @@ object Artist {
     }
 
     private fun remember(id: String, art: JSONObject?) {
-        Prefs.raw().edit().putString("logo2.$id", JSONObject().put("u", art ?: JSONObject.NULL).put("t", System.currentTimeMillis()).toString()).apply()
+        Prefs.raw().edit().putString("logo3.$id", JSONObject().put("u", art ?: JSONObject.NULL).put("t", System.currentTimeMillis()).toString()).apply()
     }
 
     private fun page(url: String): String {

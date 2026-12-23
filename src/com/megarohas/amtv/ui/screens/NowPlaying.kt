@@ -937,7 +937,7 @@ object NowPlaying {
         fun startMotion(np: Res, key: String) {
             if (!com.megarohas.amtv.data.Prefs.bool("anim") || motionView != null) { if (motionView == null) fallbackStill(key); return }
             com.megarohas.amtv.ui.Motion.motion(np).then { url ->
-                if (url == null) { fallbackStill(key); return@then }
+                if (url == null) { com.megarohas.amtv.ui.Timeline.add("portada (reproductor): esta canción no tiene"); fallbackStill(key); return@then }
                 if (itemKey != key || motionView != null || s.closed) return@then
                 motionFor = url
                 val mv = MotionView(c, if (std) u(16f) else 0f).apply { fadeMs = 900 }
@@ -966,7 +966,7 @@ object NowPlaying {
                     }
                 }
                 mv.play(url, "player")
-            }.catch { fallbackStill(key) }
+            }.catch { e -> com.megarohas.amtv.ui.Timeline.add("portada (reproductor): error ${e.message ?: ""}".take(100)); fallbackStill(key) }
         }
         fun paintArtwork(x: Res) {
             val art = x.artwork

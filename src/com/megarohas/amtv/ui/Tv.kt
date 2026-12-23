@@ -384,7 +384,10 @@ object Tv {
             if (hero) { v.scaleX = 1.02f; v.scaleY = 1.02f } else v.translationY = riseDp * d
             val delay = delay0 + k * step
             val ms = if (hero) 560L else 520L
-            v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setStartDelay(delay).setDuration(ms).setInterpolator(ease).withLayer().start()
+            // no layer: a layer the row's size cut its cards' shadows square while it faded in (the polygons); the
+            // fade goes on each drawing instead (forceHasOverlappingRendering, set by Shadows.free)
+            v.forceHasOverlappingRendering(false)
+            v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setStartDelay(delay).setDuration(ms).setInterpolator(ease).start()
             s.moved.add(v)
             end = max(end, delay + ms)
             if (++k >= 7) break
