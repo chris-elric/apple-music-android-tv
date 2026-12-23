@@ -266,6 +266,9 @@ internal object Gpu {
     var missed = 0
     @Volatile var liveCount = 0
     /** For the statistics: how long ago the live picture was taken, and whether a video surface lies under it. */
+    /** Test bench: the live picture taken again now / the blur nodes made again. */
+    fun debugForce() { lastRec = 0; liveBackdrop = -1; if (Tv.built) Tv.root.invalidate() }
+    fun debugRebuild() { w = 0; h = 0; light = null; if (Tv.built) Tv.root.invalidate() }
     fun liveAge(): Long = if (lastRec == 0L) -1 else android.os.SystemClock.uptimeMillis() - lastRec
     var failed = 0
     var lastError = ""

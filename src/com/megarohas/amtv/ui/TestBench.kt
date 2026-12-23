@@ -78,6 +78,10 @@ object TestBench {
         at(5000) { snap("t2-video") }
         at(1000) { Tv.back() }
         at(6000) { snap("t3-after-back") }
+        at(300) { Gpu.debugForce() }
+        at(1500) { snap("t3b-forced") }
+        at(300) { Gpu.debugRebuild() }
+        at(1500) { snap("t3c-rebuilt") }
         at(1000) { Tv.open("video", mapOf("item" to video)) }
         at(1500) { player.debugPlayVideo(clip.path) }
         at(4000) { snap("t4-video-again") }
