@@ -645,6 +645,8 @@ class GlassDrawable(
     var drawGen = -1
     private var hiW = -1; private var hiH = -1; private var hiR = -1f
     private var lastHeal = 0L
+    /** For the test bench: how it last drew (live picture, plain over a video, CPU copy) and when. */
+    var lastWay = ""
 
     init { Glass.register(host) }
 
@@ -680,6 +682,8 @@ class GlassDrawable(
             val now = android.os.SystemClock.uptimeMillis()
             if (now - lastHeal > 250) { lastHeal = now; host.postInvalidateOnAnimation() }
         }
+        lastWay = (if (node != null) "imagen" else if (plainVideo) "lavado" else "sin") + "@" + (android.os.SystemClock.uptimeMillis() % 100000) +
+            (if (overVideo) " sobreVideo" else "") + (if (Gpu.recording) " grabando" else "")
         if (node != null) {
             // the live picture, placed where this surface is on screen (its own scale and every parent's move undone)
             toGlobal.reset(); host.transformMatrixToGlobal(toGlobal)    // it multiplies into the matrix given: reset first

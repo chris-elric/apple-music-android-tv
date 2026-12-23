@@ -39,7 +39,10 @@ object TestBench {
         fun state(tag: String) {
             val s = "$tag · fondo=${Tv.backdropShown} superficie=${if (surface.visibility == View.VISIBLE) "visible" else "oculta"} underlay=${Glass.underlay != null} " +
                 "flotantes=${Gpu.liveCount} imagenHace=${Gpu.liveAge()} sinImagen=${Gpu.missed} fallos=${Gpu.failed} ${Gpu.lastError} · portadas ${MotionView.census()} · tab=${Tv.currentTab()} pantalla=${Tv.shownName()}"
-            Log.i(TAG, s); File(dir, "log.txt").appendText(s + "\n")
+            val hosts = StringBuilder()
+            Glass.floats.each { v -> val g = Gpu.glassOf(v); hosts.append(" [${v.javaClass.simpleName} a=${v.alpha} shown=${v.isShown} ${g?.lastWay}]") }
+            val s2 = s + " · flotantes:" + hosts + " · ahora@" + (android.os.SystemClock.uptimeMillis() % 100000)
+            Log.i(TAG, s2); File(dir, "log.txt").appendText(s2 + "\n")
         }
         fun snap(name: String) {
             state(name)
