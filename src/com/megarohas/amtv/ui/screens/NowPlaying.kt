@@ -227,6 +227,9 @@ object NowPlaying {
 
     /** Developer bench: hides one of Now Playing's layers ("side", "shade") to see what each adds. */
     internal var debugHide: (String) -> Unit = {}
+    /** Developer bench: an animated cover to use instead of looking one up (no account there), and the layers' state. */
+    internal var debugMotion: String? = null
+    internal var debugState: () -> String = { "" }
 
     /** Developer bench: the full layout's field and faded cover pane as drawn, for a given cover. */
     internal fun debugCompose(img: Bitmap): Bitmap {
@@ -551,6 +554,10 @@ object NowPlaying {
             }
         }
         if (std) side.visibility = View.GONE
+        debugState = {
+            val mv = motionView
+            "panes A=${paneA.alpha} B=${paneB.alpha} (z ${s.el.indexOfChild(paneA)},${s.el.indexOfChild(paneB)}) · video alpha=${mv?.alpha} visible=${mv?.isShown} z ${s.el.indexOfChild(motionPane)} · esperando=$waiting"
+        }
         debugHide = { n -> when (n) { "side" -> side.visibility = View.GONE; "shade" -> shadeV.visibility = View.GONE } }
         s.el.addView(side, if (std) 3 else 4, FrameLayout.LayoutParams(-1, -1))
         // classic: a darker band at the bottom while the controls show
@@ -991,7 +998,7 @@ object NowPlaying {
         }
         fun startMotion(np: Res, key: String) {
             if (!com.megarohas.amtv.data.Prefs.bool("anim") || motionView != null) { if (motionView == null) fallbackStill(key); return }
-            com.megarohas.amtv.ui.Motion.motion(np).then { url ->
+            (debugMotion?.let { Task.of<String?>(it) } ?: com.megarohas.amtv.ui.Motion.motion(np)).then { url ->
                 if (url == null) { com.megarohas.amtv.ui.Timeline.add("portada (reproductor): esta canción no tiene"); fallbackStill(key); return@then }
                 if (itemKey != key || motionView != null || s.closed) return@then
                 motionFor = url

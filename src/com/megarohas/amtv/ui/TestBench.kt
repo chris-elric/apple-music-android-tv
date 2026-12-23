@@ -157,6 +157,7 @@ object TestBench {
         }
         // a screen hidden by another tab while its video plays (an artist page): its decoder is let go, and back on screen it goes on
         val box = android.widget.FrameLayout(a)
+        var speak: Triple<String, String, String>? = null
         var shownTimes = 0
         at(1000) {
             (Tv.root as android.widget.FrameLayout).addView(box, android.widget.FrameLayout.LayoutParams(Theme.dp(320), Theme.dp(180)))
@@ -227,29 +228,16 @@ object TestBench {
                 }, 100000)
             }
         }
-        // an album's animated cover (Speak Now, Taylor's Version) as in the player: plays, hidden, shown again, loops
+        // Now Playing with an album that has an animated cover (Speak Now, Taylor's Version): shown, another tab, back
         at(200) {
             com.megarohas.amtv.data.Task.run {
                 val res = JSONObject(com.megarohas.amtv.media.NativeCache.text("https://itunes.apple.com/search?term=speak+now+taylors+version&entity=album&limit=5&country=mx")).getJSONArray("results")
-                res.getJSONObject(0).optLong("collectionId").toString()
-            }.then { id ->
+                res.getJSONObject(0)
+            }.then { al ->
+                val id = al.optLong("collectionId").toString()
                 com.megarohas.amtv.ui.screens.Artist.debugMotion(id, "mx", "album").then { u ->
                     state("álbum animado ($id): " + (u?.takeLast(40) ?: "sin portada animada"))
-                    if (u == null) return@then
-                    val host = Tv.root as android.widget.FrameLayout
-                    val box2 = android.widget.FrameLayout(a)
-                    host.addView(box2, android.widget.FrameLayout.LayoutParams(Theme.dp(240), Theme.dp(240), android.view.Gravity.BOTTOM or android.view.Gravity.START))
-                    val mv = MotionView(a, 0f)
-                    box2.addView(mv, android.widget.FrameLayout.LayoutParams(-1, -1))
-                    mv.play(u, "player")
-                    main.postDelayed({ box2.visibility = View.GONE; ArtLoader.release(box2) }, 30000)
-                    main.postDelayed({ box2.visibility = View.VISIBLE; ArtLoader.wake(box2) }, 33000)
-                    main.postDelayed({ snap("album-vuelta") }, 36000)
-                    main.postDelayed({
-                        val lines = Timeline.list.filter { it.contains("portada (player)") }.takeLast(14)
-                        File(dir, "log.txt").appendText("— álbum —\n" + lines.joinToString("\n") + "\n")
-                        mv.stop(); host.removeView(box2)
-                    }, 100000)
+                    if (u != null) speak = Triple(u, al.optString("artworkUrl100").replace("100x100bb", "{w}x{h}bb"), al.optString("collectionName"))
                 }
             }
         }
@@ -258,6 +246,24 @@ object TestBench {
         at(500) { com.megarohas.amtv.ui.screens.NowPlaying.debugHide("side") }
         at(1500) { snap("np-noside"); com.megarohas.amtv.ui.screens.NowPlaying.debugHide("shade") }
         at(1500) { snap("np-noshade"); Tv.tab("home", true) }
+        at(1000) {
+            val sp = speak
+            if (sp == null) { state("speak now: sin datos"); return@at }
+            com.megarohas.amtv.ui.screens.NowPlaying.debugMotion = sp.first
+            Playback.debugItem(Res(JSONObject().put("id", "bench.speak").put("type", "songs").put("attributes", JSONObject()
+                .put("name", "Prueba animada").put("artistName", "Taylor Swift").put("albumName", sp.third)
+                .put("artwork", JSONObject().put("url", sp.second).put("width", 3000).put("height", 3000).put("bgColor", "6a3f86")))))
+            Tv.tab("now", true)
+        }
+        at(30000) { snap("sn-1"); state("speak-1 " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()) }
+        at(500) { Tv.tab("home", true) }
+        at(4000) { state("speak-oculta " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()); Tv.tab("now", true) }
+        at(1500) { snap("sn-2a"); state("speak-2a " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()) }
+        at(5000) { snap("sn-2"); state("speak-2 " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()) }
+        at(500) {
+            File(dir, "log.txt").appendText("— reproductor —\n" + Timeline.list.filter { it.contains("portada (player)") || it.contains("reproductor") }.takeLast(16).joinToString("\n") + "\n")
+            Tv.tab("home", true)
+        }
         for ((ms, f) in steps) main.postDelayed({ try { f() } catch (e: Throwable) { state("paso falló: $e") } }, ms)
     }
 }
