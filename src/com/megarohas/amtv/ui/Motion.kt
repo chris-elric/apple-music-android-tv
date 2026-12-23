@@ -394,9 +394,9 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
                     if (glassColor == 0) postDelayed({ if (xp != null) frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 1500)
                 }
                 // the loop: how long the picture stood still where the clip starts over (in the diagnostics)
-                var loopAt = 0L; var loops = 0; var stallAt = 0L
+                var loops = 0; var stallAt = 0L
                 override fun onPositionDiscontinuity(o: androidx.media3.common.Player.PositionInfo, n: androidx.media3.common.Player.PositionInfo, reason: Int) {
-                    if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_AUTO_TRANSITION) { loopAt = android.os.SystemClock.uptimeMillis(); loops++ }
+                    if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_AUTO_TRANSITION) { loops++; loopPending = loops }
                 }
                 override fun onPlaybackStateChanged(st: Int) {
                     if (!told) return
@@ -413,6 +413,15 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
                     fail()
                 }
             })
+            // the longest gap between two frames shown around each of the first loops
+            lastFrameNs = 0L; loopPending = 0
+            x.setVideoFrameMetadataListener { _, _, _, _ ->
+                val now = System.nanoTime()
+                val gap = if (lastFrameNs > 0) (now - lastFrameNs) / 1_000_000 else 0
+                lastFrameNs = now
+                val lp = loopPending
+                if (lp > 0) { loopPending = 0; if (lp <= 4) Timeline.add("portada ($place): vuelta $lp, imagen quieta $gap ms") }
+            }
             x.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
                 override fun onVideoDecoderInitialized(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, name: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
                     Timeline.add("portada ($place): decodificador $name")
@@ -486,10 +495,19 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
             release(); animate().cancel(); alpha = 0f
         } else if (!stopped && !suspended && path != null && isAvailable && xp == null) {
             Timeline.add("portada ($place): vuelve (pantalla a la vista)")
+            // onto a fresh surface: the box's decoder, connected again to the one the last decoder drew into, drew
+            // broken blocks over the picture that lasted every loop (a new cover — a new surface — never had them)
+            try {
+                val old = surfaceTexture
+                setSurfaceTexture(SurfaceTexture(false))
+                old?.release()
+            } catch (e: Throwable) { Timeline.add("portada ($place): superficie nueva falló: ${e.javaClass.simpleName}") }
             start()
         }
     }
     private var resumeAt = 0L
+    @Volatile private var lastFrameNs = 0L
+    @Volatile private var loopPending = 0
 
     /**
      * The video's own colour, as "#rrggbb", once it shows: the backdrop then follows the moving picture instead of

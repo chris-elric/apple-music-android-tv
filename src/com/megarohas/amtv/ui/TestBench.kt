@@ -224,7 +224,7 @@ object TestBench {
                     val lines = Timeline.list.filter { it.contains("portada (artist)") }.takeLast(12)
                     File(dir, "log.txt").appendText("— bucle —\n" + lines.joinToString("\n") + "\n")
                     mv.stop(); host.removeView(mv)
-                }, 60000)
+                }, 100000)
             }
         }
         at(14000) { snap("np-wait") }
