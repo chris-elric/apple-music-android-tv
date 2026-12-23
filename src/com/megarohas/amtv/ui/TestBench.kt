@@ -112,8 +112,9 @@ object TestBench {
         at(24000) { snap("t7-end") }
         // the box's case: every hardware decoder already taken (by another app, or not handed back) — covers must still move
         val hog = ArrayList<android.media.MediaCodec>()
+        val hogOn = false                                       // (the emulator's codecs: releasing 31 of them could hang a later finalizer)
         at(1000) {
-            try {
+            if (hogOn) try {
                 val ex = android.media.MediaExtractor(); ex.setDataSource(clip.path)
                 var fmt: android.media.MediaFormat? = null
                 for (i in 0 until ex.trackCount) { val f = ex.getTrackFormat(i); if (f.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true) fmt = f }

@@ -384,8 +384,11 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
             x.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
             x.addListener(object : androidx.media3.common.Player.Listener {
                 override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0) { vw = v.width; vh = v.height; fit() } }
+                // also told again at every loop of the clip: only the first one of this player counts
+                var told = false
                 override fun onRenderedFirstFrame() {
-                    if (xp !== x) return
+                    if (xp !== x || told) return
+                    told = true
                     animate().alpha(1f).setDuration(fadeMs).start(); onPlaying?.invoke()
                     Timeline.add("portada ($place): en movimiento"); retries = 0
                     if (glassColor == 0) postDelayed({ if (xp != null) frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 1500)
