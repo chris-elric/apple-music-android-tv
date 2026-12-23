@@ -24,6 +24,8 @@ import com.megarohas.amtv.data.Async
 import com.megarohas.amtv.data.Images
 import com.megarohas.amtv.data.Res
 import com.megarohas.amtv.data.t
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -426,6 +428,7 @@ object Common {
         val artwork = (if (wide) ea?.optJSONObject("superHeroWide") ?: ea?.optJSONObject("subscriptionHero") else null) ?: x.artwork
         val caption = sub ?: x.s("artistName").ifEmpty { x.s("curatorName").ifEmpty { if (x.isStation) t("Станция") else "" } }
         val card = CardItem(Tv.act, w, h, round || x.type.contains("artists"))
+        cardsMade++
         card.art.set(artwork, w * 2, h * 2)                // twice the CSS size, as the page asked for
         card.t1.text = x.title
         card.t2.text = caption
@@ -441,14 +444,59 @@ object Common {
 
     /** T.shelf: optional heading + a sliding track of cards; null when there is nothing. */
     fun shelf(title: String?, items: List<Res>, w: Int? = null, h: Int? = null, round: Boolean = false, more: FItem? = null, subs: List<String>? = null, centred: Boolean = false): View? {
+        if (lazyShelves && items.size > LAZY_FROM && more == null && !centred) return lazyShelf(title, items, w, h, round, subs)
         val cards = items.mapIndexed { i, x -> card(x, w, h, round, sub = subs?.getOrNull(i)).also { if (centred) it.centre() } }
         if (cards.isEmpty()) return null
         return shelfOf(title, cards + listOfNotNull(more))
     }
 
+    /** Cards made so far (developer bench: how many a page costs). */
+    @Volatile var cardsMade = 0
+    /** Long shelves build only the cards near the screen (developer bench can turn it off to compare). */
+    var lazyShelves = true
+    private const val LAZY_FROM = 24
+
+    /**
+     * A long shelf (an artist's 150 singles, 100 videos): every card has its place from the start — an empty box as
+     * wide as a card — but only those near the one shown are made, a dozen and a half; moving along it makes the
+     * next ones before they are reached and lets far ones go. Building hundreds of cards at once made the page slow
+     * to open, and every slide and every glass picture went through all of them, seen or not.
+     */
+    private fun lazyShelf(title: String?, items: List<Res>, w: Int?, h: Int?, round: Boolean, subs: List<String>?): ShelfRow {
+        val track = Track(Tv.act)
+        val cw = dp(w ?: if (items.first().isVideo) 220 else 130)
+        val slots = items.map { FrameLayout(Tv.act).apply { clipChildren = false; clipToPadding = false } }
+        for (sl in slots) track.addItem(sl, LinearLayout.LayoutParams(cw, -2))
+        val row = shelfOfTrack(title, track)
+        val made = arrayOfNulls<CardItem>(items.size)
+        lateinit var around: (Int) -> Unit
+        fun make(i: Int) {
+            if (made[i] != null) return
+            val c = card(items[i], w, h, round, sub = subs?.getOrNull(i))
+            val f = c.onFocusIn
+            c.onFocusIn = { f?.invoke(); around(i) }
+            made[i] = c
+            slots[i].addView(c, FrameLayout.LayoutParams(-2, -2))
+        }
+        around = { i ->
+            for (j in max(0, i - 8)..min(items.size - 1, i + 14)) make(j)
+            for (j in items.indices) {
+                val c = made[j] ?: continue
+                if (j in (i - 30)..(i + 40) || row.mem === c || Tv.cur === c) continue
+                ArtLoader.release(c); slots[j].removeView(c); made[j] = null
+            }
+        }
+        around(0)
+        return row
+    }
+
     fun shelfOf(title: String?, items: List<View>): ShelfRow {
         val track = Track(Tv.act)
         for (c in items) track.addItem(c, LinearLayout.LayoutParams(-2, -2))
+        return shelfOfTrack(title, track)
+    }
+
+    private fun shelfOfTrack(title: String?, track: Track): ShelfRow {
         val row = ShelfRow(Tv.act, track)
         if (!title.isNullOrEmpty()) row.addView(h2(title), LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(48); rightMargin = dp(48); bottomMargin = dp(2) })
         val vp = FrameLayout(Tv.act).apply { clipChildren = false; setPadding(0, dp(12), 0, dp(10)) }

@@ -34,6 +34,7 @@ import com.megarohas.amtv.ui.Actions
 import com.megarohas.amtv.ui.Btn
 import com.megarohas.amtv.ui.Common
 import com.megarohas.amtv.ui.FRow
+import com.megarohas.amtv.ui.FocusTree
 import com.megarohas.amtv.ui.Playback
 import com.megarohas.amtv.ui.RowLayout
 import com.megarohas.amtv.ui.Screen
@@ -63,6 +64,7 @@ object Artist {
     private class Data(
         val x: Res, val a: JSONObject, val top: List<Res>, val videos: List<Res>, val latest: List<Res>, val full: List<Res>,
         val singles: List<Res>, val comps: List<Res>, val playlists: List<Res>, val similar: List<Res>,
+        val path: String, val r: Res,
     )
 
     private const val VIEWS = "top-songs,top-music-videos,latest-release,full-albums,singles,featured-playlists,similar-artists"
@@ -81,35 +83,60 @@ object Artist {
         } catch (e: Throwable) {
             Res.data(Api.get(path, linkedMapOf("views" to VIEWS, "extend" to "editorialArtwork,editorialVideo,artistBio,bornOrFormed,origin")).await()).first()
         }
-        // The views hold only a handful: the whole discography and every video, page by page, both at once.
-        fun every(p: String, params: Map<String, Any?>): List<Res> {
-            val got = ArrayList<Res>()
-            var next: String? = p
-            var guard = 0
-            while (next != null && guard++ < 8) {
-                val q = try { Api.get(next, if (next.contains("offset")) emptyMap() else params).await() } catch (e: Throwable) { null } ?: break
-                got.addAll(Res.data(q))
-                next = q.optString("next").takeIf { it.isNotEmpty() }
-            }
-            return got
-        }
-        val vidsT = Task.run { every("$path/music-videos", linkedMapOf("limit" to 25)) }
-        val all = every("$path/albums", linkedMapOf("limit" to 100))
-        val allVideos = try { vidsT.await() } catch (e: Throwable) { emptyList() }
-
+        // First what the artist's own answer holds (a handful of each): the page shows at once with it; the whole
+        // discography and every video follow (rest()) and take their rows' places once they are in.
         val newest = compareByDescending<Res> { it.s("releaseDate") }
         val vid = LinkedHashMap<String, Res>()
-        for (v in r.view("top-music-videos")) vid.putIfAbsent(v.id, v)            // the top ones first
+        for (v in r.view("top-music-videos")) vid.putIfAbsent(v.id, v)
+        val albums = r.view("full-albums")
+        val full = albums.filter { !single(it) && !it.a.optBoolean("isCompilation") }.sortedWith(newest)
+        val comps = albums.filter { !single(it) && it.a.optBoolean("isCompilation") }.sortedWith(newest)
+        return Data(x, r.a, r.view("top-songs"), vid.values.filter { !it.isUploadedVideo }, r.view("latest-release"), full,
+            r.view("singles"), comps, r.view("featured-playlists"), r.view("similar-artists"), path, r)
+    }
+
+    private fun single(al: Res) = al.a.optBoolean("isSingle") || Regex("- (single|ep)$", RegexOption.IGNORE_CASE).containsMatchIn(al.s("name"))
+
+    /** Every page of [p]: the first, then the next three at once (most discographies end there), then on, page by page. */
+    private fun every(p: String, params: Map<String, Any?>, limit: Int): List<Res> {
+        val got = ArrayList<Res>()
+        val first = try { Api.get(p, LinkedHashMap(params).apply { put("limit", limit) }).await() } catch (e: Throwable) { return got }
+        got.addAll(Res.data(first))
+        if (first.optString("next").isEmpty()) return got
+        var offset = limit
+        var guard = 0
+        while (guard++ < 3) {
+            val batch = (0 until 3).map { k -> Api.get(p, LinkedHashMap(params).apply { put("limit", limit); put("offset", offset + k * limit) }) }
+            var full = true
+            for (t in batch) {
+                val d = try { Res.data(t.await()) } catch (e: Throwable) { emptyList() }
+                got.addAll(d)
+                if (d.size < limit) full = false
+            }
+            if (!full) break
+            offset += 3 * limit
+        }
+        return got
+    }
+
+    private class Rest(val videos: List<Res>, val full: List<Res>, val singles: List<Res>, val comps: List<Res>)
+
+    /** The whole discography and every video (albums and videos at once), sorted like the first rows. */
+    private fun rest(d: Data): Rest {
+        val vidsT = Task.run { every("${d.path}/music-videos", emptyMap(), 25) }
+        val all = every("${d.path}/albums", emptyMap(), 100)
+        val allVideos = try { vidsT.await() } catch (e: Throwable) { emptyList() }
+        val newest = compareByDescending<Res> { it.s("releaseDate") }
+        val vid = LinkedHashMap<String, Res>()
+        for (v in d.r.view("top-music-videos")) vid.putIfAbsent(v.id, v)            // the top ones first
         for (v in allVideos.sortedWith(newest)) vid.putIfAbsent(v.id, v)
         val byId = LinkedHashMap<String, Res>()
-        for (al in r.view("full-albums") + all) byId.putIfAbsent(al.id, al)
+        for (al in d.r.view("full-albums") + all) byId.putIfAbsent(al.id, al)
         val albums = byId.values.toList()
-        fun single(al: Res) = al.a.optBoolean("isSingle") || Regex("- (single|ep)$", RegexOption.IGNORE_CASE).containsMatchIn(al.s("name"))
         val full = albums.filter { !single(it) && !it.a.optBoolean("isCompilation") }.sortedWith(newest)
         val singles = albums.filter(::single).sortedWith(newest)
         val comps = albums.filter { !single(it) && it.a.optBoolean("isCompilation") }.sortedWith(newest)
-        return Data(x, r.a, r.view("top-songs"), vid.values.filter { !it.isUploadedVideo }, r.view("latest-release"), full,
-            singles.ifEmpty { r.view("singles") }, comps, r.view("featured-playlists"), r.view("similar-artists"))
+        return Rest(vid.values.filter { !it.isUploadedVideo }, full, singles.ifEmpty { d.r.view("singles") }, comps)
     }
 
     fun artist(s: Screen) {
@@ -168,11 +195,32 @@ object Artist {
                     LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
             })
             views.add(Shelves.songs(t("Популярные песни"), d.top))
-            views.add(Common.shelf(t("Клипы"), d.videos, 220, 124))
+            // the discography's rows sit in holders: once the whole of it is in, each takes its holder's place
+            fun holder(v: View?) = FrameLayout(Tv.act).apply { clipChildren = false; clipToPadding = false; if (v != null) addView(v, FrameLayout.LayoutParams(-1, -2)) }
+            val hVid = holder(Common.shelf(t("Клипы"), d.videos, 220, 124))
+            views.add(hVid)
             views.add(Common.shelf(t("Последний релиз"), d.latest, 160))
-            views.add(Common.shelf(t("Альбомы"), d.full))
-            views.add(Common.shelf(t("Синглы и EP"), d.singles))
-            views.add(Common.shelf(t("Сборники"), d.comps))
+            val hFull = holder(Common.shelf(t("Альбомы"), d.full))
+            val hSing = holder(Common.shelf(t("Синглы и EP"), d.singles))
+            val hComp = holder(Common.shelf(t("Сборники"), d.comps))
+            views.add(hFull); views.add(hSing); views.add(hComp)
+            val t0 = android.os.SystemClock.uptimeMillis()
+            Task.run { rest(d) }.then { all ->
+                if (s.closed) return@then
+                // a row being looked at is changed once focus has left it (its cards would move under the cursor)
+                fun swap(h: FrameLayout, make: () -> View?, tries: Int = 0) {
+                    if (s.closed) return
+                    if (Tv.cur != null && FocusTree.contains(h, Tv.cur as? View) && tries < 120) { h.postDelayed({ swap(h, make, tries + 1) }, 500); return }
+                    val v = make()
+                    h.removeAllViews()
+                    if (v != null) h.addView(v, FrameLayout.LayoutParams(-1, -2))
+                }
+                if (all.videos.size > d.videos.size) swap(hVid, { Common.shelf(t("Клипы"), all.videos, 220, 124) })
+                if (all.full.size > d.full.size) swap(hFull, { Common.shelf(t("Альбомы"), all.full) })
+                if (all.singles.size > d.singles.size) swap(hSing, { Common.shelf(t("Синглы и EP"), all.singles) })
+                if (all.comps.size > d.comps.size) swap(hComp, { Common.shelf(t("Сборники"), all.comps) })
+                Timeline.add("artista $name: discografía completa en ${android.os.SystemClock.uptimeMillis() - t0} ms (${all.full.size} álbumes, ${all.singles.size} sencillos, ${all.videos.size} videos)")
+            }
             views.add(Common.shelf(t("Плейлисты"), d.playlists))
             views.add(Common.shelf(t("Похожие артисты"), d.similar, 110, round = true))
             views
