@@ -172,7 +172,13 @@ internal class AppleWidevineCallback(
                 .put("key-system", "com.widevine.alpha")
                 .put("uri", keyUri)
                 .put("user-initiated", true)
-            val resp = AppleHttp.postJson(WIDEVINE_LICENSE_URL, body, devToken, userToken)
+            var resp = AppleHttp.postJson(WIDEVINE_LICENSE_URL, body, devToken, userToken)
+            if (resp.optString("license", "").isEmpty()) {
+                // refused: often a session that went stale while the app stayed open — fresh tokens, asked once more
+                diag?.invoke("DRM_REFUSED", "status=${resp.optInt("status", -1)} err=${resp.optInt("errorCode", 0)} → sesión nueva y otro intento")
+                try { com.megarohas.amtv.data.Session.refresh().await() } catch (ignored: Throwable) {}
+                resp = AppleHttp.postJson(WIDEVINE_LICENSE_URL, body, com.megarohas.amtv.data.Session.dev, com.megarohas.amtv.data.Session.user)
+            }
             val lic = resp.optString("license", "")
             if (lic.isEmpty()) {
                 val status = resp.optInt("status", -1)

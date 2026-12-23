@@ -144,12 +144,6 @@ object NowPlaying {
         val small = Bitmap.createScaledBitmap(src, w, h, true)
         if (src !== img && src !== small) src.recycle()
         val seed = (Math.random() * Int.MAX_VALUE).toInt()
-        // straight from the small cover into the field's bitmap, in place (four copies through Java arrays before)
-        try {
-            val b = Bitmap.createBitmap(576, 324, Bitmap.Config.ARGB_8888)
-            if (Core.softFieldInto(small, b, classic, seed)) { if (small !== img) small.recycle(); return b }
-            b.recycle()
-        } catch (e: Throwable) {}
         val buf = java.nio.ByteBuffer.allocate(w * h * 4)
         small.copyPixelsToBuffer(buf)
         if (small !== img) small.recycle()
@@ -484,15 +478,8 @@ object NowPlaying {
         var tintRgb = intArrayOf(22, 24, 44)
         var accRgb = intArrayOf(255, 255, 255)
         val side = object : View(c) {
-            // drawn on screen and again into the glass pictures: its gradient is made again only when the width or
-            // the tint changes
-            private var shW = -1; private var shC = 0
             override fun onDraw(cv: Canvas) {
-                val col = Color.argb(31, tintRgb[0], tintRgb[1], tintRgb[2])
-                if (shW != width || shC != col) {
-                    shW = width; shC = col
-                    sideP.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, intArrayOf(0, 0, col), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
-                }
+                sideP.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, intArrayOf(0, 0, Color.argb(31, tintRgb[0], tintRgb[1], tintRgb[2])), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
                 cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), sideP)
             }
         }

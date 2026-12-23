@@ -396,6 +396,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     /** A decoder that is still busy (a music video just let it go) is asked again twice, 1.5 s apart, before giving up. */
     private fun fail() {
         release()
+        animate().cancel(); alpha = 0f                         // never its last (often black) frame meanwhile
         if (!stopped && retries < 2 && path != null) {
             retries++
             Timeline.add("portada ($place): otro intento ($retries)")
