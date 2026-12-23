@@ -255,9 +255,13 @@ object TestBench {
                 .put("artwork", JSONObject().put("url", sp.second).put("width", 3000).put("height", 3000).put("bgColor", "6a3f86")))))
             Tv.tab("now", true)
         }
-        at(30000) { snap("sn-1"); state("speak-1 " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()) }
+        at(30000) { snap("sn-1"); state("speak-1 " + com.megarohas.amtv.ui.screens.NowPlaying.debugState() + " · video vivo en el cristal " + Gpu.liveVideo) }
+        at(300) { Glass.clear = .8f }
+        at(1200) { snap("sn-1-clear"); Glass.clear = 1f }
         at(500) { Tv.tab("home", true) }
-        at(4000) { state("speak-oculta " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()); Tv.tab("now", true) }
+        at(300) { snap("home-glass"); Glass.clear = .8f }
+        at(1200) { snap("home-glass-clear"); Glass.clear = 1f }
+        at(2500) { state("speak-oculta " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()); Tv.tab("now", true) }
         at(1500) { snap("sn-2a"); state("speak-2a " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()) }
         at(5000) { snap("sn-2"); state("speak-2 " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()) }
         at(500) {

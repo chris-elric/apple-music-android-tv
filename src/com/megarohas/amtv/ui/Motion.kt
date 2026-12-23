@@ -506,6 +506,13 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         }
     }
     private var resumeAt = 0L
+    /** Whether the glass may draw this video itself (false once that failed here: then its small copies). */
+    @Volatile var liveOk = true
+    override fun onDetachedFromWindow() {
+        // the glass pictures let go of this video before its layer is freed (just after this)
+        Gpu.videoGone()
+        super.onDetachedFromWindow()
+    }
     @Volatile private var lastFrameNs = 0L
     @Volatile private var loopPending = 0
 

@@ -37,6 +37,10 @@ object Glass {
     /** The two strengths, in CSS px: a surface takes the one nearest its own blur. */
     const val LIGHT_CSS = 20f
     const val HEAVY_CSS = 38f
+    /** How much of each glass fill and tint is kept (1 = as designed; lower = more see-through). */
+    var clear = 1f
+        set(v) { field = v; eachHost { h -> (h.background as? GlassDrawable)?.reclear(); h.invalidate() } }
+    fun clearer(c: Int): Int { if (clear >= 1f) return c; val a = ((c ushr 24) * clear).roundToInt().coerceIn(0, 255); return (c and 0xFFFFFF) or (a shl 24) }
     /** The page's blur(N px) as it is (checked on an emulator against Chrome drawing the same CSS). */
     const val STRENGTH = 1f
 
@@ -506,7 +510,7 @@ internal object Gpu {
 
     /** [v] and what it holds, drawn into a picture, except video surfaces and glass surfaces (see walk). */
     private fun drawTree(v: View, rc: Canvas) {
-        if (v is MotionView) { drawFrame(v, rc); return }
+        if (v is MotionView) { drawLive(v, rc); return }
         if (v is android.view.TextureView || glassOf(v) != null) return
         if (v !is android.view.ViewGroup || !holdsVideo(v)) { v.draw(rc); return }
         v.background?.draw(rc)
@@ -530,6 +534,37 @@ internal object Gpu {
      * (Its fade is already applied by the walk around it.)
      */
     private val frameSrc = Rect()
+
+    /**
+     * A moving cover or artist video under glass: the video itself put in the picture (Android 12+: its texture
+     * layer drawn by the GPU, the way BlurView blurs a TextureView) — the glass shows the very frame on screen, every
+     * frame, with nothing copied. It goes through its own node first, at half size with a light blur, and only then
+     * down to the picture's sixth: a moving picture shrunk six times at once shimmered as its pixels crossed the
+     * grid. Without a texture layer yet, or before Android 12, the small copy as before.
+     */
+    private val vNodes = java.util.WeakHashMap<MotionView, android.graphics.RenderNode>()
+    private fun drawLive(v: MotionView, rc: Canvas) {
+        if (android.os.Build.VERSION.SDK_INT < 31 || !v.isAvailable || !v.liveOk || rc !is android.graphics.RecordingCanvas || v.width <= 0 || v.height <= 0) { drawFrame(v, rc); return }
+        try {
+            val n = vNodes.getOrPut(v) { android.graphics.RenderNode("glassVideo").apply { setRenderEffect(android.graphics.RenderEffect.createBlurEffect(2f, 2f, android.graphics.Shader.TileMode.CLAMP)) } }
+            val hw = max(1, v.width / 2); val hh = max(1, v.height / 2)
+            n.setPosition(0, 0, hw, hh)
+            val c2 = n.beginRecording(hw, hh)
+            try { c2.scale(.5f, .5f); v.draw(c2) } finally { n.endRecording() }
+            rc.save(); rc.scale(2f, 2f); rc.drawRenderNode(n); rc.restore()
+            liveVideo++
+        } catch (e: Throwable) {
+            v.liveOk = false; lastError = ("video vivo: " + e.javaClass.simpleName).take(70)
+            drawFrame(v, rc)
+        }
+    }
+    @Volatile var liveVideo = 0
+    /** A video under glass is going away: the pictures let go of it at once (before its layer is freed). */
+    fun videoGone() {
+        content?.discardDisplayList(); liveFull = false; lastRec = 0
+        scene?.discardDisplayList(); sceneSig = -1
+        for (n in vNodes.values) n.discardDisplayList()
+    }
     private fun drawFrame(v: MotionView, rc: Canvas) {
         v.wantGlass()
         frameR.set(0f, 0f, v.width.toFloat(), v.height.toFloat())
@@ -598,7 +633,7 @@ internal object Gpu {
             if (v.alpha < 1f) rc.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
         }
         if (v is MotionView) {
-            drawFrame(v, rc)                                     // its latest small copy (see MotionView.glassFrame)
+            drawLive(v, rc)                                      // the video itself (or, failing that, a small copy)
         } else if (v is android.view.TextureView) {
             // a video surface is never put in a picture: its frames live in a layer the video owns, and once that
             // layer is freed (the video ends, its page closes) a picture still pointing at it crashes the drawing
@@ -675,6 +710,12 @@ class GlassDrawable(
 
     init { Glass.register(host) }
 
+    /** The fill as given; drawn with [Glass.clear] applied (how see-through glass is). */
+    private var rawFill = 0
+    override fun setColor(argb: Int) { rawFill = argb; super.setColor(Glass.clearer(argb)) }
+    /** [Glass.clear] changed: the fill again. */
+    fun reclear() { super.setColor(Glass.clearer(rawFill)); invalidateSelf() }
+
     /** Has the surface moved on screen since it last drew (its part of the picture moved with it)? */
     fun movedSinceDrawn(): Boolean {
         if (!drawnOnce) return false
@@ -734,7 +775,7 @@ class GlassDrawable(
             srcI.set(src.left.toInt(), src.top.toInt(), kotlin.math.ceil(src.right).toInt(), kotlin.math.ceil(src.bottom).toInt())
             c.drawBitmap(snap, srcI, dst, p)
         }
-        if (under != 0 && !plainVideo) { underP.color = under; c.drawRect(dst, underP) }
+        if (under != 0 && !plainVideo) { underP.color = Glass.clearer(under); c.drawRect(dst, underP) }
         c.restore()
         super.draw(c)
         if (highlight != 0) {
