@@ -281,6 +281,9 @@ object Video {
         val poster = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         s.el.addView(poster, 1, FrameLayout.LayoutParams(-1, -1))
         Images.load(Res.art(a.optJSONObject("artwork"), 1280, 720)).then { b ->
+            // the glass over the video: its picture can't be read (protected), so the live glass blurs the video's
+            // artwork instead, with its usual layers on top (a small copy: blurred this much, nothing is lost)
+            if (!s.closed) try { com.megarohas.amtv.ui.Glass.underlay = Bitmap.createScaledBitmap(b, 192, 108, true) } catch (e: Exception) {}
             // the poster blurred and dimmed, like the page's blur(40px) brightness(.55)
             Task.run { blurredBars(b, 40f, .55f, 1f) }.then { bb -> poster.scaleType = ImageView.ScaleType.FIT_XY; poster.setImageBitmap(bb) }
         }
@@ -454,7 +457,7 @@ object Video {
         }
         val me = current
         // when the video closes, the animated covers start again (once the player has let go of the decoder)
-        s.onDrop = { if (current === me) current = null; player.stop(); Async.later(700) { com.megarohas.amtv.ui.MotionView.resumeAll() } }
+        s.onDrop = { if (current === me) current = null; player.stop(); com.megarohas.amtv.ui.Glass.underlay = null; Async.later(700) { com.megarohas.amtv.ui.MotionView.resumeAll() } }
 
         // animated covers pause first and their decoders are given back before the video asks for one
         com.megarohas.amtv.ui.MotionView.suspendAll()

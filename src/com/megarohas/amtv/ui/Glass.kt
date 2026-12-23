@@ -438,7 +438,7 @@ internal object Gpu {
 
     private fun contentId(v: View, depth: Int = 0): Int {
         var id = System.identityHashCode((v as? android.widget.ImageView)?.drawable) + v.visibility + v.alpha.toBits() +
-            ((v as? MotionView)?.glassColor ?: 0)
+            ((v as? MotionView)?.let { it.glassColor + it.glassStamp * 131 } ?: 0)
         if (v is android.view.ViewGroup && depth < 3) for (i in 0 until v.childCount) id = id * 17 + contentId(v.getChildAt(i), depth + 1)
         return id
     }
@@ -500,11 +500,16 @@ internal object Gpu {
      * back from the GPU for the glass stalled the videos, and under this much blur a plain colour looks the same.
      * (Its fade is already applied by the walk around it.)
      */
+    private val frameSrc = Rect()
     private fun drawFrame(v: MotionView, rc: Canvas) {
+        v.wantGlass()
+        frameR.set(0f, 0f, v.width.toFloat(), v.height.toFloat())
+        val b = v.glassCopy(frameSrc)
+        if (b != null) { rc.drawBitmap(b, frameSrc, frameR, frameP); return }
         val col = v.glassColor
         if (col == 0) return
         frameP.color = col or 0xFF000000.toInt()
-        rc.drawRect(0f, 0f, v.width.toFloat(), v.height.toFloat(), frameP)
+        rc.drawRect(frameR, frameP)
     }
 
     private fun holdsVideo(g: android.view.ViewGroup): Boolean {
@@ -660,12 +665,13 @@ class GlassDrawable(
         // over a playing video the surface lets the video through, lightly whitened (the original's look: its
         // backdrop-filter could not reach the video plane either, so the bar simply lay over the moving picture)
         val overVideo = Tv.built && !Tv.backdropShown
-        val node = if (overVideo || !Gpu.ok || c !is android.graphics.RecordingCanvas) null
+        val plainVideo = overVideo && Glass.underlay == null
+        val node = if (plainVideo || !Gpu.ok || c !is android.graphics.RecordingCanvas) null
             else if (floating) { if (Gpu.recording) null else (if (heavy) Gpu.heavy else if (sat != 1f) Gpu.lightSat else Gpu.light) ?: Gpu.light }
             else { if (Gpu.recordingScene) null else (if (heavy) Gpu.sceneHeavy else if (sat != 1f) Gpu.sceneLightSat else Gpu.sceneLight) ?: Gpu.sceneLight }
         // drawn while a picture was being taken (it can't show that picture then) or before the pictures exist: drawn
         // again next frame, so it never stays without its glass
-        if (node == null && !overVideo && Gpu.ok && c is android.graphics.RecordingCanvas) {
+        if (node == null && !plainVideo && Gpu.ok && c is android.graphics.RecordingCanvas) {
             Gpu.missed++
             val now = android.os.SystemClock.uptimeMillis()
             if (now - lastHeal > 250) { lastHeal = now; host.postInvalidateOnAnimation() }
@@ -683,10 +689,10 @@ class GlassDrawable(
                 c.restore()
             }
         }
-        val snap = if (node != null || overVideo) null else (if (heavy) Glass.heavy else Glass.light) ?: Glass.light
+        val snap = if (node != null || plainVideo) null else (if (heavy) Glass.heavy else Glass.light) ?: Glass.light
         // over a music video: no blur at all (nothing is recorded or blurred), glass made of a colour — the video's
         // own (its artwork's), see-through — under a light whitening
-        if (overVideo) {
+        if (plainVideo) {
             val vt = Glass.videoTint
             if (vt != 0) { underP.color = (vt and 0xFFFFFF) or (0x38 shl 24); c.drawRect(dst, underP) }
             underP.color = VIDEO_WASH; c.drawRect(dst, underP)
@@ -695,7 +701,7 @@ class GlassDrawable(
             srcI.set(src.left.toInt(), src.top.toInt(), kotlin.math.ceil(src.right).toInt(), kotlin.math.ceil(src.bottom).toInt())
             c.drawBitmap(snap, srcI, dst, p)
         }
-        if (under != 0 && !overVideo) { underP.color = under; c.drawRect(dst, underP) }
+        if (under != 0 && !plainVideo) { underP.color = under; c.drawRect(dst, underP) }
         c.restore()
         super.draw(c)
         if (highlight != 0) {

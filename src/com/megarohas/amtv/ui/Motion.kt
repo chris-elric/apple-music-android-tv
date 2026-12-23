@@ -427,7 +427,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         }
     } catch (e: Exception) { null }
 
-    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null }
+    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null; glassBufs[0] = null; glassBufs[1] = null }
 
     /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
     fun hold(on: Boolean) { held = on; try { mp?.let { if (on) { if (it.isPlaying) it.pause() } else if (!it.isPlaying) it.start() } } catch (e: Exception) {} }
@@ -449,21 +449,66 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     /** The clip's own colour, taken once from one small frame: what the glass shows over it (see Gpu.drawFrame). */
     var glassColor = 0
         private set
-    /** Changes whenever [glassFrame] makes a new copy (the glass picture is taken again then). */
+    /** Changes whenever a new copy of the frame is ready for the glass (the scene picture is taken again then). */
     var glassStamp = 0
         private set
     /**
-     * A small copy of what this cover shows (1/8 size, at most 10 a second), for the glass picture: a TextureView
-     * drawn a second time inside it misbehaved (pieces of the video turned up in the wrong places).
+     * The glass over this clip, live: a tiny copy of the frame (64 px wide) a dozen times a second while some glass
+     * is over it, taken off the main thread (PixelCopy from the clip's surface: nothing waits for the GPU), in two
+     * bitmaps used in turn. Under the glass's blur a frame this small looks like the video itself.
      */
-    fun glassFrame(): Bitmap? {
-        if (mp == null || !isAvailable || width <= 0 || height <= 0) return glassBmp?.takeIf { mp != null }
+    private val glassBufs = arrayOfNulls<Bitmap>(2)
+    private var glassIdx = 0
+    private var copying = false
+    private var samplerOn = false
+    private var glassWantedAt = 0L
+    private var pixelFails = 0
+    private val sampler = object : Runnable {
+        override fun run() {
+            if (stopped || mp == null || android.os.SystemClock.uptimeMillis() - glassWantedAt > 1500) { samplerOn = false; return }
+            copyFrame()
+            postDelayed(this, 80)
+        }
+    }
+
+    /** A glass picture drew this clip: keep its copy coming for a while. */
+    fun wantGlass() {
+        glassWantedAt = android.os.SystemClock.uptimeMillis()
+        if (!samplerOn && mp != null && !stopped) { samplerOn = true; post(sampler) }
+    }
+
+    private fun copyFrame() {
+        if (copying || vw <= 0 || vh <= 0) return
+        val w = 64; val h = max(2, w * vh / vw)
+        val k = 1 - glassIdx
+        val b = glassBufs[k]?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { glassBufs[k] = it }
+        val s = surface
+        if (s != null && pixelFails < 3 && android.os.Build.VERSION.SDK_INT >= 24) {
+            copying = true
+            try {
+                android.view.PixelCopy.request(s, b, { r ->
+                    copying = false
+                    if (r == android.view.PixelCopy.SUCCESS) { glassIdx = k; glassBmp = b; glassStamp++; pixelFails = 0 } else pixelFails++
+                }, handler ?: return)
+                return
+            } catch (e: Throwable) { copying = false; pixelFails = 3 }
+        }
+        // no PixelCopy here: the view's own copy, at most 4 a second (it makes the main thread wait for the GPU)
         val now = android.os.SystemClock.uptimeMillis()
-        // 4 a second, 1/8 size: copying a frame back from the GPU stalls the video's own frames, so it is kept rare
-        if (glassBmp != null && now - glassAt < 250) return glassBmp
-        val w = max(2, width / 8); val h = max(2, height / 8)
-        val b = glassBmp?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        return try { getBitmap(b); glassBmp = b; glassAt = now; glassStamp++; b } catch (e: Throwable) { glassBmp }
+        if (now - glassAt < 250) return
+        try { getBitmap(b); glassAt = now; glassIdx = k; glassBmp = b; glassStamp++ } catch (e: Throwable) {}
+    }
+
+    /** The latest copy and the part of it this view shows (its crop), in the copy's pixels; null before the first. */
+    fun glassCopy(out: android.graphics.Rect): Bitmap? {
+        val b = glassBmp ?: return null
+        if (vw <= 0 || vh <= 0 || width <= 0 || height <= 0) return null
+        val sc = max(width.toFloat() / vw, height.toFloat() / vh)
+        val sw = width / sc; val sh = height / sc
+        val x0 = (vw - sw) / 2f; val y0 = (vh - sh) * focusY
+        val kx = b.width.toFloat() / vw; val ky = b.height.toFloat() / vh
+        out.set((x0 * kx).toInt(), (y0 * ky).toInt(), ((x0 + sw) * kx).toInt().coerceAtMost(b.width), ((y0 + sh) * ky).toInt().coerceAtMost(b.height))
+        return b
     }
 
     private fun release() {
