@@ -206,6 +206,9 @@ object NowPlaying {
         return b
     }
 
+    /** Developer bench: hides one of Now Playing's layers ("side", "shade") to see what each adds. */
+    internal var debugHide: (String) -> Unit = {}
+
     /** Developer bench: the full layout's field and faded cover pane as drawn, for a given cover. */
     internal fun debugCompose(img: Bitmap): Bitmap {
         val W = Theme.screenW; val H = Theme.screenH
@@ -529,6 +532,7 @@ object NowPlaying {
             }
         }
         if (std) side.visibility = View.GONE
+        debugHide = { n -> when (n) { "side" -> side.visibility = View.GONE; "shade" -> shadeV.visibility = View.GONE } }
         s.el.addView(side, if (std) 3 else 4, FrameLayout.LayoutParams(-1, -1))
         // classic: a darker band at the bottom while the controls show
         val scrimB = View(c).apply {

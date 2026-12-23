@@ -211,11 +211,11 @@ object TestBench {
                 Tv.tab("now", true)
             }.catch { e -> state("reproduciendo real: $e") }
         }
-        at(16000) {
-            snap("np-real")
-            state("reproduciendo real · pantalla=" + Tv.shownName())
-            Tv.tab("home", true)
-        }
+        at(14000) { snap("np-wait") }
+        at(18000) { snap("np-real"); state("reproduciendo real · pantalla=" + Tv.shownName()) }
+        at(500) { com.megarohas.amtv.ui.screens.NowPlaying.debugHide("side") }
+        at(1500) { snap("np-noside"); com.megarohas.amtv.ui.screens.NowPlaying.debugHide("shade") }
+        at(1500) { snap("np-noshade"); Tv.tab("home", true) }
         for ((ms, f) in steps) main.postDelayed({ try { f() } catch (e: Throwable) { state("paso falló: $e") } }, ms)
     }
 }
