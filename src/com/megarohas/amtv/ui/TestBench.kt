@@ -227,6 +227,32 @@ object TestBench {
                 }, 100000)
             }
         }
+        // an album's animated cover (Speak Now, Taylor's Version) as in the player: plays, hidden, shown again, loops
+        at(200) {
+            com.megarohas.amtv.data.Task.run {
+                val res = JSONObject(com.megarohas.amtv.media.NativeCache.text("https://itunes.apple.com/search?term=speak+now+taylors+version&entity=album&limit=5&country=mx")).getJSONArray("results")
+                res.getJSONObject(0).optLong("collectionId").toString()
+            }.then { id ->
+                com.megarohas.amtv.ui.screens.Artist.debugMotion(id, "mx", "album").then { u ->
+                    state("álbum animado ($id): " + (u?.takeLast(40) ?: "sin portada animada"))
+                    if (u == null) return@then
+                    val host = Tv.root as android.widget.FrameLayout
+                    val box2 = android.widget.FrameLayout(a)
+                    host.addView(box2, android.widget.FrameLayout.LayoutParams(Theme.dp(240), Theme.dp(240), android.view.Gravity.BOTTOM or android.view.Gravity.START))
+                    val mv = MotionView(a, 0f)
+                    box2.addView(mv, android.widget.FrameLayout.LayoutParams(-1, -1))
+                    mv.play(u, "player")
+                    main.postDelayed({ box2.visibility = View.GONE; ArtLoader.release(box2) }, 30000)
+                    main.postDelayed({ box2.visibility = View.VISIBLE; ArtLoader.wake(box2) }, 33000)
+                    main.postDelayed({ snap("album-vuelta") }, 36000)
+                    main.postDelayed({
+                        val lines = Timeline.list.filter { it.contains("portada (player)") }.takeLast(14)
+                        File(dir, "log.txt").appendText("— álbum —\n" + lines.joinToString("\n") + "\n")
+                        mv.stop(); host.removeView(box2)
+                    }, 100000)
+                }
+            }
+        }
         at(14000) { snap("np-wait") }
         at(18000) { snap("np-real"); state("reproduciendo real · pantalla=" + Tv.shownName()) }
         at(500) { com.megarohas.amtv.ui.screens.NowPlaying.debugHide("side") }
