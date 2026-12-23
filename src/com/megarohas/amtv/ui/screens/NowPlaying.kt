@@ -140,6 +140,8 @@ object NowPlaying {
         }
 
         fun clear() { anim?.cancel(); cur = null; prev = null; invalidate() }
+        /** At once, no cross-fade (the loading field). */
+        fun setNow(b: Bitmap) { anim?.cancel(); prev = null; cur = b; k = 1f; invalidate() }
 
         /** Held still (centred, 1.08). */
         var held = false
@@ -168,19 +170,30 @@ object NowPlaying {
     }
 
     /** The soft cover of the field (Rust: encore-core field.rs), from a 192 px wide copy of the cover. */
-    private fun soft(img: Bitmap, classic: Boolean): Bitmap? {
-        if (!Core.loaded) return null
+    private fun soft(img: Bitmap, classic: Boolean, url: String = ""): Bitmap? = try { softOrNull(img, classic, url) } catch (e: Throwable) {
+        com.megarohas.amtv.ui.Timeline.add("reproductor: fondo de color no calculado: ${e.javaClass.simpleName} ${e.message ?: ""}".take(140)); null
+    }
+    private fun softOrNull(img: Bitmap, classic: Boolean, url: String): Bitmap? {
+        fun why(m: String): Bitmap? { com.megarohas.amtv.ui.Timeline.add("reproductor: fondo de color no calculado: $m"); return null }
+        if (!Core.loaded) return why("núcleo nativo no cargado")
         val w = 192
         val h = (img.height * w / max(1, img.width).toFloat()).roundToInt().coerceIn(48, 384)
-        // a software copy: a hardware bitmap can be neither scaled on the CPU nor read in place
-        val src = if (img.config == Bitmap.Config.HARDWARE) img.copy(Bitmap.Config.ARGB_8888, false) ?: return null else img
+        // a software copy: a hardware bitmap can be neither scaled on the CPU nor read in place. When the copy can't be
+        // had (some boxes refuse it), the cover's file is read again, small, in software — without a field the screen
+        // kept the plain loading grey beside the cover, its tint falling into bands
+        var src: Bitmap? = if (img.config == Bitmap.Config.HARDWARE) img.copy(Bitmap.Config.ARGB_8888, false) else img
+        if (src == null && url.isNotEmpty()) src = try {
+            val bytes = com.megarohas.amtv.media.NativeCache.get(url, 16L shl 20)
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4; inPreferredConfig = Bitmap.Config.ARGB_8888 })
+        } catch (e: Throwable) { null }
+        if (src == null) return why("la portada no se pudo copiar para leerla")
         val small = Bitmap.createScaledBitmap(src, w, h, true)
         if (src !== img && src !== small) src.recycle()
         val seed = (Math.random() * Int.MAX_VALUE).toInt()
         val buf = java.nio.ByteBuffer.allocate(w * h * 4)
         small.copyPixelsToBuffer(buf)
         if (small !== img) small.recycle()
-        val out = Core.softField(buf.array(), w, h, classic, seed) ?: return null
+        val out = Core.softField(buf.array(), w, h, classic, seed) ?: return why("el cálculo nativo no devolvió nada")
         val b = Bitmap.createBitmap(576, 324, Bitmap.Config.ARGB_8888)
         b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(out))
         return b
@@ -204,6 +217,12 @@ object NowPlaying {
         }
         c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), g)
         return b
+    }
+
+    private var plain: Bitmap? = null
+    private fun plainField(): Bitmap? = plain ?: run {
+        val g = Bitmap.createBitmap(192, 108, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF1B1C21.toInt()) }
+        soft(g, false).also { plain = it; g.recycle() }
     }
 
     /** Developer bench: hides one of Now Playing's layers ("side", "shade") to see what each adds. */
@@ -930,7 +949,8 @@ object NowPlaying {
         fun showImg(img: Bitmap, ambient: Boolean = true) {
             val back = if (front === paneA) paneB else paneA
             val old = front
-            Task.run { Pair(if (std) square(img) else pane(img), if (ambient) soft(img, std) else null) }.then { (pb, sf) ->
+            val u = curArtUrl
+            Task.run { Pair(if (std) square(img) else pane(img), if (ambient) soft(img, std, u) else null) }.then { (pb, sf) ->
                 back.setImageBitmap(pb)
                 back.bringToFront()
                 front()
@@ -1022,7 +1042,8 @@ object NowPlaying {
             val key = itemKey
             if (!std && com.megarohas.amtv.data.Prefs.bool("anim")) {
                 // full screen with animated covers on: while the cover is looked for, only dark grey and a ring
-                field.clear()
+                // the loading grey as a field of its own (with its grain): flat, the tint over it fell into bands
+                plainField()?.let { field.setNow(it) } ?: field.clear()
                 paneA.animate().cancel(); paneB.animate().cancel(); paneA.alpha = 0f; paneB.alpha = 0f
                 setWaiting(true)
                 Async.cancel(waitTimer)
