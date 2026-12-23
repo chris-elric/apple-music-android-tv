@@ -264,6 +264,9 @@ internal object Gpu {
     private var logged = 0
     /** Surfaces drawn without their picture (drawn again right after), failed recordings: for the statistics. */
     var missed = 0
+    @Volatile var liveCount = 0
+    /** For the statistics: how long ago the live picture was taken, and whether a video surface lies under it. */
+    fun liveAge(): Long = if (lastRec == 0L) -1 else android.os.SystemClock.uptimeMillis() - lastRec
     var failed = 0
     var lastError = ""
     var drawLog = 0
@@ -362,6 +365,7 @@ internal object Gpu {
         for (m in MotionView.all()) if (m.isAttachedToWindow && m.isShown) shown.add(m)
         val fresh = shown.any { it !in recorded }
         val live = Glass.floats.all().filter { it.isAttachedToWindow && it.isShown && it.getGlobalVisibleRect(vis) }
+        liveCount = live.size
         if (live.isEmpty()) {
             if (liveFull || fresh) { content?.discardDisplayList(); liveFull = false; recorded.clear(); recorded.addAll(shown) }
             return

@@ -95,6 +95,11 @@ class MotionClips(ctx: Context) {
                         out.write(b)
                     }
                 }
+                // an MP4 starts with a box (ftyp, styp, moof, sidx…); anything else (an error page) is not kept
+                val head = ByteArray(8)
+                java.io.FileInputStream(tmp).use { it.read(head) }
+                val box = String(head, 4, 4, Charsets.ISO_8859_1)
+                if (box !in setOf("ftyp", "styp", "moof", "sidx", "moov", "free")) throw IOException("not an mp4 ($box)")
                 if (!tmp.renameTo(file)) throw IOException("rename")
             } finally {
                 tmp.delete()

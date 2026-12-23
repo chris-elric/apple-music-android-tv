@@ -268,6 +268,7 @@ object Motion {
         val t = Task.pending<String?>()
         clips.request(src, need, forced, 0) { r ->
             val f = r?.optString("url")?.takeIf { it.isNotEmpty() }?.let { clips.file(it) }
+            if (f == null) Timeline.add("portada ($place): no se guardó el clip: " + (r?.optString("error")?.ifEmpty { null } ?: "sin respuesta"))
             if (f != null) Timeline.add("portada ($place): " + r.optInt("size") + "p, " + "%.1f".format(r.optDouble("mb")) + " MB " + if (r.optBoolean("cached")) "desde el disco" else "descargados")
             t.resolve(f?.path ?: src)
         }
@@ -365,10 +366,6 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         val p = path ?: return
         val st = surfaceTexture ?: return
         release()
-        // at most two players at once (these boxes have very few video decoders): covers not on screen give theirs up
-        var n = 0
-        for (v in live.all()) if (v !== this && v.mp != null) n++
-        if (n >= 2) for (v in live.all()) if (v !== this && v.mp != null && (!v.isShown || v.held)) { v.release(); v.animate().cancel(); v.alpha = 0f; v.heldOff = true; Timeline.add("portada (${v.place}): cede su decodificador") }
         try {
             val s = Surface(st).also { surface = it }
             mp = MediaPlayer().apply {
@@ -382,11 +379,17 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
                     if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
                         animate().alpha(1f).setDuration(fadeMs).start(); onPlaying?.invoke()
                         Timeline.add("portada ($place): en movimiento"); retries = 0
-                        if (glassColor == 0) postDelayed({ frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 700)
+                        if (glassColor == 0) postDelayed({ if (mp != null) frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 1500)
                     }
                     false
                 }
-                setOnErrorListener { _, what, extra -> lastError = "$what/$extra"; Timeline.add("portada ($place): error del reproductor $what/$extra"); fail(); true }
+                setOnErrorListener { _, what, extra ->
+                    lastError = "$what/$extra"
+                    Timeline.add("portada ($place): error del reproductor $what/$extra · " + (path?.let { if (it.startsWith("/")) "archivo " + (java.io.File(it).length() / 1024) + " KB" else "streaming" } ?: ""))
+                    // a broken file on disk (-1007: malformed) is thrown away: the next time it is downloaded again
+                    if (extra == -1007) path?.takeIf { it.startsWith("/") }?.let { p -> try { java.io.File(p).delete() } catch (e: Exception) {} ; retries = 2 }
+                    fail(); true
+                }
                 prepareAsync()
             }
         } catch (e: Exception) { lastError = e.javaClass.simpleName; Timeline.add("portada ($place): no arrancó: ${e.javaClass.simpleName} ${e.message ?: ""}".take(120)); fail() }
@@ -432,20 +435,11 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         }
     } catch (e: Exception) { null }
 
-    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null; glassBufs[0] = null; glassBufs[1] = null }
+    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null }
 
     /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
-    /**
-     * Its screen hidden: the player is let go (a paused player still holds a video decoder, and a few hidden pages
-     * with covers used them all up: every new cover, artist video and music video then failed, "error 1"); the
-     * screen shown again: it starts again from the file on disk.
-     */
-    fun hold(on: Boolean) {
-        held = on
-        if (on) { if (mp != null) { release(); animate().cancel(); alpha = 0f; heldOff = true } }
-        else if (heldOff) { heldOff = false; if (!stopped && !suspended && isAvailable && path != null) start() }
-    }
-    private var heldOff = false
+    /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
+    fun hold(on: Boolean) { held = on; try { mp?.let { if (on) { if (it.isPlaying) it.pause() } else if (!it.isPlaying) it.start() } } catch (e: Exception) {} }
 
     /**
      * The video's own colour, as "#rrggbb", once it shows: the backdrop then follows the moving picture instead of
@@ -467,52 +461,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     /** Changes whenever a new copy of the frame is ready for the glass (the scene picture is taken again then). */
     var glassStamp = 0
         private set
-    /**
-     * The glass over this clip, live: a tiny copy of the frame (64 px wide) a dozen times a second while some glass
-     * is over it, taken off the main thread (PixelCopy from the clip's surface: nothing waits for the GPU), in two
-     * bitmaps used in turn. Under the glass's blur a frame this small looks like the video itself.
-     */
-    private val glassBufs = arrayOfNulls<Bitmap>(2)
-    private var glassIdx = 0
-    private var copying = false
-    private var samplerOn = false
-    private var glassWantedAt = 0L
-    private var pixelFails = 0
-    private val sampler = object : Runnable {
-        override fun run() {
-            if (stopped || mp == null || android.os.SystemClock.uptimeMillis() - glassWantedAt > 1500) { samplerOn = false; return }
-            copyFrame()
-            postDelayed(this, 60)
-        }
-    }
-
-    /** A glass picture drew this clip: keep its copy coming for a while. */
-    fun wantGlass() {
-        glassWantedAt = android.os.SystemClock.uptimeMillis()
-        if (!samplerOn && mp != null && !stopped) { samplerOn = true; post(sampler) }
-    }
-
-    private fun copyFrame() {
-        if (copying || vw <= 0 || vh <= 0) return
-        val w = 64; val h = max(2, w * vh / vw)
-        val k = 1 - glassIdx
-        val b = glassBufs[k]?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { glassBufs[k] = it }
-        val s = surface
-        if (s != null && pixelFails < 3 && android.os.Build.VERSION.SDK_INT >= 24) {
-            copying = true
-            try {
-                android.view.PixelCopy.request(s, b, { r ->
-                    copying = false
-                    if (r == android.view.PixelCopy.SUCCESS) { glassIdx = k; glassBmp = b; glassStamp++; pixelFails = 0 } else pixelFails++
-                }, handler ?: return)
-                return
-            } catch (e: Throwable) { copying = false; pixelFails = 3 }
-        }
-        // no PixelCopy here: the view's own copy, at most 4 a second (it makes the main thread wait for the GPU)
-        val now = android.os.SystemClock.uptimeMillis()
-        if (now - glassAt < 250) return
-        try { getBitmap(b); glassAt = now; glassIdx = k; glassBmp = b; glassStamp++ } catch (e: Throwable) {}
-    }
+    fun wantGlass() {}
 
     /** The latest copy and the part of it this view shows (its crop), in the copy's pixels; null before the first. */
     fun glassCopy(out: android.graphics.Rect): Bitmap? {
