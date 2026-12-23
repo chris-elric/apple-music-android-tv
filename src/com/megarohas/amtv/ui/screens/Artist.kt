@@ -480,6 +480,10 @@ object Artist {
         }
     }
 
+    /** Developer bench: an artist's motion portrait from the public page. */
+    internal fun debugMotion(id: String, store: String): Task<String?> =
+        Task.run { com.megarohas.amtv.ui.Motion.motionFromHtml(page("https://music.apple.com/$store/artist/$id")) }
+
     private fun triesFor(art: JSONObject): JSONArray {
             val tries = JSONArray()
             fun add(label: String, url: String?) {

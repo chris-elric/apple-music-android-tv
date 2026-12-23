@@ -393,6 +393,19 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
                     Timeline.add("portada ($place): en movimiento"); retries = 0
                     if (glassColor == 0) postDelayed({ if (xp != null) frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 1500)
                 }
+                // the loop: how long the picture stood still where the clip starts over (in the diagnostics)
+                var loopAt = 0L; var loops = 0; var stallAt = 0L
+                override fun onPositionDiscontinuity(o: androidx.media3.common.Player.PositionInfo, n: androidx.media3.common.Player.PositionInfo, reason: Int) {
+                    if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_AUTO_TRANSITION) { loopAt = android.os.SystemClock.uptimeMillis(); loops++ }
+                }
+                override fun onPlaybackStateChanged(st: Int) {
+                    if (!told) return
+                    if (st == androidx.media3.common.Player.STATE_BUFFERING) stallAt = android.os.SystemClock.uptimeMillis()
+                    else if (st == androidx.media3.common.Player.STATE_READY && stallAt > 0) {
+                        val ms = android.os.SystemClock.uptimeMillis() - stallAt; stallAt = 0
+                        if (loops <= 3) Timeline.add("portada ($place): vuelta $loops, se detuvo $ms ms cargando")
+                    }
+                }
                 override fun onPlayerError(e: androidx.media3.common.PlaybackException) {
                     if (xp !== x) return
                     lastError = e.errorCodeName.removePrefix("ERROR_CODE_")
@@ -456,7 +469,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         }
     } catch (e: Exception) { null }
 
-    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null }
+    fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null; glassBufs[0] = null; glassBufs[1] = null }
 
     /**
      * Its screen hidden (another tab over a still open artist page): the player is let go entirely — a paused
@@ -498,7 +511,52 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     /** Changes whenever a new copy of the frame is ready for the glass (the scene picture is taken again then). */
     var glassStamp = 0
         private set
-    fun wantGlass() {}
+    /**
+     * The glass over this clip, live: a tiny copy of the frame (64 px wide) a dozen times a second while some glass
+     * is over it, taken off the main thread (PixelCopy from the clip's surface: nothing waits for the GPU), in two
+     * bitmaps used in turn. Under the glass's blur a frame this small looks like the video itself.
+     */
+    private val glassBufs = arrayOfNulls<Bitmap>(2)
+    private var glassIdx = 0
+    private var copying = false
+    private var samplerOn = false
+    private var glassWantedAt = 0L
+    private var pixelFails = 0
+    private val sampler = object : Runnable {
+        override fun run() {
+            if (stopped || xp == null || android.os.SystemClock.uptimeMillis() - glassWantedAt > 1500) { samplerOn = false; return }
+            copyFrame()
+            postDelayed(this, 80)
+        }
+    }
+
+    /** A glass picture drew this clip: keep its copy coming for a while. */
+    fun wantGlass() {
+        glassWantedAt = android.os.SystemClock.uptimeMillis()
+        if (!samplerOn && xp != null && !stopped) { samplerOn = true; post(sampler) }
+    }
+
+    private fun copyFrame() {
+        if (copying || vw <= 0 || vh <= 0) return
+        val w = 64; val h = max(2, w * vh / vw)
+        val k = 1 - glassIdx
+        val b = glassBufs[k]?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { glassBufs[k] = it }
+        val s = surface
+        if (s != null && pixelFails < 3) {
+            copying = true
+            try {
+                android.view.PixelCopy.request(s, b, { r ->
+                    copying = false
+                    if (r == android.view.PixelCopy.SUCCESS) { glassIdx = k; glassBmp = b; glassStamp++; pixelFails = 0 } else pixelFails++
+                }, handler ?: run { copying = false; return })
+                return
+            } catch (e: Throwable) { copying = false; pixelFails = 3 }
+        }
+        // no PixelCopy here: the view's own copy, at most 4 a second (it makes the main thread wait for the GPU)
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - glassAt < 250) return
+        try { getBitmap(b); glassAt = now; glassIdx = k; glassBmp = b; glassStamp++ } catch (e: Throwable) {}
+    }
 
     /** The latest copy and the part of it this view shows (its crop), in the copy's pixels; null before the first. */
     fun glassCopy(out: android.graphics.Rect): Bitmap? {

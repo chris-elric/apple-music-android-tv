@@ -58,9 +58,29 @@ object Editorial {
         val tasks = want.map { k -> Api.get(jobs[k]!!.first, jobs[k]!!.second) }
         return want.mapIndexedNotNull { i, k ->
             val r = try { tasks[i].await() } catch (e: Throwable) { null }
-            val items = Res.data(r).filter { it.hasAttrs && notVideo(it) }
+            val items = withCatalog(Res.data(r).filter { it.hasAttrs && notVideo(it) })
             if (items.isEmpty()) null else Shelf.Cards(jobs[k]!!.third, items, 140)
         }
+    }
+
+    /**
+     * Albums and playlists that come as the copies in the user's library (l./p. ids) swapped for their catalogue
+     * originals: a library copy has no background colour, no animated cover to look up and doesn't always play (DRM),
+     * while the same album found anywhere else did all three. One request per kind; the user's own playlists (no
+     * catalogue original) stay as they are.
+     */
+    private fun withCatalog(items: List<Res>): List<Res> {
+        val map = HashMap<String, Res>()
+        for ((type, path) in listOf("library-albums" to "/v1/me/library/albums", "library-playlists" to "/v1/me/library/playlists")) {
+            val ids = items.filter { it.type == type }.map { it.id }.distinct()
+            if (ids.isEmpty()) continue
+            try {
+                val r = Api.get(path, linkedMapOf("ids" to ids.joinToString(","), "include" to "catalog")).await()
+                for (x in Res.data(r)) x.rel("catalog").firstOrNull()?.takeIf { it.hasAttrs }?.let { map[x.id] = it }
+            } catch (e: Throwable) { com.megarohas.amtv.ui.Timeline.add("inicio: originales del catálogo no cargaron: ${e.message ?: e.javaClass.simpleName}".take(120)) }
+        }
+        if (map.isNotEmpty()) com.megarohas.amtv.ui.Timeline.add("inicio: ${map.size} de biblioteca cambiados por su original del catálogo")
+        return items.map { map[it.id] ?: it }.distinctBy { it.id }
     }
 
     private fun editorialTab(g: JSONObject?): List<Res> {

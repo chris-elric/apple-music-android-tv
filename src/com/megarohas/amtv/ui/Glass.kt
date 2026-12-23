@@ -525,8 +525,8 @@ internal object Gpu {
     private val frameP = Paint(Paint.FILTER_BITMAP_FLAG)
     private val frameR = RectF()
     /**
-     * Over a moving cover or artist video the glass shows the clip's own colour, a plain fill: copying its frames
-     * back from the GPU for the glass stalled the videos, and under this much blur a plain colour looks the same.
+     * Over a moving cover or artist video the glass shows the clip itself, live: a tiny copy of its frame taken off
+     * the main thread (MotionView.wantGlass); before the first copy, the clip's own colour.
      * (Its fade is already applied by the walk around it.)
      */
     private val frameSrc = Rect()
