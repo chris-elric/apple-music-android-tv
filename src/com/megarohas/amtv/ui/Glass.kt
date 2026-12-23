@@ -38,7 +38,7 @@ object Glass {
     const val LIGHT_CSS = 20f
     const val HEAVY_CSS = 38f
     /** How much of each glass fill and tint is kept (1 = as designed; lower = more see-through). */
-    var clear = 1f
+    var clear = .8f                                             // a little more see-through than designed, as asked
         set(v) { field = v; eachHost { h -> (h.background as? GlassDrawable)?.reclear(); h.invalidate() } }
     fun clearer(c: Int): Int { if (clear >= 1f) return c; val a = ((c ushr 24) * clear).roundToInt().coerceIn(0, 255); return (c and 0xFFFFFF) or (a shl 24) }
     /** The page's blur(N px) as it is (checked on an emulator against Chrome drawing the same CSS). */
