@@ -554,10 +554,6 @@ object NowPlaying {
             }
         }
         if (std) side.visibility = View.GONE
-        debugState = {
-            val mv = motionView
-            "panes A=${paneA.alpha} B=${paneB.alpha} (z ${s.el.indexOfChild(paneA)},${s.el.indexOfChild(paneB)}) · video alpha=${mv?.alpha} visible=${mv?.isShown} z ${s.el.indexOfChild(motionPane)} · esperando=$waiting"
-        }
         debugHide = { n -> when (n) { "side" -> side.visibility = View.GONE; "shade" -> shadeV.visibility = View.GONE } }
         s.el.addView(side, if (std) 3 else 4, FrameLayout.LayoutParams(-1, -1))
         // classic: a darker band at the bottom while the controls show
@@ -939,6 +935,10 @@ object NowPlaying {
             }
         }
         val ring = com.megarohas.amtv.ui.BusySpinner(c, 84, false).apply { background = null; visibility = View.GONE }
+        debugState = {
+            val mv = motionView
+            "panes A=${paneA.alpha} B=${paneB.alpha} (z ${s.el.indexOfChild(paneA)},${s.el.indexOfChild(paneB)}) · video alpha=${mv?.alpha} visible=${mv?.isShown} z ${s.el.indexOfChild(motionPane)} · esperando=${ring.isShown}"
+        }
         if (!std) {
             // under the side tint and the page (lyrics, buttons): nothing of the cover may ever cover the text
             s.el.addView(motionPane, s.el.indexOfChild(side), FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
