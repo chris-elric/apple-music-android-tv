@@ -55,6 +55,9 @@ object Core {
     /** Now Playing's colour field: the cover drawn [w]×[h] (192 wide) in, 576×324 RGBA out (null on failure). */
     @JvmStatic external fun softField(rgba: ByteArray, w: Int, h: Int, classic: Boolean, seed: Int): ByteArray?
 
+    /** [softField] read from and written into bitmaps in place ([src] RGBA_8888, [dst] 576×324): no array copies. */
+    @JvmStatic external fun softFieldInto(src: android.graphics.Bitmap, dst: android.graphics.Bitmap, classic: Boolean, seed: Int): Boolean
+
     // ---- conveniences
 
     fun kids(raw: ByteArray?): List<ByteArray> {

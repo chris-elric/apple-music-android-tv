@@ -261,3 +261,124 @@ pub extern "system" fn Java_com_megarohas_amtv_Core_softField<'l>(
         new_bytes(&env, &out)
     })
 }
+
+
+// ---- Bitmaps read and written in place (libjnigraphics): no copies through Java arrays.
+
+#[repr(C)]
+struct AndroidBitmapInfo {
+    width: u32,
+    height: u32,
+    stride: u32,
+    format: i32,
+    flags: u32,
+}
+
+const ANDROID_BITMAP_FORMAT_RGBA_8888: i32 = 1;
+
+#[link(name = "jnigraphics")]
+extern "C" {
+    fn AndroidBitmap_getInfo(env: *mut jni::sys::JNIEnv, bitmap: jni::sys::jobject, info: *mut AndroidBitmapInfo) -> i32;
+    fn AndroidBitmap_lockPixels(env: *mut jni::sys::JNIEnv, bitmap: jni::sys::jobject, addr: *mut *mut std::ffi::c_void) -> i32;
+    fn AndroidBitmap_unlockPixels(env: *mut jni::sys::JNIEnv, bitmap: jni::sys::jobject) -> i32;
+}
+
+/// A locked RGBA_8888 bitmap: its pixels as rows of `stride` bytes; unlocked when dropped.
+struct Locked {
+    env: *mut jni::sys::JNIEnv,
+    bmp: jni::sys::jobject,
+    ptr: *mut u8,
+    info: AndroidBitmapInfo,
+}
+
+impl Locked {
+    fn new(env: &JNIEnv, bmp: &jni::objects::JObject) -> Option<Locked> {
+        let raw = env.get_raw();
+        let obj = bmp.as_raw();
+        if obj.is_null() {
+            return None;
+        }
+        let mut info = AndroidBitmapInfo { width: 0, height: 0, stride: 0, format: 0, flags: 0 };
+        // SAFETY: a live JNIEnv and a Bitmap reference from the caller; the pointer is used only while locked.
+        unsafe {
+            if AndroidBitmap_getInfo(raw, obj, &mut info) != 0 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 {
+                return None;
+            }
+            let mut p: *mut std::ffi::c_void = std::ptr::null_mut();
+            if AndroidBitmap_lockPixels(raw, obj, &mut p) != 0 || p.is_null() {
+                return None;
+            }
+            Some(Locked { env: raw, bmp: obj, ptr: p as *mut u8, info })
+        }
+    }
+
+    /// The pixels as one tight RGBA run (copied only if the rows are padded).
+    fn tight(&self) -> std::borrow::Cow<'_, [u8]> {
+        let w = self.info.width as usize * 4;
+        let h = self.info.height as usize;
+        let s = self.info.stride as usize;
+        // SAFETY: the locked buffer holds `stride * height` bytes.
+        let all = unsafe { std::slice::from_raw_parts(self.ptr, s * h) };
+        if s == w {
+            std::borrow::Cow::Borrowed(all)
+        } else {
+            let mut v = Vec::with_capacity(w * h);
+            for y in 0..h {
+                v.extend_from_slice(&all[y * s..y * s + w]);
+            }
+            std::borrow::Cow::Owned(v)
+        }
+    }
+
+    fn write(&mut self, data: &[u8]) -> bool {
+        let w = self.info.width as usize * 4;
+        let h = self.info.height as usize;
+        let s = self.info.stride as usize;
+        if data.len() < w * h {
+            return false;
+        }
+        // SAFETY: as above, written only within the locked buffer.
+        let all = unsafe { std::slice::from_raw_parts_mut(self.ptr, s * h) };
+        for y in 0..h {
+            all[y * s..y * s + w].copy_from_slice(&data[y * w..y * w + w]);
+        }
+        true
+    }
+}
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        // SAFETY: locked in new() with the same env and bitmap.
+        unsafe {
+            AndroidBitmap_unlockPixels(self.env, self.bmp);
+        }
+    }
+}
+
+/// [softField] straight from and into bitmaps: `src` the cover drawn 192 wide (RGBA_8888), `dst` 576×324.
+#[no_mangle]
+pub extern "system" fn Java_com_megarohas_amtv_Core_softFieldInto<'l>(
+    env: JNIEnv<'l>,
+    _c: JClass<'l>,
+    src: jni::objects::JObject<'l>,
+    dst: jni::objects::JObject<'l>,
+    classic: jboolean,
+    seed: jint,
+) -> jboolean {
+    guard(JNI_FALSE, || {
+        let out = {
+            let s = Locked::new(&env, &src)?;
+            let (w, h) = (s.info.width as usize, s.info.height as usize);
+            if w == 0 || h == 0 {
+                return None;
+            }
+            let px = s.tight();
+            field::soft_field(&px, w, h, classic != JNI_FALSE, seed as u32)
+        };
+        let mut d = Locked::new(&env, &dst)?;
+        if d.info.width != 576 || d.info.height != 324 {
+            return None;
+        }
+        Some(if d.write(&out) { JNI_TRUE } else { JNI_FALSE })
+    })
+}

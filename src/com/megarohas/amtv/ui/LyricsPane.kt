@@ -454,9 +454,12 @@ class LyricsPane(
         /** While the line is sung its words are redrawn from the clock, once per screen refresh (a 33 ms timer fell
          *  between the 60 Hz frames and the fill moved in uneven steps). */
         private val frame = object : Runnable {
+            private var odd = false
             override fun run() {
                 if (!looping) return
-                main.invalidate(); for (e in extras) e.invalidate(); gapView?.invalidate()
+                // on a box that can't keep up, every other refresh: an even 30 a second instead of an uneven rate
+                odd = !odd
+                if (!odd || Perf.lateRatio < .34f) { main.invalidate(); for (e in extras) e.invalidate(); gapView?.invalidate() }
                 postOnAnimation(this)
             }
         }

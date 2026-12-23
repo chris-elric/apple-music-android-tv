@@ -22,6 +22,10 @@ object Perf {
     private val sorted = LongArray(CAP)
     private var n = 0; private var ui = 0L; private var uiMax = 0L; private var slow = 0; private var missed = 0; private var at = 0L
     private var sIn = 0L; private var sLay = 0L; private var sDraw = 0L; private var sSync = 0L; private var sCmd = 0L; private var sGpu = 0L
+    /** The share of late frames in the last window: above a third, steady work halves its rate (an even 30 looks
+     *  smoother than an uneven 40). */
+    @Volatile var lateRatio = 0f
+        private set
     var glassNs = 0L
     var glassN = 0
 
@@ -53,6 +57,7 @@ object Perf {
                     (n * 1000L / maxOf(1L, now - at)), pct(.5), pct(.9), pct(.99), missed, missed * 100 / maxOf(1, n), slow, uiMax / 1e6)
                 stages = String.format(java.util.Locale.US, "entrada %.1f · medir %.1f · dibujar %.1f · subir %.1f · órdenes %.1f · GPU %.1f ms · cristal %s %.1f ms",
                     sIn / d, sLay / d, sDraw / d, sSync / d, sCmd / d, sGpu / d, if (Gpu.ok) "GPU" else "CPU", g)
+                lateRatio = missed.toFloat() / maxOf(1, n)
                 n = 0; ui = 0; uiMax = 0; slow = 0; missed = 0; at = now; glassNs = 0; glassN = 0
                 sIn = 0; sLay = 0; sDraw = 0; sSync = 0; sCmd = 0; sGpu = 0
             }

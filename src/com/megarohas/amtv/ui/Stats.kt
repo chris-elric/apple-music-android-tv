@@ -127,6 +127,8 @@ object Stats {
         val sb = SpannableStringBuilder()
         if (Perf.text.isNotEmpty()) row(sb, "Interfaz", Perf.text)
         if (Perf.stages.isNotEmpty()) row(sb, "Cuadros", Perf.stages)
+        row(sb, "Cristal", (if (Gpu.ok) "GPU" else "CPU") + " · fondo " + (if (Tv.backdropShown) "sí" else "no (video)") +
+            " · sin imagen ${Gpu.missed} · fallos ${Gpu.failed}" + if (Gpu.lastError.isNotEmpty()) " (${Gpu.lastError})" else "")
         run {
             val rt = Runtime.getRuntime(); val mb = 1024 * 1024
             row(sb, "Memoria", "Java ${(rt.totalMemory() - rt.freeMemory()) / mb}/${rt.maxMemory() / mb} MB · nativa ${android.os.Debug.getNativeHeapAllocatedSize() / mb} MB")

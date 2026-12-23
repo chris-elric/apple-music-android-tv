@@ -259,6 +259,10 @@ internal object Gpu {
     private var liveFull = false
     private val zOrder = Comparator<View> { a, b -> a.z.compareTo(b.z) }
     private var logged = 0
+    /** Surfaces drawn without their picture (drawn again right after), failed recordings: for the statistics. */
+    var missed = 0
+    var failed = 0
+    var lastError = ""
     var drawLog = 0
     private var sceneSig = 0L
     private var sceneShape = 0L
@@ -307,9 +311,12 @@ internal object Gpu {
         val cw = (root.width / K).toInt().coerceAtLeast(2); val ch = (root.height / K).toInt().coerceAtLeast(2)
         if (cw == w && ch == h && light != null) return
         w = cw; h = ch
-        val c = content ?: android.graphics.RenderNode("glass").also { content = it }
+        // Each picture is drawn once into a small texture of its own (a sixth of the screen), and the three blurs read
+        // that texture: before, each blur played the whole recorded interface again — three times the work for the
+        // GPU every time the picture changed.
+        val c = content ?: android.graphics.RenderNode("glass").also { content = it; it.setUseCompositingLayer(true, null) }
         c.setPosition(0, 0, w, h)
-        val sc = scene ?: android.graphics.RenderNode("glassScene").also { scene = it }
+        val sc = scene ?: android.graphics.RenderNode("glassScene").also { scene = it; it.setUseCompositingLayer(true, null) }
         sc.setPosition(0, 0, w, h)
         light = blurNode("glassLight", Glass.LIGHT_CSS, 1f, c)
         lightSat = blurNode("glassLightSat", Glass.LIGHT_CSS, 1.6f, c)
@@ -397,6 +404,7 @@ internal object Gpu {
             depth = 0
             walk(root, rc, true)
         } catch (e: Throwable) {
+            failed++; lastError = (e.javaClass.simpleName + ": " + (e.message ?: "")).take(70)
             if (logged++ < 5) android.util.Log.w("amtv.glass", "record failed", e)
         } finally {
             recording = false
@@ -452,6 +460,7 @@ internal object Gpu {
                 rc.restoreToCount(save)
             }
         } catch (e: Throwable) {
+            failed++; lastError = (e.javaClass.simpleName + ": " + (e.message ?: "")).take(70)
             if (logged++ < 5) android.util.Log.w("amtv.glass", "scene failed", e)
         } finally {
             recordingScene = false
@@ -492,7 +501,9 @@ internal object Gpu {
     fun settle() {
         sceneSig = -1
         showGen++
-        Glass.eachHost { v -> if (v.isAttachedToWindow && v.isShown) v.invalidate() }
+        // every surface, the hidden ones too: a screen shown again draws what it last drew, and a surface last drawn
+        // over the video (just the light whitening) kept showing that after the video closed — the glass "broken"
+        Glass.eachHost { v -> if (v.isAttachedToWindow) v.invalidate() }
         if (Tv.built) Tv.root.invalidate()
     }
 
@@ -603,6 +614,7 @@ class GlassDrawable(
     /** [Gpu.showGen] when it last drew. */
     var drawGen = -1
     private var hiW = -1; private var hiH = -1; private var hiR = -1f
+    private var lastHeal = 0L
 
     init { Glass.register(host) }
 
@@ -630,6 +642,13 @@ class GlassDrawable(
         val node = if (overVideo || !Gpu.ok || c !is android.graphics.RecordingCanvas) null
             else if (floating) { if (Gpu.recording) null else (if (heavy) Gpu.heavy else if (sat != 1f) Gpu.lightSat else Gpu.light) ?: Gpu.light }
             else { if (Gpu.recordingScene) null else (if (heavy) Gpu.sceneHeavy else if (sat != 1f) Gpu.sceneLightSat else Gpu.sceneLight) ?: Gpu.sceneLight }
+        // drawn while a picture was being taken (it can't show that picture then) or before the pictures exist: drawn
+        // again next frame, so it never stays without its glass
+        if (node == null && !overVideo && Gpu.ok && c is android.graphics.RecordingCanvas) {
+            Gpu.missed++
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastHeal > 250) { lastHeal = now; host.postInvalidateOnAnimation() }
+        }
         if (node != null) {
             // the live picture, placed where this surface is on screen (its own scale and every parent's move undone)
             toGlobal.reset(); host.transformMatrixToGlobal(toGlobal)    // it multiplies into the matrix given: reset first

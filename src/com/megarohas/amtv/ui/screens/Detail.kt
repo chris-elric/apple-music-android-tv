@@ -23,6 +23,7 @@ import com.megarohas.amtv.ui.SheetView
 import com.megarohas.amtv.ui.SongRow
 import com.megarohas.amtv.ui.Theme
 import com.megarohas.amtv.ui.Tv
+import com.megarohas.amtv.ui.VList
 import com.megarohas.amtv.ui.label
 import org.json.JSONObject
 
@@ -93,7 +94,7 @@ object Detail {
     }
 
     /** The buttons over a list: Play, Shuffle, Artist (when known), Find (over [list]), Description (when there is one), More. */
-    fun actions(x: Res, artist: Res?, side: Side?, list: LinearLayout? = null, onFind: ((String) -> Unit)? = null): RowLayout {
+    fun actions(x: Res, artist: Res?, side: Side?, list: android.view.ViewGroup? = null, onFind: ((String) -> Unit)? = null): RowLayout {
         val row = RowLayout(Tv.act).apply {
             clipChildren = false
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -230,33 +231,25 @@ object Detail {
             fun count() { side.meta.text = d.tracks.size.toString() + t(" песен") + if (d.next != null) "…" else "" }
             count()
             side.setNotes(d.pl, a)
-            val listEl = list(emptyList())
-            fun row(t: Res, i: Int) = SongRow(Tv.act, t, i, art = true, album = true).apply { onOk = { Actions.playSongs(d.tracks, i) }; onHold = { Actions.itemMenu(t) } }
-            // the first rows at once; the rest a few per frame afterwards (never while a screen moves), so a playlist of
-            // hundreds opens as fast as a short one
-            var query = ""
-            var built = 0
-            var growing = false
-            fun grow() {
-                if (growing) return
-                growing = true
-                fun step() {
-                    if (s.closed) { growing = false; return }
-                    if (Tv.moving) { Async.later(120) { step() }; return }
-                    val upto = minOf(d.tracks.size, built + if (built == 0) 40 else 24)
-                    val at = (0 until listEl.childCount).firstOrNull { listEl.getChildAt(it).tag == "nofind" } ?: listEl.childCount
-                    for (i in built until upto) listEl.addView(row(d.tracks[i], i), at + (i - built), LinearLayout.LayoutParams(-1, -2))
-                    val first = built == 0
-                    built = upto
-                    if (!first) { SongRow.markNow(s); if (query.isNotEmpty()) filterRows(listEl, query) }
-                    if (built < d.tracks.size) listEl.postOnAnimation { step() } else growing = false
-                }
-                step()
+            fun isNow(t: Res): Boolean {
+                val np = Playback.item ?: return false
+                return t.id == np.id || t.id == np.catalogId || t.catalogId == np.id
             }
+            fun row(t: Res, i: Int) = SongRow(Tv.act, t, i, art = true, album = true, keepSub = true).apply {
+                onOk = { Actions.playSongs(d.tracks, i) }; onHold = { Actions.itemMenu(t) }
+                if (isNow(t)) markNow(true)
+            }
+            // only the rows near the screen exist (see VList): a playlist of a thousand songs opens and moves like a
+            // short one
+            val listEl = VList(Tv.act, { i -> row(d.tracks[i], i) },
+                { i -> d.tracks[i].let { t -> t.title + " " + t.s("artistName") + " " + t.s("albumName") } },
+                { Common.msg(t("Ничего не найдено")).apply { tag = "nofind"; setPadding(dp(14), dp(30), dp(14), dp(30)) } })
+            listEl.setCount(d.tracks.size)
+            fun grow() { listEl.setCount(d.tracks.size) }
             grow()
             SongRow.markNow(s)
             if (d.next != null) more(s, d, ::grow, ::count)
-            listOf(actions(d.pl, null, side, listEl) { q -> query = q }, listEl)
+            listOf(actions(d.pl, null, side, listEl), listEl)
         }
     }
 

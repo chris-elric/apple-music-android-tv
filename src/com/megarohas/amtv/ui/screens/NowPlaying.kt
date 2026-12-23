@@ -139,11 +139,21 @@ object NowPlaying {
         if (!Core.loaded) return null
         val w = 192
         val h = (img.height * w / max(1, img.width).toFloat()).roundToInt().coerceIn(48, 384)
-        val small = Bitmap.createScaledBitmap(img, w, h, true)
+        // a software copy: a hardware bitmap can be neither scaled on the CPU nor read in place
+        val src = if (img.config == Bitmap.Config.HARDWARE) img.copy(Bitmap.Config.ARGB_8888, false) ?: return null else img
+        val small = Bitmap.createScaledBitmap(src, w, h, true)
+        if (src !== img && src !== small) src.recycle()
+        val seed = (Math.random() * Int.MAX_VALUE).toInt()
+        // straight from the small cover into the field's bitmap, in place (four copies through Java arrays before)
+        try {
+            val b = Bitmap.createBitmap(576, 324, Bitmap.Config.ARGB_8888)
+            if (Core.softFieldInto(small, b, classic, seed)) { if (small !== img) small.recycle(); return b }
+            b.recycle()
+        } catch (e: Throwable) {}
         val buf = java.nio.ByteBuffer.allocate(w * h * 4)
         small.copyPixelsToBuffer(buf)
         if (small !== img) small.recycle()
-        val out = Core.softField(buf.array(), w, h, classic, (Math.random() * Int.MAX_VALUE).toInt()) ?: return null
+        val out = Core.softField(buf.array(), w, h, classic, seed) ?: return null
         val b = Bitmap.createBitmap(576, 324, Bitmap.Config.ARGB_8888)
         b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(out))
         return b

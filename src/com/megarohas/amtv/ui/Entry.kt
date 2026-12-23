@@ -144,6 +144,7 @@ class FindBtn(c: Context, private val onQuery: (String) -> Unit) : IcoBtn(c, "se
 
 /** Hide the rows of a song list that do not match [q] (by their whole text); a line says so when none does. */
 fun filterRows(list: ViewGroup, q: String) {
+    if (list is VList) { list.filter(q); return }
     var shown = 0
     var none: View? = null
     for (i in 0 until list.childCount) {

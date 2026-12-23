@@ -191,7 +191,7 @@ class SpotCard(c: Context) : FItem(c) {
  * Focus: warm white, black text. The playing song is marked with a dot and bold title.
  */
 class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Boolean = false, subLine: Boolean = true,
-              album: Boolean = false, pop: Boolean? = null, private val ownRow: Boolean = true) : FRow(c) {
+              album: Boolean = false, pop: Boolean? = null, private val ownRow: Boolean = true, keepSub: Boolean = false) : FRow(c) {
     override val isRow: Boolean get() = ownRow
     private val title = label(item.title, 14f, 400, Theme.TEXT)
     private val sub = label(listOfNotNull(item.s("artistName").ifEmpty { null }, if (album) item.s("albumName").ifEmpty { null } else null).joinToString(" — "), 11.5f, 400, Theme.white(.6f))
@@ -219,7 +219,8 @@ class SongRow(c: Context, val item: Res, i: Int, num: Boolean = false, art: Bool
         tl.addView(dot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(8) })
         tl.addView(titleLine(title, item), LinearLayout.LayoutParams(0, -2, 1f))
         tx.addView(tl)
-        if (subLine && sub.text.isNotEmpty()) tx.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        // (keepSub: every row as tall as the others, even with nothing under the title — a list of equal rows)
+        if (subLine && (sub.text.isNotEmpty() || keepSub)) { if (sub.text.isEmpty()) sub.text = " "; tx.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }) }
         row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(14) })
         row.addView(d)
         addView(row, FrameLayout.LayoutParams(-1, -2))
