@@ -110,6 +110,50 @@ object TestBench {
             next()
         }
         at(24000) { snap("t7-end") }
+        // the box's case: every hardware decoder already taken (by another app, or not handed back) — covers must still move
+        val hog = ArrayList<android.media.MediaCodec>()
+        at(1000) {
+            try {
+                val ex = android.media.MediaExtractor(); ex.setDataSource(clip.path)
+                var fmt: android.media.MediaFormat? = null
+                for (i in 0 until ex.trackCount) { val f = ex.getTrackFormat(i); if (f.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true) fmt = f }
+                ex.release()
+                val f = fmt!!; val mime = f.getString(android.media.MediaFormat.KEY_MIME)!!
+                val names = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+                    .filter { !it.isEncoder && it.supportedTypes.any { t -> t.equals(mime, true) } }.map { it.name }
+                for (nm in names) {
+                    if (nm.startsWith("c2.android") || nm.startsWith("OMX.google")) continue
+                    for (k in 0 until 32) {
+                        try { val c = android.media.MediaCodec.createByCodecName(nm); try { c.configure(f, null, null, 0); c.start(); hog.add(c) } catch (e: Throwable) { c.release(); break } }
+                        catch (e: Throwable) { break }
+                    }
+                }
+                state("decodificadores ocupados: ${hog.size} de " + names.joinToString(","))
+            } catch (e: Throwable) { state("no se pudieron ocupar: $e") }
+        }
+        at(500) {
+            var n = 0
+            fun next() {
+                if (n >= 3) { state("ocupados-fin"); hog.forEach { try { it.stop(); it.release() } catch (e: Throwable) {} }; hog.clear(); return }
+                n++
+                val host = Tv.root as android.widget.FrameLayout
+                val mv = MotionView(a, Theme.dp(14f))
+                host.addView(mv, android.widget.FrameLayout.LayoutParams(Theme.dp(320), Theme.dp(180)))
+                var ok = false
+                mv.onPlaying = { ok = true }
+                mv.play(clip.path, "thumb")
+                main.postDelayed({
+                    state("ocupado $n: " + if (ok) "se movió" else "NO se movió")
+                    mv.stop(); host.removeView(mv)
+                    main.postDelayed({ next() }, 400)
+                }, 3500)
+            }
+            next()
+        }
+        at(13000) {
+            File(dir, "log.txt").appendText("— registro —\n" + synchronized(Timeline) { Timeline.list.filter { it.contains("portada") }.joinToString("\n") } + "\n")
+            snap("t8-end")
+        }
         for ((ms, f) in steps) main.postDelayed({ try { f() } catch (e: Throwable) { state("paso falló: $e") } }, ms)
     }
 }
