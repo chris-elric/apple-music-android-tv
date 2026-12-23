@@ -714,19 +714,19 @@ object NowPlaying {
         // ---- idle chrome: the controls fade after a while; the first key only brings them back
         fun goIdle() {
             idle = true
-            foot.animate().alpha(0f).translationY(u(26f)).setDuration(900).withLayer().withEndAction { if (idle) foot.visibility = View.INVISIBLE }.start()
+            foot.animate().alpha(0f).translationY(u(26f)).setDuration(900).withEndAction { if (idle) foot.visibility = View.INVISIBLE }.start()
             clock.animate().alpha(0f).setDuration(900).start()
             scrimB.animate().alpha(0f).setDuration(900).start()
-            if (sw.visibility == View.VISIBLE) sw.animate().alpha(0f).setDuration(900).withLayer().withEndAction { if (idle) sw.visibility = View.INVISIBLE }.start()
+            if (sw.visibility == View.VISIBLE) sw.animate().alpha(0f).setDuration(900).withEndAction { if (idle) sw.visibility = View.INVISIBLE }.start()
             if (FocusPath.inside(s.el)) Tv.focus(bPlay)
         }
         fun wake() {
             idle = false
             foot.visibility = View.VISIBLE
-            foot.animate().alpha(1f).translationY(0f).setDuration(450).withLayer().setInterpolator(android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)).start()
+            foot.animate().alpha(1f).translationY(0f).setDuration(450).setInterpolator(android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)).start()
             clock.animate().alpha(1f).setDuration(450).start()
             scrimB.animate().alpha(1f).setDuration(450).start()
-            if (video != null) { sw.visibility = View.VISIBLE; sw.animate().alpha(1f).setDuration(450).withLayer().start() }
+            if (video != null) { sw.visibility = View.VISIBLE; sw.animate().alpha(1f).setDuration(450).start() }
             lastFill = -1f; paintProgress()
             Async.cancel(idleTimer)
             idleTimer = Async.later(if (Tv.cur === pr) 15000 else CHROME_MS) { goIdle() }

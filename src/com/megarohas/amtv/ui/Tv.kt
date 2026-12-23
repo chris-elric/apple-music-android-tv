@@ -636,9 +636,9 @@ object Tv {
     fun toast(text: String) {
         toastView.text = text
         toastView.animate().cancel()
-        if (toastView.alpha < 1f) { toastView.translationY = Theme.dp(20f); toastView.animate().alpha(1f).translationY(0f).setDuration(200).withLayer().start() }
+        if (toastView.alpha < 1f) { toastView.translationY = Theme.dp(20f); toastView.animate().alpha(1f).translationY(0f).setDuration(200).start() }
         Async.cancel(toastT)
-        toastT = Async.later(2600) { toastView.animate().alpha(0f).translationY(Theme.dp(20f)).setDuration(200).withLayer().start() }
+        toastT = Async.later(2600) { toastView.animate().alpha(0f).translationY(Theme.dp(20f)).setDuration(200).start() }
     }
 
     private var menuReturn: FItem? = null

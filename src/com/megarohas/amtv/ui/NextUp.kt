@@ -115,7 +115,7 @@ object NextUp {
             v.visibility = View.VISIBLE
             v.bringToFront()
             v.translationX = Theme.dp(28f); v.scaleX = .97f; v.scaleY = .97f
-            v.animate().alpha(1f).setDuration(400).withLayer().start()
+            v.animate().alpha(1f).setDuration(400).start()
             v.animate().translationX(0f).scaleX(1f).scaleY(1f).setDuration(550).setInterpolator(PathInterpolator(.2f, .9f, .25f, 1.15f)).start()
             startEq()
         }
@@ -127,7 +127,7 @@ object NextUp {
         showing = false
         shownFor = ""
         eq?.cancel()
-        v.animate().alpha(0f).translationX(Theme.dp(28f)).setDuration(300).withLayer().withEndAction { if (!showing) v.visibility = View.GONE }.start()
+        v.animate().alpha(0f).translationX(Theme.dp(28f)).setDuration(300).withEndAction { if (!showing) v.visibility = View.GONE }.start()
     }
 
     /** Three bars 3↔10 px, 1.1 s, offset by −.35 / −.7 s. */
