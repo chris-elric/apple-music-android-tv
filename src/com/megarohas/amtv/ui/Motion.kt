@@ -365,6 +365,10 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         val p = path ?: return
         val st = surfaceTexture ?: return
         release()
+        // at most two players at once (these boxes have very few video decoders): covers not on screen give theirs up
+        var n = 0
+        for (v in live.all()) if (v !== this && v.mp != null) n++
+        if (n >= 2) for (v in live.all()) if (v !== this && v.mp != null && (!v.isShown || v.held)) { v.release(); v.animate().cancel(); v.alpha = 0f; v.heldOff = true; Timeline.add("portada (${v.place}): cede su decodificador") }
         try {
             val s = Surface(st).also { surface = it }
             mp = MediaPlayer().apply {
@@ -430,7 +434,17 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
     fun stop() { stopped = true; release(); animate().cancel(); alpha = 0f; reuse = null; glassBmp = null; glassBufs[0] = null; glassBufs[1] = null }
 
     /** Paused while its screen is hidden (a hidden artist page kept decoding its video), going on when shown. */
-    fun hold(on: Boolean) { held = on; try { mp?.let { if (on) { if (it.isPlaying) it.pause() } else if (!it.isPlaying) it.start() } } catch (e: Exception) {} }
+    /**
+     * Its screen hidden: the player is let go (a paused player still holds a video decoder, and a few hidden pages
+     * with covers used them all up: every new cover, artist video and music video then failed, "error 1"); the
+     * screen shown again: it starts again from the file on disk.
+     */
+    fun hold(on: Boolean) {
+        held = on
+        if (on) { if (mp != null) { release(); animate().cancel(); alpha = 0f; heldOff = true } }
+        else if (heldOff) { heldOff = false; if (!stopped && !suspended && isAvailable && path != null) start() }
+    }
+    private var heldOff = false
 
     /**
      * The video's own colour, as "#rrggbb", once it shows: the backdrop then follows the moving picture instead of
@@ -467,7 +481,7 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         override fun run() {
             if (stopped || mp == null || android.os.SystemClock.uptimeMillis() - glassWantedAt > 1500) { samplerOn = false; return }
             copyFrame()
-            postDelayed(this, 80)
+            postDelayed(this, 60)
         }
     }
 
