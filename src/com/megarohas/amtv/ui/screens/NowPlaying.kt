@@ -1009,6 +1009,9 @@ object NowPlaying {
                 mv.onFail = { if (motionView === mv) { dropVideo(); fallbackStill(key) } }
                 mv.onPlaying = playing@{
                     if (motionView !== mv || itemKey != key || std) return@playing
+                    // the still under the video goes once the video is in: left there (shown while the screen was
+                    // hidden), its own faded edge and the video's, cropped differently, showed through each other as a ghost
+                    for (p in arrayOf(paneA, paneB)) if (p.alpha > 0f) p.animate().alpha(0f).setStartDelay(950).setDuration(250).start()
                     // nothing was drawn while the cover was looked for: the field is made once, from a frame of the video
                     fun withField(sf: Bitmap) {
                         lastSoft = sf; field.set(sf)

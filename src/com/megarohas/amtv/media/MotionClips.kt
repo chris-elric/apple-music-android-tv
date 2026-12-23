@@ -29,7 +29,7 @@ class MotionClips(ctx: Context) {
      */
     fun request(src: String, need: Int, forced: Boolean, cap: Int, done: (JSONObject?) -> Unit) {
         if (!Core.loaded || !src.startsWith("https://")) { done(null); return }
-        val key = NativeCache.sha1("$src|$need|$forced|$cap")
+        val key = NativeCache.sha1("v2|$src|$need|$forced|$cap")
         val first = synchronized(waiting) {
             val list = waiting[key]
             if (list != null) { list.add(done); false } else { waiting[key] = mutableListOf(done); true }
@@ -76,7 +76,8 @@ class MotionClips(ctx: Context) {
         val plan = Core.clipPlan(media, url) ?: return JSONObject().put("error", "plan")
         if (plan == "!encrypted") return JSONObject().put("error", "encrypted")
         if (plan == "!noinit") return JSONObject().put("error", "no init part (TS)")
-        val name = NativeCache.sha1(url) + ".mp4"
+        val name = NativeCache.sha1(url) + "-d.mp4"
+        val total = Regex("#EXTINF:([0-9.]+)").findAll(media).sumOf { it.groupValues[1].toDoubleOrNull() ?: 0.0 }
         val file = File(dir, name)
         val reqs = plan.split('\n').filter { it.isNotBlank() }.map { line ->
             val p = line.split('\t')
@@ -85,14 +86,16 @@ class MotionClips(ctx: Context) {
         }
         if (!file.isFile) {
             val tmp = File(dir, "$name.part")
-            var total = 0L
+            var got = 0L
+            var patched = false
             try {
                 dir.mkdirs()                                    // the system may have emptied the cache folder
                 FileOutputStream(tmp).use { out ->
                     for ((u, s, e) in reqs) {
-                        val b = NativeCache.get(u, MAX_BYTES - total, if (s >= 0) s to e else null)
-                        total += b.size
-                        if (total > MAX_BYTES) throw IOException("too big")
+                        var b = NativeCache.get(u, MAX_BYTES - got, if (s >= 0) s to e else null)
+                        got += b.size
+                        if (got > MAX_BYTES) throw IOException("too big")
+                        if (!patched) { patched = true; b = withDuration(b, total) }
                         out.write(b)
                     }
                 }
@@ -109,6 +112,44 @@ class MotionClips(ctx: Context) {
         }
         meta.writeText(JSONObject().put("file", name).put("bytes", file.length()).put("size", size).put("sizes", sizes).toString())
         return result(file, size, sizes, t0, false, reqs.size)
+    }
+
+    /**
+     * The clip's length written into its header (an `mehd` box in moov/mvex, from the playlist's segment lengths):
+     * pieces of an HLS stream joined into one file carry no length, and the player, not knowing where the clip
+     * ends, only got the loop's next round ready once the last frame was shown — the cover stood still for seconds
+     * each time it started over. Anything unexpected leaves the piece as it was.
+     */
+    private fun withDuration(b: ByteArray, seconds: Double): ByteArray {
+        if (seconds <= 0) return b
+        fun u32(o: Int) = ((b[o].toLong() and 0xff) shl 24) or ((b[o + 1].toLong() and 0xff) shl 16) or ((b[o + 2].toLong() and 0xff) shl 8) or (b[o + 3].toLong() and 0xff)
+        fun type(o: Int) = String(b, o + 4, 4, Charsets.ISO_8859_1)
+        fun child(start: Int, end: Int, t: String): Int {
+            var o = start
+            while (o + 8 <= end) { val sz = u32(o).toInt(); if (sz < 8 || o + sz > end) return -1; if (type(o) == t) return o; o += sz }
+            return -1
+        }
+        return try {
+            val moov = child(0, b.size, "moov"); if (moov < 0) return b
+            val moovEnd = moov + u32(moov).toInt()
+            val mvhd = child(moov + 8, moovEnd, "mvhd"); val mvex = child(moov + 8, moovEnd, "mvex")
+            if (mvhd < 0 || mvex < 0) return b
+            val mvexEnd = mvex + u32(mvex).toInt()
+            if (child(mvex + 8, mvexEnd, "mehd") >= 0) return b
+            val v1 = b[mvhd + 8].toInt() == 1
+            val timescale = u32(mvhd + if (v1) 28 else 20)
+            if (timescale <= 0) return b
+            val dur = (seconds * timescale).toLong()
+            val mehd = java.nio.ByteBuffer.allocate(20).apply { putInt(20); put("mehd".toByteArray()); putInt(0x01000000); putLong(dur) }.array()
+            val out = java.io.ByteArrayOutputStream(b.size + 20)
+            out.write(b, 0, mvex + 8)
+            out.write(mehd)
+            out.write(b, mvex + 8, b.size - (mvex + 8))
+            val r = out.toByteArray()
+            fun put32(o: Int, v: Long) { r[o] = (v shr 24).toByte(); r[o + 1] = (v shr 16).toByte(); r[o + 2] = (v shr 8).toByte(); r[o + 3] = v.toByte() }
+            put32(moov, u32(moov) + 20); put32(mvex, u32(mvex) + 20)
+            r
+        } catch (e: Throwable) { b }
     }
 
     private fun result(f: File, size: Int, sizes: String, t0: Long, cached: Boolean, parts: Int): JSONObject =
