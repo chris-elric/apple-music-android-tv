@@ -68,6 +68,9 @@ object Glass {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "glass").apply { priority = Thread.MIN_PRIORITY + 1 } }
 
+    /** The playing music video's colour (from its artwork): what the glass over it is tinted with. */
+    var videoTint = 0
+
     /** Kept for screens that set it (not needed any more: the real views are drawn). */
     var extra: ((Canvas) -> Unit)? = null
 
@@ -435,7 +438,7 @@ internal object Gpu {
 
     private fun contentId(v: View, depth: Int = 0): Int {
         var id = System.identityHashCode((v as? android.widget.ImageView)?.drawable) + v.visibility + v.alpha.toBits() +
-            ((v as? MotionView)?.let { m -> m.glassFrame(); m.glassStamp * 131 } ?: 0)
+            ((v as? MotionView)?.glassColor ?: 0)
         if (v is android.view.ViewGroup && depth < 3) for (i in 0 until v.childCount) id = id * 17 + contentId(v.getChildAt(i), depth + 1)
         return id
     }
@@ -492,11 +495,16 @@ internal object Gpu {
 
     private val frameP = Paint(Paint.FILTER_BITMAP_FLAG)
     private val frameR = RectF()
+    /**
+     * Over a moving cover or artist video the glass shows the clip's own colour, a plain fill: copying its frames
+     * back from the GPU for the glass stalled the videos, and under this much blur a plain colour looks the same.
+     * (Its fade is already applied by the walk around it.)
+     */
     private fun drawFrame(v: MotionView, rc: Canvas) {
-        val b = v.glassFrame() ?: return
-        frameR.set(0f, 0f, v.width.toFloat(), v.height.toFloat())
-        // (its fade is already applied by the walk around it)
-        rc.drawBitmap(b, null, frameR, frameP)
+        val col = v.glassColor
+        if (col == 0) return
+        frameP.color = col or 0xFF000000.toInt()
+        rc.drawRect(0f, 0f, v.width.toFloat(), v.height.toFloat(), frameP)
     }
 
     private fun holdsVideo(g: android.view.ViewGroup): Boolean {
@@ -594,7 +602,7 @@ interface GlassMask { fun glassMask(c: Canvas, w: Int, h: Int) }
  * 1 px top highlight ([highlight], the page's `inset 0 1px 0`). Rounded like it.
  */
 /** The light white a glass surface adds over a playing video. */
-private val VIDEO_WASH = Theme.white(.05f)
+private val VIDEO_WASH = Theme.white(.07f)
 
 class GlassDrawable(
     private val host: View,
@@ -676,7 +684,13 @@ class GlassDrawable(
             }
         }
         val snap = if (node != null || overVideo) null else (if (heavy) Glass.heavy else Glass.light) ?: Glass.light
-        if (overVideo) { underP.color = VIDEO_WASH; c.drawRect(dst, underP) }
+        // over a music video: no blur at all (nothing is recorded or blurred), glass made of a colour — the video's
+        // own (its artwork's), see-through — under a light whitening
+        if (overVideo) {
+            val vt = Glass.videoTint
+            if (vt != 0) { underP.color = (vt and 0xFFFFFF) or (0x38 shl 24); c.drawRect(dst, underP) }
+            underP.color = VIDEO_WASH; c.drawRect(dst, underP)
+        }
         if (snap != null && Glass.srcFor(snap, host, src, b.width(), b.height())) {
             srcI.set(src.left.toInt(), src.top.toInt(), kotlin.math.ceil(src.right).toInt(), kotlin.math.ceil(src.bottom).toInt())
             c.drawBitmap(snap, srcI, dst, p)

@@ -356,7 +356,10 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
                 setOnPreparedListener { m -> vw = m.videoWidth; vh = m.videoHeight; fit(); m.start() }
                 setOnVideoSizeChangedListener { _, w, h -> vw = w; vh = h; fit() }
                 setOnInfoListener { _, what, _ ->
-                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { animate().alpha(1f).setDuration(fadeMs).start(); onPlaying?.invoke() }
+                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                        animate().alpha(1f).setDuration(fadeMs).start(); onPlaying?.invoke()
+                        if (glassColor == 0) postDelayed({ frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 700)
+                    }
                     false
                 }
                 setOnErrorListener { _, _, _ -> fail(); true }
@@ -412,6 +415,9 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
 
     private var glassBmp: Bitmap? = null
     private var glassAt = 0L
+    /** The clip's own colour, taken once from one small frame: what the glass shows over it (see Gpu.drawFrame). */
+    var glassColor = 0
+        private set
     /** Changes whenever [glassFrame] makes a new copy (the glass picture is taken again then). */
     var glassStamp = 0
         private set

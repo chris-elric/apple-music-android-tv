@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
  */
 class MotionClips(ctx: Context) {
     private val dir = File(ctx.cacheDir, "motion").apply { mkdirs() }
-    private val pool = Executors.newFixedThreadPool(2, com.megarohas.amtv.data.Async.lowFactory("motion", 10))
+    private val pool = Executors.newFixedThreadPool(2, com.megarohas.amtv.data.Async.lowFactory("motion", 4))
     private val waiting = ConcurrentHashMap<String, MutableList<(JSONObject?) -> Unit>>()
 
     /**

@@ -268,6 +268,7 @@ object Video {
         s.fixed = true
         val c = Tv.act
         val a = item.a
+        com.megarohas.amtv.ui.Glass.videoTint = Res.color(a.optJSONObject("artwork"))?.let { Theme.parse(it) } ?: 0
         Playback.stop()
         if (resume != null) s.off.add { Async.later(450) { Playback.restore(resume) } }
 

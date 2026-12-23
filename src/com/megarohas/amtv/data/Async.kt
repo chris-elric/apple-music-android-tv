@@ -96,11 +96,12 @@ object Async {
     private val n = AtomicInteger()
     // Not a fixed pool: background work waits on other background work (a screen's fetch awaits its API calls), and
     // a fixed number of threads could all end up waiting on tasks queued behind them. Idle threads are reused.
-    private val pool = Executors.newCachedThreadPool(lowFactory("amtv-io", 5))
+    private val pool = Executors.newCachedThreadPool(lowFactory("amtv-io", 0))
 
     /**
-     * Threads below the interface's own (the main thread and the one that draws): on a box with few cores the
-     * downloads, decodes and parsing must never take time from a frame. 5: screens' data; 10: work nobody waits on.
+     * Threads at or a little below normal priority. Never 10 (THREAD_PRIORITY_BACKGROUND): Android then moves the
+     * thread into its background group, which gets almost no CPU while music plays — artist logos, animated covers
+     * and pictures stopped arriving after a while.
      */
     fun lowFactory(name: String, nice: Int): ThreadFactory {
         val k = AtomicInteger()

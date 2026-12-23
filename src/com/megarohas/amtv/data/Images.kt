@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
 object Images {
     private lateinit var dir: File
     // three workers at background priority: decoding never takes a core from the frame being drawn
-    private val pool = Executors.newFixedThreadPool(3) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "img") }
+    private val pool = Executors.newFixedThreadPool(3, Async.lowFactory("img", 4))
     private val mem = object : LruCache<String, Bitmap>(minOf(Runtime.getRuntime().maxMemory() / 8, 48L shl 20).toInt() / 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
     }
