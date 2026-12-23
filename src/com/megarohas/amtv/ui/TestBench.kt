@@ -206,7 +206,7 @@ object TestBench {
                 val song = Res(JSONObject().put("id", "bench.dark").put("type", "songs").put("attributes", JSONObject()
                     .put("name", "Prueba oscura").put("artistName", al.optString("artistName")).put("albumName", al.optString("collectionName"))
                     .put("artwork", JSONObject().put("url", tpl).put("width", 3000).put("height", 3000).put("bgColor", "000000"))))
-                Playback.item = song
+                Playback.debugItem(song)
                 state("reproduciendo real: abre con " + tpl.takeLast(40))
                 Tv.tab("now", true)
             }.catch { e -> state("reproduciendo real: $e") }

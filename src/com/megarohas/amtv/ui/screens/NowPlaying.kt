@@ -486,7 +486,7 @@ object NowPlaying {
         // layers, bottom to top: field, shade, cover panes (classic: the cover box), side tint, scrim, page
         val field = Field(c)
         s.el.addView(field, 0, FrameLayout.LayoutParams(-1, -1))
-        val shadeP = Paint()
+        val shadeP = Paint().apply { isDither = true }
         val shadeV = object : View(c) {
             override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
                 shadeP.shader = if (std) LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(Theme.black(.12f), 0, Theme.black(.05f), Theme.black(.2f)), floatArrayOf(0f, .3f, .7f, 1f), Shader.TileMode.CLAMP)
@@ -519,7 +519,7 @@ object NowPlaying {
             s.el.addView(paneA, 2, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
             s.el.addView(paneB, 3, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
         }
-        val sideP = Paint()
+        val sideP = Paint().apply { isDither = true }           // a faint tint over half the screen: undithered, it fell into bands
         var tintRgb = intArrayOf(22, 24, 44)
         var accRgb = intArrayOf(255, 255, 255)
         val side = object : View(c) {

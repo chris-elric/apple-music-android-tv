@@ -53,6 +53,8 @@ object Playback {
         return { listeners[ev]?.remove(fn) }
     }
 
+    /** Developer bench only: a song shown as playing, without sound. */
+    internal fun debugItem(r: Res) { item = r; emit(Ev.ITEM) }
     private fun emit(ev: Ev) { listeners[ev]?.toList()?.forEach { try { it() } catch (e: Exception) { android.util.Log.w("amtv.ui", "listener", e) } } }
 
     var shuffle: Int

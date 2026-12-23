@@ -105,29 +105,20 @@ pub fn soft_field(cover: &[u8], w: usize, h: usize, classic: bool, seed: u32) ->
     let (sw, sh) = (OUT_W as f32 / sc, OUT_H as f32 / sc);
     let mut out = crop_scale(&px, w, h, (w as f32 - sw) / 2.0, (h as f32 - sh) / 2.0, sw, sh, OUT_W, OUT_H);
 
-    // 3) a wider blur at the final size melts the pixel steps; ±1.5 noise keeps gradients from banding — fading out
-    //    toward black: on a nearly black cover the grain was the only thing not black, and a TV dimming its backlight
-    //    zone by zone lit where the grain was and not under the cover, a hard band where the two met
+    // 3) a wider blur at the final size melts the pixel steps
     box_blur(&mut out, OUT_W, OUT_H, 22, 2);
-    let mut s = seed | 1;
-    for p in out.chunks_exact_mut(4) {
-        s ^= s << 13;
-        s ^= s >> 17;
-        s ^= s << 5;
-        let bright = p[0].max(p[1]).max(p[2]) as f32;
-        let nz = ((s as f32 / u32::MAX as f32) - 0.5) * 3.0 * ((bright - 2.0) / 14.0).clamp(0.0, 1.0);
-        for c in 0..3 {
-            p[c] = (p[c] as f32 + nz).clamp(0.0, 255.0) as u8;
-        }
-    }
 
-    // 4) Airplay's scrims: a faint tint of the cover's own colour toward the lyrics, then an eased black ramp
+    // 4) Airplay's scrims: a faint tint of the cover's own colour toward the lyrics, then an eased black ramp —
+    //    worked out in full precision and rounded once, with ±1.5 grain added last: rounded at each step, a dark
+    //    field's ramps fell into a few flat values, and stretched over the screen those read as wide vertical bands.
+    //    The grain fades out toward black, so a black cover's field stays pure black (no lit specks beside it).
     let f = if classic { 0.55f32 } else { 1.0 };
     let extra = (lum - 0.55).max(0.0) * 0.4;
     let black: Vec<(f32, f32)> = [(0.44f32, 0.0f32), (0.5, 0.012), (0.56, 0.05), (0.64, 0.12), (0.74, 0.19), (0.88, 0.24), (1.0, 0.26)]
         .iter()
         .map(|&(x, a)| (x, (a * f + extra * (x + 0.25).min(1.0)).min(0.7)))
         .collect();
+    let mut s = seed | 1;
     for x in 0..OUT_W {
         let fx = x as f32 / OUT_W as f32;
         let ta = ramp(&[(0.4, 0.0), (1.0, 0.16)], fx);
@@ -136,9 +127,18 @@ pub fn soft_field(cover: &[u8], w: usize, h: usize, classic: bool, seed: u32) ->
         let tint = [avg[0] * tk, avg[1] * tk, avg[2] * tk];
         for y in 0..OUT_H {
             let i = (y * OUT_W + x) * 4;
+            s ^= s << 13;
+            s ^= s >> 17;
+            s ^= s << 5;
+            let r = (s as f32 / u32::MAX as f32) - 0.5;
+            let mut v = [0f32; 3];
             for c in 0..3 {
-                let v = out[i + c] as f32 * (1.0 - ta) + tint[c] * ta;
-                out[i + c] = (v * (1.0 - ba)).round().clamp(0.0, 255.0) as u8;
+                v[c] = (out[i + c] as f32 * (1.0 - ta) + tint[c] * ta) * (1.0 - ba);
+            }
+            let bright = v[0].max(v[1]).max(v[2]);
+            let nz = r * 3.0 * ((bright - 1.0) / 12.0).clamp(0.0, 1.0);
+            for c in 0..3 {
+                out[i + c] = (v[c] + nz).round().clamp(0.0, 255.0) as u8;
             }
             out[i + 3] = 255;
         }
