@@ -96,6 +96,7 @@ class Logos(ctx: Context) {
 
     private fun keep(memo: File, bytes: ByteArray, ext: String, note: String): JSONObject {
         val name = NativeCache.sha1(memo.name + bytes.size) + "." + ext
+        dir.mkdirs()                                            // the system may empty the cache folder (folders too) at any time
         FileOutputStream(File(dir, name)).use { it.write(bytes) }
         memo.writeText(JSONObject().put("file", name).put("note", note).toString())
         for (x in arrayOf(".png", ".webp", ".jpg")) NativeCache.trim(dir, x, BUDGET / 3)

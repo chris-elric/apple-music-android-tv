@@ -87,6 +87,7 @@ class MotionClips(ctx: Context) {
             val tmp = File(dir, "$name.part")
             var total = 0L
             try {
+                dir.mkdirs()                                    // the system may have emptied the cache folder
                 FileOutputStream(tmp).use { out ->
                     for ((u, s, e) in reqs) {
                         val b = NativeCache.get(u, MAX_BYTES - total, if (s >= 0) s to e else null)

@@ -196,6 +196,26 @@ object TestBench {
                 pick.optString("collectionName")
             }.then { n -> line("reproduciendo (oscuro) dibujado: $n") }.catch { e -> line("álbum oscuro: $e") }
         }
+        // the real Now Playing screen with that nearly black album as the song (no sound): what the TV is sent
+        at(6000) {
+            com.megarohas.amtv.data.Task.run {
+                val res = JSONObject(com.megarohas.amtv.media.NativeCache.text("https://itunes.apple.com/search?term=ed+maverick+la+nube+en+el+jardin+en+vivo&entity=album&limit=8&country=mx")).getJSONArray("results")
+                (0 until res.length()).map { res.getJSONObject(it) }.firstOrNull { it.optString("collectionName").contains("Vivo", true) } ?: res.getJSONObject(0)
+            }.then { al ->
+                val tpl = al.optString("artworkUrl100").replace("100x100bb", "{w}x{h}bb")
+                val song = Res(JSONObject().put("id", "bench.dark").put("type", "songs").put("attributes", JSONObject()
+                    .put("name", "Prueba oscura").put("artistName", al.optString("artistName")).put("albumName", al.optString("collectionName"))
+                    .put("artwork", JSONObject().put("url", tpl).put("width", 3000).put("height", 3000).put("bgColor", "000000"))))
+                Playback.item = song
+                state("reproduciendo real: abre con " + tpl.takeLast(40))
+                Tv.tab("now", true)
+            }.catch { e -> state("reproduciendo real: $e") }
+        }
+        at(16000) {
+            snap("np-real")
+            state("reproduciendo real · pantalla=" + Tv.shownName())
+            Tv.tab("home", true)
+        }
         for ((ms, f) in steps) main.postDelayed({ try { f() } catch (e: Throwable) { state("paso falló: $e") } }, ms)
     }
 }
