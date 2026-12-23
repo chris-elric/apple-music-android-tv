@@ -105,14 +105,17 @@ pub fn soft_field(cover: &[u8], w: usize, h: usize, classic: bool, seed: u32) ->
     let (sw, sh) = (OUT_W as f32 / sc, OUT_H as f32 / sc);
     let mut out = crop_scale(&px, w, h, (w as f32 - sw) / 2.0, (h as f32 - sh) / 2.0, sw, sh, OUT_W, OUT_H);
 
-    // 3) a wider blur at the final size melts the pixel steps; ±1.5 noise keeps gradients from banding
+    // 3) a wider blur at the final size melts the pixel steps; ±1.5 noise keeps gradients from banding — fading out
+    //    toward black: on a nearly black cover the grain was the only thing not black, and a TV dimming its backlight
+    //    zone by zone lit where the grain was and not under the cover, a hard band where the two met
     box_blur(&mut out, OUT_W, OUT_H, 22, 2);
     let mut s = seed | 1;
     for p in out.chunks_exact_mut(4) {
         s ^= s << 13;
         s ^= s >> 17;
         s ^= s << 5;
-        let nz = ((s as f32 / u32::MAX as f32) - 0.5) * 3.0;
+        let bright = p[0].max(p[1]).max(p[2]) as f32;
+        let nz = ((s as f32 / u32::MAX as f32) - 0.5) * 3.0 * ((bright - 2.0) / 14.0).clamp(0.0, 1.0);
         for c in 0..3 {
             p[c] = (p[c] as f32 + nz).clamp(0.0, 255.0) as u8;
         }
