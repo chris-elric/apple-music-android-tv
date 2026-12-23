@@ -39,9 +39,32 @@ object TestBench {
             val w = a.window.decorView
             val b = Bitmap.createBitmap(w.width, w.height, Bitmap.Config.ARGB_8888)
             PixelCopy.request(a.window, b, { r ->
-                if (r == PixelCopy.SUCCESS) File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                if (r == PixelCopy.SUCCESS) {
+                    File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    val m = "$name · " + sharpness(b); Log.i(TAG, m); File(dir, "log.txt").appendText(m + "\n")
+                }
                 else Log.w(TAG, "snap $name failed $r")
             }, main)
+        }
+        // sharp stripes under the tab bar, on the home page: the glass must blur them (a broken glass shows them sharp)
+        fun stripes(): View = object : View(a) {
+            val p = android.graphics.Paint()
+            override fun onDraw(c: android.graphics.Canvas) {
+                var x = 0; var k = 0
+                while (x < width) { p.color = if (k % 2 == 0) 0xFFFF3366.toInt() else 0xFF33DDFF.toInt(); c.drawRect(x.toFloat(), 0f, (x + 12).toFloat(), height.toFloat(), p); x += 12; k++ }
+            }
+        }
+        main.postDelayed({
+            val root = Tv.root as android.widget.FrameLayout
+            // under the screens (the backdrop's level): seen through the tab bar on every page
+            root.addView(stripes(), root.indexOfChild(Tv.stage), android.widget.FrameLayout.LayoutParams(-1, Theme.dp(60)))
+        }, 6000)
+        // a number for the glass: how much the colour changes from one pixel to the next inside the tab bar
+        fun sharpness(b: Bitmap): String {
+            val y = Theme.dp(24); var sum = 0L; var n = 0
+            val x0 = b.width / 2 - Theme.dp(150); val x1 = b.width / 2 + Theme.dp(150)
+            for (x in x0 until x1 - 1) { val c1 = b.getPixel(x, y); val c2 = b.getPixel(x + 1, y); sum += Math.abs(((c1 shr 16) and 255) - ((c2 shr 16) and 255)) + Math.abs((c1 and 255) - (c2 and 255)); n++ }
+            return "nitidez bajo la barra = ${if (n > 0) sum / n else -1} (borrosa < 6, nítida > 20)"
         }
         val steps = ArrayList<Pair<Long, () -> Unit>>()
         var t = 9000L
