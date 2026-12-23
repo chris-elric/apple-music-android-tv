@@ -917,7 +917,6 @@ object NowPlaying {
         var waiting = false
         var waitTimer: Runnable? = null
         var lastSoft: Bitmap? = null
-        var fieldFromVideo = false
         var curArtUrl = ""
         var motionFor = ""
         fun front() {
@@ -954,11 +953,7 @@ object NowPlaying {
             setWaiting(false)
             if (!wasWaiting && (paneA.alpha > 0f || paneB.alpha > 0f)) return
             val url = curArtUrl
-            // the field always comes from what the pane shows: one made from the animated cover's frame (a lighter
-            // video) left under a still that took its place (a nearly black cover) read as a hard band where they met
-            val again = lastSoft == null || wasWaiting || fieldFromVideo
-            fieldFromVideo = false
-            Images.load(url).then { img -> if (itemKey == key && curArtUrl == url) showImg(img, again) }
+            Images.load(url).then { img -> if (itemKey == key && curArtUrl == url) showImg(img, lastSoft == null || wasWaiting) }
         }
         fun hqStill(np: Res, key: String) {
             com.megarohas.amtv.ui.Motion.still(np).then { urls ->
@@ -985,7 +980,7 @@ object NowPlaying {
                     if (motionView !== mv || itemKey != key || std) return@playing
                     // nothing was drawn while the cover was looked for: the field is made once, from a frame of the video
                     fun withField(sf: Bitmap) {
-                        lastSoft = sf; field.set(sf); fieldFromVideo = true
+                        lastSoft = sf; field.set(sf)
                         setWaiting(false)
                     }
                     val have = lastSoft
@@ -1019,7 +1014,7 @@ object NowPlaying {
             curArtUrl = url
             dropVideo()
             motionFor = ""
-            lastSoft = null; fieldFromVideo = false
+            lastSoft = null
             val key = itemKey
             if (!std && com.megarohas.amtv.data.Prefs.bool("anim")) {
                 // full screen with animated covers on: while the cover is looked for, only dark grey and a ring
