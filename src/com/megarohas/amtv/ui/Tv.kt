@@ -130,6 +130,8 @@ object Tv {
         private set
     private var prevTab = "home"
     private var shownScreen: Screen? = null
+    fun currentTab(): String = tab ?: ""
+    fun shownName(): String = shownScreen?.name ?: ""
     private var pendingOpen: Screen? = null
     private var bootFocus = true
     var lastKey = SystemClock.uptimeMillis()
@@ -432,14 +434,6 @@ object Tv {
     private fun show(s: Screen, focusIt: Boolean, tr: Tr = Tr.FADE) {
         val prev = shownScreen?.takeIf { it !== s && it.el.parent != null && it.el.visibility == View.VISIBLE }
         prev?.onHide?.invoke()
-        // A music video left any other way than Back (another tab, the Now Playing tab): it is closed for good. Left
-        // open in its tab's stack, it kept the player's events to itself (the song's screen stopped following),
-        // the animated covers paused and its picture under the glass.
-        val leaving = shownScreen
-        if (leaving != null && leaving !== s && leaving.name == "video" && !leaving.closed) {
-            for (st in stacks.values) st.remove(leaving)
-            Async.later(450) { drop(leaving) }
-        }
         shownScreen = s
         com.megarohas.amtv.CrashLog.where = (tab ?: "") + "/" + s.name
         Async.cancel(fadeT)

@@ -591,6 +591,18 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
     }
 
     /** A plain file (an uploaded song): no DRM, Media3 finds the container itself. */
+    /** Developer builds' test bench: a plain local clip played as a music video (the video surface shown). */
+    fun debugPlayVideo(path: String) {
+        main.post {
+            videoActive = true
+            audioActive = false
+            sink.onVideoMode(true)
+            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(java.io.File(path))))
+            player.prepare()
+            player.playWhenReady = true
+        }
+    }
+
     private fun startDirect(url: String, devToken: String, userToken: String) {
         // MusicKit plays an upload by giving its link straight to the media element: no tokens (a signed link,
         // which a CDN may refuse when another Authorization comes with it)

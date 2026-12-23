@@ -66,6 +66,39 @@ object NowPlaying {
     private val PANE_FADE = arrayOf(floatArrayOf(.28f, 1f), floatArrayOf(.32f, .98f), floatArrayOf(.36f, .91f), floatArrayOf(.40f, .78f), floatArrayOf(.44f, .58f),
         floatArrayOf(.48f, .34f), floatArrayOf(.52f, .14f), floatArrayOf(.56f, .03f), floatArrayOf(.60f, 0f))
 
+    /**
+     * PANE_FADE as a smooth curve: 64 stops through the page's points (a monotone cubic between them, not straight
+     * pieces), so the cover melts into the field with no visible bend. Straight pieces between nine points made a
+     * crease where the curve turned, and on a dark cover over a lighter field it read as a vertical line.
+     */
+    private fun fadeStops(): Pair<FloatArray, IntArray> {
+        val xs = floatArrayOf(0f) + PANE_FADE.map { it[0] }.toFloatArray()
+        val ys = floatArrayOf(1f) + PANE_FADE.map { it[1] }.toFloatArray()
+        val n = xs.size
+        // Fritsch–Carlson slopes (no overshoot)
+        val d = FloatArray(n - 1) { (ys[it + 1] - ys[it]) / (xs[it + 1] - xs[it]) }
+        val m = FloatArray(n) { i -> if (i == 0) d[0] else if (i == n - 1) d[n - 2] else if (d[i - 1] * d[i] <= 0f) 0f else (d[i - 1] + d[i]) / 2f }
+        for (i in 0 until n - 1) {
+            if (d[i] == 0f) { m[i] = 0f; m[i + 1] = 0f; continue }
+            val a = m[i] / d[i]; val b = m[i + 1] / d[i]
+            val s = a * a + b * b
+            if (s > 9f) { val t = 3f / kotlin.math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i] }
+        }
+        fun at(x: Float): Float {
+            if (x <= xs[0]) return ys[0]
+            if (x >= xs[n - 1]) return ys[n - 1]
+            var k = 0
+            while (k < n - 2 && x > xs[k + 1]) k++
+            val h = xs[k + 1] - xs[k]; val t = (x - xs[k]) / h
+            val t2 = t * t; val t3 = t2 * t
+            return ((2 * t3 - 3 * t2 + 1) * ys[k] + (t3 - 2 * t2 + t) * h * m[k] + (-2 * t3 + 3 * t2) * ys[k + 1] + (t3 - t2) * h * m[k + 1]).coerceIn(0f, 1f)
+        }
+        val count = 64
+        val stops = FloatArray(count) { xs[n - 1] * it / (count - 1) }
+        val colors = IntArray(count) { Color.argb((at(stops[it]) * 255).roundToInt(), 0, 0, 0) }
+        return stops to colors
+    }
+
     /** Opened because something started playing: controls hidden at once, focus on Play. */
     var calmNext = false
 
@@ -163,9 +196,9 @@ object NowPlaying {
         val sw = W / sc; val sh = H / sc
         val src = Rect(((img.width - sw) / 2).roundToInt(), ((img.height - sh) / 2).roundToInt(), ((img.width + sw) / 2).roundToInt(), ((img.height + sh) / 2).roundToInt())
         c.drawBitmap(img, src, Rect(0, 0, W, H), Paint(Paint.FILTER_BITMAP_FLAG))
-        val stops = floatArrayOf(0f) + PANE_FADE.map { it[0] }.toFloatArray()
-        val colors = intArrayOf(Color.BLACK) + PANE_FADE.map { Color.argb((it[1] * 255).roundToInt(), 0, 0, 0) }.toIntArray()
+        val (stops, colors) = fadeStops()
         val g = Paint().apply {
+            isDither = true
             shader = LinearGradient(0f, 0f, W / PANE, 0f, colors, stops, Shader.TileMode.CLAMP)
             xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
         }
@@ -851,12 +884,11 @@ object NowPlaying {
         var motionView: MotionView? = null
         // the animated cover's box: faded to the right exactly like the still panes (no copy of the field over it)
         val motionPane = object : FrameLayout(c), com.megarohas.amtv.ui.GlassMask {
-            private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+            private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN); isDither = true }
             override fun glassMask(c: Canvas, w: Int, h: Int) { c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), mask) }
             init { setLayerType(LAYER_TYPE_HARDWARE, null) }
             override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-                val stops = floatArrayOf(0f) + PANE_FADE.map { it[0] }.toFloatArray()
-                val colors = intArrayOf(Color.BLACK) + PANE_FADE.map { Color.argb((it[1] * 255).roundToInt(), 0, 0, 0) }.toIntArray()
+                val (stops, colors) = fadeStops()
                 mask.shader = LinearGradient(0f, 0f, w / PANE, 0f, colors, stops, Shader.TileMode.CLAMP)
             }
             override fun dispatchDraw(cv: Canvas) {

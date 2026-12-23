@@ -185,6 +185,7 @@ class MainActivity : Activity() {
             splash.hide()
             uiLab = true
             startUi()
+            if (intent?.getBooleanExtra("videotest", false) == true) com.megarohas.amtv.ui.TestBench.run(this, player, videoSurface)
             return
         }
         if (Session.fresh) {
