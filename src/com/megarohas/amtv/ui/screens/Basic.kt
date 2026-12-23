@@ -175,8 +175,11 @@ object Basic {
             toggle(t("Подробная диагностика воспроизведения"), "verboseDiag", t("Показывать шаги DRM, ключи и ошибки поверх плеера"))
             fun empty() = listOf(t("Пока пусто — включите песню"))
             item(t("Диагностика обложек"), t("Что нашлось для анимированной обложки")) {
-                val l = com.megarohas.amtv.ui.Timeline.list.filter { it.contains("portada") || it.contains("artista") }.takeLast(12)
-                Tv.menu(t("Диагностика обложек"), l.ifEmpty { empty() }.map { Tv.MenuItem(it) {} })
+                // whole lines (a menu cut them at one line, and the reason a logo was not shown is at the end)
+                val l = com.megarohas.amtv.ui.Timeline.list.filter { it.contains("portada") || it.contains("artista") }.takeLast(24)
+                val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
+                for (x in l.ifEmpty { empty() }) body.addView(label(x, 13f, 400, Theme.white(.85f), 6).apply { setPadding(0, dp(4), 0, dp(4)) })
+                Tv.sheet(com.megarohas.amtv.ui.SheetView(t("Диагностика обложек"), "encore", null, body))
             }
             item("Último cierre de la app", "El informe completo del último cierre inesperado") {
                 val txt = com.megarohas.amtv.CrashLog.full(Tv.act) ?: "Sin cierres registrados"
