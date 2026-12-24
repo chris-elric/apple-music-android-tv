@@ -261,6 +261,7 @@ pub struct RaopBuffer {
     /// Constant for ALAC (fixed frame size); tracks the last real frame for PCM.
     silence_samples: usize,
     protect: Protect,
+    dropped: u32,
 }
 
 impl RaopBuffer {
@@ -340,6 +341,7 @@ impl RaopBuffer {
             frame_capacity,
             silence_samples,
             protect: Protect::Undecided(0),
+            dropped: 0,
         })
     }
 
@@ -368,7 +370,8 @@ impl RaopBuffer {
                 let mut out = vec![0u8; want];
                 let n = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decoder.decode_frame(frame, &mut out)))
                     .unwrap_or(0);
-                n > 0
+                // a whole frame, not just any output: random bytes rarely decode to exactly a full frame
+                n == want
             }
             Codec::Pcm { .. } => true,
         }
@@ -491,7 +494,16 @@ impl RaopBuffer {
                 Some(p) => Cow::Owned(p),
                 None => return 0,
             },
-            Protect::Undecided(_) => return 0,
+            Protect::Undecided(_) => {
+                self.dropped += 1;
+                if self.dropped % 500 == 0 {
+                    crate::net::server::net_hook(&format!(
+                        "audio: {} paquetes descartados sin clave (en silencio)",
+                        self.dropped
+                    ));
+                }
+                return 0;
+            }
             _ => match (self.aes, encrypted_len > 0) {
                 (Some(aes), true) => Cow::Owned(cbc(&aes.key, &aes.iv, payload, encrypted_len)),
                 _ => Cow::Borrowed(payload),
