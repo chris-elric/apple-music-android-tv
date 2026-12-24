@@ -72,6 +72,48 @@ object TestBench {
         val steps = ArrayList<Pair<Long, () -> Unit>>()
         var t = 9000L
         fun at(dt: Long, f: () -> Unit) { t += dt; steps.add(t to f) }
+        var speak: Triple<String, String, String>? = null
+        var artistAt = 0L; var artistShown = 0L; var buildMs = 0L
+        // an artist with a big discography (Taylor Swift): opening and moving through it, all cards made at once
+        // (as before) and then only those near the screen; time to show, cards made, frame times while moving
+        fun artistRun(lazy: Boolean, tag: String) {
+            at(1500) {
+                Common.lazyShelves = lazy; Common.cardsMade = 0
+                artistAt = android.os.SystemClock.uptimeMillis(); artistShown = 0L
+                // (no account here: a page shaped like a big artist's — 40 albums, 160 singles, 120 videos — built by the same code)
+                Tv.builders["benchArtist"] = { sc ->
+                    val art = speak?.second ?: ""
+                    fun items(n: Int, kind: String) = List(n) { k -> Res(JSONObject().put("id", "b$kind$k").put("type", kind).put("attributes", JSONObject()
+                        .put("name", "$kind $k").put("artistName", "Taylor Swift").put("artwork", JSONObject().put("url", art).put("width", 3000).put("height", 3000).put("bgColor", "6a3f86")))) }
+                    sc.setContent(listOfNotNull(Common.h1("Perfil de prueba"), Common.shelf("Videos", items(120, "music-videos"), 220, 124),
+                        Common.shelf("Último", items(1, "albums"), 160), Common.shelf("Álbumes", items(40, "albums")), Common.shelf("Sencillos", items(160, "albums")),
+                        Common.shelf("Compilaciones", items(30, "albums")), Common.shelf("Similares", items(20, "artists"), 110, round = true)))
+                    Tv.ready(sc)
+                    buildMs = android.os.SystemClock.uptimeMillis() - artistAt
+                }
+                Tv.open("benchArtist", emptyMap())
+                fun poll() {
+                    if (artistShown == 0L && Tv.shownName() == "artist" && FocusTree.firstItem(Tv.root) != null && Common.cardsMade > 0) artistShown = android.os.SystemClock.uptimeMillis()
+                    if (artistShown == 0L && android.os.SystemClock.uptimeMillis() - artistAt < 20000) main.postDelayed({ poll() }, 50)
+                }
+                poll()
+            }
+            at(5000) {
+                state("$tag: armado en $buildMs ms · a la vista en ${if (artistShown > 0) artistShown - artistAt else -1} ms · tarjetas hechas ${Common.cardsMade} · " + Timeline.list.lastOrNull { it.contains("discografía completa") }.orEmpty())
+                fun key(k: Int) { a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, k)); a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, k)) }
+                var i = 0
+                val keys = List(30) { android.view.KeyEvent.KEYCODE_DPAD_RIGHT } + List(3) { android.view.KeyEvent.KEYCODE_DPAD_DOWN } + List(40) { android.view.KeyEvent.KEYCODE_DPAD_RIGHT }
+                fun step() { if (i < keys.size) { key(keys[i++]); main.postDelayed({ step() }, 220) } }
+                step()
+            }
+            at(17000) {
+                snap("$tag-nav")
+                state("$tag: al navegar · foco en ${(Tv.cur as? CardItem)?.t1?.text} · tarjetas hechas ${Common.cardsMade} · ${Perf.text.replace('\n', ' ').take(200)}")
+                Tv.back()
+            }
+        }
+        artistRun(true, "artista-cercanas")
+        artistRun(false, "artista-todas")
         at(0) { snap("t1-home") }
         at(1000) { Tv.open("video", mapOf("item" to video)) }
         at(1500) { player.debugPlayVideo(clip.path) }
@@ -157,8 +199,6 @@ object TestBench {
         }
         // a screen hidden by another tab while its video plays (an artist page): its decoder is let go, and back on screen it goes on
         val box = android.widget.FrameLayout(a)
-        var speak: Triple<String, String, String>? = null
-        var artistAt = 0L; var artistShown = 0L; var buildMs = 0L
         var shownTimes = 0
         at(1000) {
             (Tv.root as android.widget.FrameLayout).addView(box, android.widget.FrameLayout.LayoutParams(Theme.dp(320), Theme.dp(180)))
@@ -242,46 +282,6 @@ object TestBench {
                 }
             }
         }
-        // an artist with a big discography (Taylor Swift): opening and moving through it, all cards made at once
-        // (as before) and then only those near the screen; time to show, cards made, frame times while moving
-        fun artistRun(lazy: Boolean, tag: String) {
-            at(1500) {
-                Common.lazyShelves = lazy; Common.cardsMade = 0
-                artistAt = android.os.SystemClock.uptimeMillis(); artistShown = 0L
-                // (no account here: a page shaped like a big artist's — 40 albums, 160 singles, 120 videos — built by the same code)
-                Tv.builders["benchArtist"] = { sc ->
-                    val art = speak?.second ?: ""
-                    fun items(n: Int, kind: String) = List(n) { k -> Res(JSONObject().put("id", "b$kind$k").put("type", kind).put("attributes", JSONObject()
-                        .put("name", "$kind $k").put("artistName", "Taylor Swift").put("artwork", JSONObject().put("url", art).put("width", 3000).put("height", 3000).put("bgColor", "6a3f86")))) }
-                    sc.setContent(listOfNotNull(Common.h1("Perfil de prueba"), Common.shelf("Videos", items(120, "music-videos"), 220, 124),
-                        Common.shelf("Último", items(1, "albums"), 160), Common.shelf("Álbumes", items(40, "albums")), Common.shelf("Sencillos", items(160, "albums")),
-                        Common.shelf("Compilaciones", items(30, "albums")), Common.shelf("Similares", items(20, "artists"), 110, round = true)))
-                    Tv.ready(sc)
-                    buildMs = android.os.SystemClock.uptimeMillis() - artistAt
-                }
-                Tv.open("benchArtist", emptyMap())
-                fun poll() {
-                    if (artistShown == 0L && Tv.shownName() == "artist" && FocusTree.firstItem(Tv.root) != null && Common.cardsMade > 0) artistShown = android.os.SystemClock.uptimeMillis()
-                    if (artistShown == 0L && android.os.SystemClock.uptimeMillis() - artistAt < 20000) main.postDelayed({ poll() }, 50)
-                }
-                poll()
-            }
-            at(5000) {
-                state("$tag: armado en $buildMs ms · a la vista en ${if (artistShown > 0) artistShown - artistAt else -1} ms · tarjetas hechas ${Common.cardsMade} · " + Timeline.list.lastOrNull { it.contains("discografía completa") }.orEmpty())
-                fun key(k: Int) { a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, k)); a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, k)) }
-                var i = 0
-                val keys = List(30) { android.view.KeyEvent.KEYCODE_DPAD_RIGHT } + List(3) { android.view.KeyEvent.KEYCODE_DPAD_DOWN } + List(40) { android.view.KeyEvent.KEYCODE_DPAD_RIGHT }
-                fun step() { if (i < keys.size) { key(keys[i++]); main.postDelayed({ step() }, 220) } }
-                step()
-            }
-            at(17000) {
-                snap("$tag-nav")
-                state("$tag: al navegar · foco en ${(Tv.cur as? CardItem)?.t1?.text} · tarjetas hechas ${Common.cardsMade} · ${Perf.text.replace('\n', ' ').take(200)}")
-                Tv.back()
-            }
-        }
-        artistRun(false, "artista-todas")
-        artistRun(true, "artista-cercanas")
         at(14000) { snap("np-wait") }
         at(18000) { snap("np-real"); state("reproduciendo real · pantalla=" + Tv.shownName()) }
         at(500) { com.megarohas.amtv.ui.screens.NowPlaying.debugHide("side") }
