@@ -111,6 +111,9 @@ mod out {
     pub struct Out {
         pub stream: AudioStream,
     }
+    // SAFETY: an AAudio stream handle may be used from any thread (start/stop/timestamp are thread-safe in AAudio);
+    // the Rust wrapper only lacks the marker because it holds a raw pointer.
+    unsafe impl Send for Out {}
 
     pub fn open(sh: Arc<Shared>, rate: u32, channels: u32) -> Result<Out, String> {
         let cb_sh = sh.clone();
