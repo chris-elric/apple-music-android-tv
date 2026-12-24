@@ -417,6 +417,9 @@ impl RaopBuffer {
             self.protect = Protect::Aes;
             return;
         }
+        if tries >= 5 {
+            return; // stays undecided: silence, not static
+        }
         let n = data.len();
         say(format!(
             "audio sin descifrar (intento {}): {} bytes · cabecera {} · inicio {} · cola {} · {} claves ChaCha probadas",
@@ -427,7 +430,7 @@ impl RaopBuffer {
             hex(&data[n.saturating_sub(8)..]),
             CHACHA_CANDIDATES.lock().map(|g| g.len()).unwrap_or(0)
         ));
-        self.protect = if tries >= 4 { Protect::Aes } else { Protect::Undecided(tries + 1) };
+        self.protect = Protect::Undecided(tries + 1);
     }
 
     /// Queue an RTP packet: decrypt, decode (ALAC or L16), store f32 in buffer.

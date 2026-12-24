@@ -371,12 +371,43 @@ pub(crate) fn handle_setup(
     );
 
     let resp_dict = if let Some(streams) = dict.get("streams").and_then(|v| v.as_array()) {
+        // encore patch: iOS 26.5+ sometimes sets up a realtime stream with no key at all (no `shk`, no
+        // `ekey`) — its audio can't be decrypted by any receiver. Refusing that SETUP and closing the
+        // connection makes the iPhone reconnect at once, and the new SETUP carries `shk`. A few times at most,
+        // so a sender that never sends a key still gets through (silent) instead of looping.
+        let s0 = streams.first().and_then(|v| v.as_dictionary());
+        let keyless = s0.is_some_and(|s| {
+            s.get("type").and_then(|v| v.as_unsigned_integer()) == Some(96)
+                && s.get("shk").and_then(|v| v.as_data()).is_none_or(|d| d.len() != 32)
+        }) && conn.ekey.is_none();
+        if keyless && refuse_keyless_now() {
+            crate::net::server::net_hook("tiempo real sin clave: se rechaza para que el iPhone reconecte y mande la clave");
+            response.set_status(400, "Bad Request");
+            response.set_disconnect(true);
+            return None;
+        }
         setup_streams(conn, streams)?
     } else {
         setup_initial(conn, dict)?
     };
 
     response.set_plist_body(&resp_dict)
+}
+
+/// encore patch: at most 3 refusals of a keyless realtime SETUP within 30 s.
+#[cfg(feature = "ap2")]
+fn refuse_keyless_now() -> bool {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static TIMES: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
+    let Ok(mut t) = TIMES.lock() else { return false };
+    let now = Instant::now();
+    t.retain(|x| now.duration_since(*x) < Duration::from_secs(30));
+    if t.len() >= 3 {
+        return false;
+    }
+    t.push(now);
+    true
 }
 
 #[cfg(feature = "ap2")]
