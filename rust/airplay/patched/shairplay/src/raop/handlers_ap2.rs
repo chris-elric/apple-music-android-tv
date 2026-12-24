@@ -456,7 +456,14 @@ fn setup_initial(conn: &mut RaopConnection, dict: &plist::Dictionary) -> Option<
                         fp_key
                     };
                     conn.ekey = Some(derived);
-                    crate::net::server::net_hook("clave de audio (FairPlay) recibida");
+                    // the other candidate, for the first packet to decide (see raop::buffer::ALT_KEY)
+                    if let Ok(mut alt) = crate::raop::buffer::ALT_KEY.lock() {
+                        *alt = Some(fp_key);
+                    }
+                    crate::net::server::net_hook(&format!(
+                        "clave de audio (FairPlay) recibida · {}",
+                        if conn.ap2_shared_secret.is_some() { "combinada con el emparejamiento" } else { "sin combinar" }
+                    ));
                 }
                 Err(e) => {
                     crate::net::server::net_hook(&format!("FairPlay: no se pudo abrir la clave: {e:?}"));
@@ -750,6 +757,10 @@ fn setup_stream_realtime(
         // Legacy ALAC (AES-CBC via ekey). encore patch: also without `video`, given FairPlay.
         #[cfg(feature = "fairplay")]
         {
+            crate::net::server::net_hook(&format!(
+                "tiempo real: audioFormat=0x{audio_format:x} sr={sr} spf={spf} ct={:?}",
+                stream0.get("ct").and_then(|v| v.as_unsigned_integer())
+            ));
             tracing::info!(
                 stream_type = 96,
                 sample_rate = sr,

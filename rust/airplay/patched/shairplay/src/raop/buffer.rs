@@ -31,6 +31,23 @@ struct AesSession {
     iv: [u8; RAOP_AESIV_LEN],
 }
 
+/// encore patch: a second candidate key for AP2 realtime legacy ALAC (the FairPlay key with or without the
+/// pairing secret hashed in — senders differ). The first audio packet decides: the key whose output looks like
+/// an ALAC frame header is kept.
+pub(crate) static ALT_KEY: std::sync::Mutex<Option<[u8; 16]>> = std::sync::Mutex::new(None);
+
+fn looks_like_alac(b: &[u8]) -> bool {
+    // element type (3 bits: SCE 0 / CPE 1), tag 0, 12 unused bits 0
+    b.len() >= 2 && (b[0] == 0x20 || b[0] == 0x00) && b[1] & 0xF0 == 0
+}
+
+fn cbc(key: &[u8; 16], iv: &[u8; 16], payload: &[u8], encrypted_len: usize) -> Vec<u8> {
+    let decryptor = Aes128CbcDec::new(key.into(), iv.into());
+    let mut buf = payload.to_vec();
+    let _ = decryptor.decrypt_padded::<aes::cipher::block_padding::NoPadding>(&mut buf[..encrypted_len]);
+    buf
+}
+
 /// Raw-PCM (`L16`) stream configuration, parsed from the SDP `rtpmap` attribute.
 #[derive(Debug, Clone)]
 pub(crate) struct PcmConfig {
@@ -210,6 +227,8 @@ pub struct RaopBuffer {
     /// Number of f32 samples to emit when substituting silence for a lost frame.
     /// Constant for ALAC (fixed frame size); tracks the last real frame for PCM.
     silence_samples: usize,
+    /// encore patch: the key was checked against the first packet.
+    key_checked: bool,
 }
 
 impl RaopBuffer {
@@ -288,6 +307,7 @@ impl RaopBuffer {
             entries,
             frame_capacity,
             silence_samples,
+            key_checked: false,
         })
     }
 
@@ -354,11 +374,33 @@ impl RaopBuffer {
         // Unencrypted sessions borrow the payload directly. Encrypted sessions
         // allocate only when at least one complete AES block is present.
         let packet_buf: Cow<[u8]> = if let (Some(aes), true) = (self.aes, encrypted_len > 0) {
-            let decryptor = Aes128CbcDec::new((&aes.key).into(), (&aes.iv).into());
-            let mut buf = payload.to_vec();
-            decryptor
-                .decrypt_padded::<aes::cipher::block_padding::NoPadding>(&mut buf[..encrypted_len])
-                .unwrap_or(&[]);
+            let mut buf = cbc(&aes.key, &aes.iv, payload, encrypted_len);
+            if !self.key_checked {
+                self.key_checked = true;
+                let alt = ALT_KEY.lock().ok().and_then(|g| *g);
+                let first_ok = looks_like_alac(&buf);
+                let mut note = format!(
+                    "primer paquete descifrado: {:02x} {:02x} {:02x} {:02x} · {}",
+                    buf.first().copied().unwrap_or(0),
+                    buf.get(1).copied().unwrap_or(0),
+                    buf.get(2).copied().unwrap_or(0),
+                    buf.get(3).copied().unwrap_or(0),
+                    if first_ok { "clave correcta" } else { "no parece ALAC" }
+                );
+                if !first_ok && let Some(k) = alt {
+                    let b2 = cbc(&k, &aes.iv, payload, encrypted_len);
+                    if looks_like_alac(&b2) {
+                        note.push_str(" · la otra clave sí: se usa esa");
+                        if let Some(a) = self.aes.as_mut() {
+                            a.key = k;
+                        }
+                        buf = b2;
+                    } else {
+                        note.push_str(&format!(" · la otra clave tampoco ({:02x} {:02x})", b2[0], b2.get(1).copied().unwrap_or(0)));
+                    }
+                }
+                crate::net::server::net_hook(&note);
+            }
             Cow::Owned(buf)
         } else {
             Cow::Borrowed(payload)

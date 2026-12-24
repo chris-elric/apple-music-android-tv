@@ -219,10 +219,12 @@ pub(crate) fn handle_options(
     _request: &HttpRequest,
     response: &mut HttpResponse,
 ) -> Option<Vec<u8>> {
+    // encore patch: one list for both modes. The AirPlay 2 list left out GET_PARAMETER/SET_PARAMETER, and an
+    // AirPlay 1 sender (volume, metadata) checks for them in this answer and leaves right after OPTIONS.
     #[cfg(feature = "ap2")]
     response.add_header(
         "Public",
-        "ANNOUNCE, SETUP, RECORD, PAUSE, FLUSH, FLUSHBUFFERED, TEARDOWN, OPTIONS, POST, GET, PUT",
+        "ANNOUNCE, SETUP, RECORD, PAUSE, FLUSH, FLUSHBUFFERED, TEARDOWN, OPTIONS, GET_PARAMETER, SET_PARAMETER, POST, GET, PUT",
     );
     #[cfg(not(feature = "ap2"))]
     response.add_header(
