@@ -172,6 +172,8 @@ struct Shared {
     hold: AtomicBool,
     /// Bumped when a receiver stops, so a blocked writer of the old one lets go.
     generation: AtomicU32,
+    /// The first decoded audio of a session was reported.
+    got_audio: AtomicBool,
 }
 
 impl Shared {
@@ -188,6 +190,7 @@ impl Shared {
             target: AtomicU32::new(44100 * 35 / 100),
             hold: AtomicBool::new(false),
             generation: AtomicU32::new(0),
+            got_audio: AtomicBool::new(false),
         }
     }
 }
@@ -371,6 +374,7 @@ fn open_output(rate: u32, channels: u32) -> Arc<Shared> {
     let opened = with_global(|g| {
             let sh = g.shared.clone();
             sh.hold.store(false, Ordering::Relaxed);
+            sh.got_audio.store(false, Ordering::Relaxed);
             sh.channels.store(ch, Ordering::Relaxed);
             sh.rate.store(rate, Ordering::Relaxed);
             sh.target.store(rate * 35 / 100, Ordering::Relaxed);
@@ -503,6 +507,11 @@ struct Session {
 
 impl AudioSession for Session {
     fn audio_process(&mut self, samples: &[f32]) {
+        if !self.shared.got_audio.swap(true, Ordering::Relaxed) {
+            if let Some(l) = listener() {
+                l.event("trace", "INFO", "audio", &format!("primer audio decodificado ({} muestras)", samples.len()), 0, 0, 0);
+            }
+        }
         if let Ok(mut r) = self.shared.ring.lock() {
             // Never more than 4 s queued (a sender running far ahead, or the output stalled): the oldest goes.
             let cap = self.shared.rate.load(Ordering::Relaxed) as usize * self.shared.channels.load(Ordering::Relaxed) as usize * 4;
@@ -543,6 +552,11 @@ impl openairplay2::AudioSink for OpenSink {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        if !sh.got_audio.swap(true, Ordering::Relaxed) {
+            if let Some(l) = listener() {
+                l.event("trace", "INFO", "audio", &format!("primer audio decodificado ({} muestras)", pcm.len()), 0, 0, 0);
+            }
         }
         if let Ok(mut r) = sh.ring.lock() {
             r.extend(pcm.iter().map(|&v| v as f32 / 32768.0));

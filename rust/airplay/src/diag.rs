@@ -113,6 +113,25 @@ pub fn install() {
         if log::set_logger(&LOGS).is_ok() {
             log::set_max_level(log::LevelFilter::Debug);
         }
-        let _ = tracing::subscriber::set_global_default(Traces);
+        let tr = tracing::subscriber::set_global_default(Traces).is_ok();
+        // shairplay's wire, straight (not through any logging setup)
+        let _ = shairplay::net::NET_HOOK.set(|s| send("INFO", "red", s));
+        // which paths reach the app on this device: three test lines
+        send("INFO", "diag", &format!("diagnóstico de red activo (tracing {})", if tr { "sí" } else { "no" }));
+        tracing::info!(target: "shairplay::net::server", "prueba: llega por tracing");
+        log::info!(target: "openairplay2::diag", "prueba: llega por log");
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn catches_both() {
+        super::install();
+        let before = super::SENT.load(std::sync::atomic::Ordering::Relaxed);
+        tracing::info!(target: "shairplay::net::server", remote = "1.2.3.4:5", "New connection");
+        log::debug!(target: "openairplay2::server", "[peer] connected");
+        let after = super::SENT.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(after - before, 2, "events reached send()");
+    }
 }

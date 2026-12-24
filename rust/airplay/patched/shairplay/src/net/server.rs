@@ -308,7 +308,10 @@ impl HttpServer {
         for &addr in &addrs[1..] {
             match bind_listener(addr, actual_port, false).await {
                 Ok(l) => listeners.push(l),
-                Err(e) => tracing::warn!(%addr, "Failed to bind additional listener: {e}"),
+                Err(e) => {
+                    tracing::warn!(%addr, "Failed to bind additional listener: {e}");
+                    net_hook(&format!("no se abrió {addr}:{actual_port}: {e}"));
+                }
             }
         }
 
@@ -389,6 +392,7 @@ async fn send_completed_responses<S: AsyncWrite + Unpin>(
         let response = handler.conn_request(request);
         let status = response.status_code();
         tracing::debug!(%method, %url, status, "RTSP response");
+        net_hook(&format!("{method} {url} → {status}"));
         let response_encrypted = handler.is_encrypted();
         config.trace_response(&response, response_encrypted);
         let disconnect = response.get_disconnect();
@@ -399,6 +403,7 @@ async fn send_completed_responses<S: AsyncWrite + Unpin>(
         };
         if wire_out.is_empty() {
             tracing::warn!("Response encryption produced no output");
+            net_hook("cifrado: respuesta vacía");
             return false;
         }
         if stream.write_all(&wire_out).await.is_err() {
@@ -435,6 +440,7 @@ async fn add_request_data<S: AsyncWrite + Unpin>(
         return true;
     }
     tracing::warn!(data_len = data.len(), "HTTP parse error");
+    net_hook(&format!("petición ilegible ({} bytes)", data.len()));
     write_bad_request_and_close(stream, Some(handler), config).await;
     false
 }
@@ -449,6 +455,7 @@ async fn ingest_encrypted_data<S: AsyncWrite + Unpin>(
 ) -> bool {
     if data.len() > MAX_ENCRYPTED_BUFFER_LEN.saturating_sub(raw_buf.len()) {
         tracing::warn!("Encrypted buffer exceeded 1 MB, dropping connection");
+        net_hook("cifrado: búfer > 1 MB, se corta");
         return false;
     }
     raw_buf.extend_from_slice(data);
@@ -459,6 +466,7 @@ async fn ingest_encrypted_data<S: AsyncWrite + Unpin>(
     );
     let Some((plain, consumed)) = handler.decrypt_incoming(raw_buf) else {
         tracing::warn!(raw_len = raw_buf.len(), "Decryption failed");
+        net_hook("cifrado: no se pudo descifrar, se corta");
         return false;
     };
     if consumed > raw_buf.len() {
@@ -496,6 +504,7 @@ async fn process_connection<S>(
                 Ok(result) if Instant::now() < deadline => result,
                 _ => {
                     tracing::debug!("Request body deadline exceeded");
+                    net_hook("petición incompleta: tiempo agotado");
                     break;
                 }
             }
@@ -532,6 +541,17 @@ async fn process_connection<S>(
         }
     }
     tracing::info!(%remote, "Connection closed");
+    net_hook(&format!("conexión cerrada {remote}"));
+}
+
+/// encore patch: a plain callback for what happens on the wire (connections, each request and its answer,
+/// why a connection ends), independent of any logging setup. Set once by the app.
+pub static NET_HOOK: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
+
+pub(crate) fn net_hook(s: &str) {
+    if let Some(f) = NET_HOOK.get() {
+        f(s);
+    }
 }
 
 fn spawn_accept_loop(
@@ -550,13 +570,14 @@ fn spawn_accept_loop(
                         Err(_) => continue,
                     };
                     tracing::info!(%remote, "New connection");
+                    net_hook(&format!("conexión de {remote}"));
                     let local = match stream.local_addr() {
                         Ok(a) => a,
                         Err(_) => continue,
                     };
                     let permit = match semaphore.clone().try_acquire_owned() {
                         Ok(p) => p,
-                        Err(_) => { tracing::warn!("Max connections reached"); continue; }
+                        Err(_) => { tracing::warn!("Max connections reached"); net_hook("rechazada: demasiadas conexiones"); continue; }
                     };
                     let cb = callbacks.clone();
                     tokio::spawn(async move {

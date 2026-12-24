@@ -73,7 +73,7 @@ object AirPlay {
                     wifiLowLatency(false)
                 }
                 "error" -> { lastError = a; log("error: $a") }
-                "trace" -> { log("red [$b] " + (if (a == "ERROR" || a == "WARN") "$a: " else "") + c); return }
+                "trace" -> { log((if (b == "red") "red: " else "red [$b] ") + (if (a == "ERROR" || a == "WARN") "$a: " else "") + c); return }
             }
             main.post { onChange?.invoke(kind) }
         }
@@ -139,7 +139,7 @@ object AirPlay {
             val info = try { JSONObject(r) } catch (e: Throwable) { JSONObject() }
             service = info
             main.post { if (quiet) log("sin anunciar (banco)") else announce(info) }
-            selfTest(info.optInt("port", 7000))
+            if (!quiet) selfTest(info.optInt("port", 7000))
         }, "airplay-start").start()
     }
 
@@ -195,7 +195,10 @@ object AirPlay {
                 }
             } catch (e: Throwable) { emptyList() }
             log("direcciones: " + addrs.joinToString(" · ") { (n, a) -> "$n ${a.hostAddress?.substringBefore('%')}" }.ifBlank { "ninguna" })
-            for ((n, a) in addrs.filter { it.second is java.net.Inet4Address }) {
+            // every IPv4, and one public IPv6 (senders may use either)
+            val tried = addrs.filter { it.second is java.net.Inet4Address } +
+                addrs.filter { (_, a) -> a is java.net.Inet6Address && !a.isLinkLocalAddress }.take(1)
+            for ((n, a) in tried) {
                 val r = try {
                     java.net.Socket().use { so ->
                         so.connect(java.net.InetSocketAddress(a, port), 2000); so.soTimeout = 3000

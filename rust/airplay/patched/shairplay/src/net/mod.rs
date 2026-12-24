@@ -9,3 +9,5 @@ pub(crate) mod protocol_diagnostics;
 #[cfg(feature = "ap2")]
 pub(crate) mod ptp;
 pub(crate) mod server;
+/// encore patch: see `server::NET_HOOK`.
+pub use server::NET_HOOK;

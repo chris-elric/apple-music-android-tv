@@ -260,6 +260,7 @@ impl RaopRtp {
             tokio::spawn(async move {
                 let mut shutdown_rx = shutdown_rx;
                 let mut data_packet = [0u8; RAOP_PACKET_LEN];
+                let mut first_seen = false;
                 let mut ctrl_packet = [0u8; RAOP_PACKET_LEN];
                 loop {
                     // Drain flush events only — metadata goes through AudioHandler now.
@@ -277,6 +278,11 @@ impl RaopRtp {
                         result = dsock.recv_from(&mut data_packet) => {
                             if let Ok((len, _)) = result
                                 && len >= 12 {
+                                    // encore patch: tell the app when the first audio packet arrives
+                                    if !first_seen {
+                                        first_seen = true;
+                                        crate::net::server::net_hook(&format!("primer paquete de audio ({len} bytes)"));
+                                    }
                                     let mut buf = buffer.lock().await;
                                     buf.queue(&data_packet[..len], true);
                                     while let Some(samples) = buf.dequeue(no_resend) {
