@@ -240,7 +240,7 @@ impl HttpRequest {
     }
 
     /// Iterate over parsed headers for the transport diagnostics layer.
-    #[cfg(feature = "diagnostic-headers")]
+    // encore patch: also used for the OPTIONS diagnostic line
     pub(crate) fn headers(&self) -> impl Iterator<Item = (&str, &str)> {
         self.headers
             .iter()

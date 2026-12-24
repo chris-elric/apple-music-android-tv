@@ -44,9 +44,10 @@ pub(crate) struct RaopConnection {
         Option<tokio::sync::mpsc::UnboundedSender<crate::raop::buffered_audio::PlayoutCommand>>,
     #[cfg(feature = "ap2")]
     pub(crate) event_sender: Option<crate::raop::event_channel::EventSender>,
-    #[cfg(feature = "video")]
+    // encore patch: also without `video` (AP2 realtime legacy ALAC uses them)
+    #[cfg(feature = "ap2")]
     pub(crate) ekey: Option<[u8; 16]>,
-    #[cfg(feature = "video")]
+    #[cfg(feature = "ap2")]
     pub(crate) eiv: Option<[u8; 16]>,
     #[cfg(feature = "hls")]
     pub(crate) hls_state: std::sync::Arc<std::sync::Mutex<crate::raop::hls::HlsState>>,

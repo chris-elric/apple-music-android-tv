@@ -44,10 +44,14 @@ pub enum PlayoutCommand {
     },
     /// Flush buffered frames in the given RTP timestamp range.
     Flush {
-        /// First timestamp to flush.
+        /// First sequence number to flush (as sent; informational).
         from_seq: u32,
-        /// Last timestamp to flush.
+        /// Last sequence number to flush (as sent; informational).
         until_seq: u32,
+        /// encore patch: first RTP timestamp to flush, when the sender gives one.
+        from_ts: Option<u32>,
+        /// encore patch: RTP timestamp to flush until (exclusive), when the sender gives one.
+        until_ts: Option<u32>,
     },
     /// Stop playback and tear down.
     Stop,
@@ -62,6 +66,8 @@ struct PlayoutState {
     channels: u8,
     stopped: bool,
     format_changed: bool,
+    /// encore patch: the output's own queue should be emptied (after a flush).
+    flush_out: bool,
 }
 
 /// TCP listener for buffered audio. Binds a port and spawns the processing pipeline.
@@ -91,6 +97,7 @@ impl BufferedAudioProcessor {
                 channels: 2,
                 stopped: false,
                 format_changed: false,
+                flush_out: false,
             }),
             Condvar::new(),
         ));
@@ -122,11 +129,22 @@ impl BufferedAudioProcessor {
                         if rate == 0 {
                             info!("Playout paused");
                         } else {
-                            // Set anchor so the earliest buffered frame is deliverable
-                            // with a small lead time for smooth playback
-                            if let Some(&first_ts) = s.buffer.keys().next() {
-                                let lead_frames = s.sample_rate / 10; // 100ms lead
-                                s.anchor_rtp = first_ts.wrapping_sub(lead_frames);
+                            // encore patch: play from the frame the sender names (its anchor), not
+                            // from whatever is earliest in the buffer — after a seek or a resume the
+                            // earliest frames can be stale and playback ran ahead of the phone. With
+                            // no PTP clock the anchor's moment is taken as now. Only when nothing at
+                            // or after the anchor is buffered yet and older frames exist far from it
+                            // (an unexpected clock domain) fall back to the earliest frame.
+                            let anchor = s.anchor_rtp;
+                            let has_at_or_after = s
+                                .buffer
+                                .keys()
+                                .any(|&ts| (ts.wrapping_sub(anchor) as i32) >= 0);
+                            if !has_at_or_after
+                                && let Some(&first_ts) = s.buffer.keys().next()
+                                && (anchor.wrapping_sub(first_ts) as i32).unsigned_abs() > s.sample_rate * 30
+                            {
+                                s.anchor_rtp = first_ts;
                             }
                             s.anchor_local_ns = now_ns();
                             let stale: Vec<u32> = s
@@ -150,13 +168,28 @@ impl BufferedAudioProcessor {
                     PlayoutCommand::Flush {
                         from_seq,
                         until_seq,
+                        from_ts,
+                        until_ts,
                     } => {
+                        // encore patch: the buffer is keyed by RTP timestamp, so flush by the
+                        // timestamps the sender gives (flushFromTS/flushUntilTS); with none, all.
+                        // (Comparing sequence numbers to timestamps left stale audio behind.)
+                        let _ = (from_seq, until_seq);
                         let keys: Vec<u32> = s
                             .buffer
                             .keys()
-                            .filter(|&&ts| ts >= from_seq && ts <= until_seq)
+                            .filter(|&&ts| match (from_ts, until_ts) {
+                                (Some(f), Some(u)) => {
+                                    (ts.wrapping_sub(f) as i32) >= 0 && (u.wrapping_sub(ts) as i32) > 0
+                                }
+                                (None, Some(u)) => (u.wrapping_sub(ts) as i32) > 0,
+                                (Some(f), None) => (ts.wrapping_sub(f) as i32) >= 0,
+                                (None, None) => true,
+                            })
                             .copied()
                             .collect();
+                        s.flush_out = true;
+                        cvar.notify_all();
                         for k in &keys {
                             s.buffer.remove(k);
                         }
@@ -327,8 +360,17 @@ fn delivery_loop(
     loop {
         let mut s = lock.lock().unwrap();
 
-        while !s.stopped && (s.rate == 0 || s.buffer.is_empty()) {
+        while !s.stopped && !s.flush_out && (s.rate == 0 || s.buffer.is_empty()) {
             s = cvar.wait(s).unwrap();
+        }
+        if s.flush_out {
+            s.flush_out = false;
+            if let Some(ref mut sess) = session {
+                sess.audio_flush();
+            }
+            if s.rate == 0 || s.buffer.is_empty() {
+                continue;
+            }
         }
         if s.stopped {
             break;

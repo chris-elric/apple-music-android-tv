@@ -255,14 +255,30 @@ pub(crate) fn dispatch(conn: &mut RaopConnection, request: &HttpRequest) -> Http
         }
     }
 
+    // encore patch: what the first request of a sender carries (header names only), and whether the
+    // Apple-Challenge was answered — AirPlay 1 senders leave right after OPTIONS when the answer is wrong.
+    if method == "OPTIONS" {
+        let names: Vec<&str> = request.headers().map(|(k, _)| k).collect();
+        crate::net::server::net_hook(&format!("OPTIONS trae: {}", names.join(", ")));
+    }
+
     // --- Middleware: Apple-Challenge ---
-    if let Some(challenge) = request.header("Apple-Challenge")
-        && let Ok(sig) =
-            conn.shared
-                .rsakey
-                .sign_challenge(challenge, &conn.local_addr, &conn.shared.hwaddr)
-    {
-        response.add_header("Apple-Response", &sig);
+    if let Some(challenge) = request.header("Apple-Challenge") {
+        match conn
+            .shared
+            .rsakey
+            .sign_challenge(challenge, &conn.local_addr, &conn.shared.hwaddr)
+        {
+            Ok(sig) => {
+                crate::net::server::net_hook(&format!(
+                    "Apple-Challenge firmado (ip de {} bytes, hw {})",
+                    conn.local_addr.len(),
+                    conn.shared.hwaddr.iter().map(|b| format!("{b:02X}")).collect::<String>()
+                ));
+                response.add_header("Apple-Response", &sig);
+            }
+            Err(e) => crate::net::server::net_hook(&format!("Apple-Challenge sin firmar: {e}")),
+        }
     }
 
     // --- Route resolution ---

@@ -109,9 +109,9 @@ fn new_raop_connection(
         playout_cmd: None,
         #[cfg(feature = "ap2")]
         event_sender: None,
-        #[cfg(feature = "video")]
+        #[cfg(feature = "ap2")]
         ekey: None,
-        #[cfg(feature = "video")]
+        #[cfg(feature = "ap2")]
         eiv: None,
         #[cfg(feature = "hls")]
         hls_state: crate::raop::hls::HlsState::new(),

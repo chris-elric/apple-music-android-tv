@@ -6,7 +6,7 @@ use crate::crypto::pairing_homekit::{self, PairVerifyServer, SrpServer};
 use crate::error::CryptoError;
 use crate::error::{ProtocolError, ShairplayError};
 use crate::proto::http::{HttpRequest, HttpResponse};
-#[cfg(feature = "video")]
+#[cfg(feature = "fairplay")]
 use crate::raop::rtp::RaopRtp;
 
 use super::handlers_ap1::{RaopConnection, bind_addr_for, local_ip_from};
@@ -433,6 +433,43 @@ fn setup_initial(conn: &mut RaopConnection, dict: &plist::Dictionary) -> Option<
     // Capture FairPlay encryption keys for video.
     // The audio connection provides ekey (72 bytes, FairPlay-encrypted) + eiv (16 bytes).
     // The video connection (separate RTSP session) reads them from shared state.
+    // encore patch: the same keys without `video`, for AP2 realtime (type 96) legacy ALAC, whose audio
+    // is AES-CBC with the FairPlay-wrapped key (what senders use when buffered audio isn't offered).
+    #[cfg(all(feature = "fairplay", not(feature = "video")))]
+    {
+        if let Some(ekey_data) = dict.get("ekey").and_then(|v| v.as_data())
+            && ekey_data.len() == 72
+            && let Ok(input) = <[u8; 72]>::try_from(ekey_data)
+        {
+            match conn.fairplay.decrypt(&input) {
+                Ok(fp_key) => {
+                    let derived = if let Some(ref secret) = conn.ap2_shared_secret {
+                        use sha2::{Digest, Sha512};
+                        let mut hasher = Sha512::new();
+                        hasher.update(fp_key);
+                        hasher.update(secret);
+                        let hash = hasher.finalize();
+                        let mut key = [0u8; 16];
+                        key.copy_from_slice(&hash[..16]);
+                        key
+                    } else {
+                        fp_key
+                    };
+                    conn.ekey = Some(derived);
+                    crate::net::server::net_hook("clave de audio (FairPlay) recibida");
+                }
+                Err(e) => {
+                    crate::net::server::net_hook(&format!("FairPlay: no se pudo abrir la clave: {e:?}"));
+                    conn.shared.handler.on_error(&ShairplayError::Crypto(e));
+                }
+            }
+        }
+        if let Some(eiv_data) = dict.get("eiv").and_then(|v| v.as_data())
+            && let Ok(iv) = <[u8; 16]>::try_from(eiv_data)
+        {
+            conn.eiv = Some(iv);
+        }
+    }
     #[cfg(feature = "video")]
     {
         if let Some(ekey_data) = dict.get("ekey").and_then(|v| v.as_data())
@@ -710,8 +747,8 @@ fn setup_stream_realtime(
 
         stream_resp.insert("dataPort".into(), plist::Value::Integer(audio_port.into()));
     } else {
-        // Legacy ALAC — only available with video feature (UxPlay-style features).
-        #[cfg(feature = "video")]
+        // Legacy ALAC (AES-CBC via ekey). encore patch: also without `video`, given FairPlay.
+        #[cfg(feature = "fairplay")]
         {
             tracing::info!(
                 stream_type = 96,
@@ -747,7 +784,7 @@ fn setup_stream_realtime(
                 stream_resp.insert("controlPort".into(), plist::Value::Integer(cport.into()));
             }
         }
-        #[cfg(not(feature = "video"))]
+        #[cfg(not(feature = "fairplay"))]
         {
             tracing::warn!("Type 96 without shk — requires video feature");
             conn.shared
@@ -1025,11 +1062,21 @@ pub(crate) fn handle_flush_buffered(
             .and_then(|d| d.get("flushUntilSeq"))
             .and_then(|v| v.as_unsigned_integer())
             .unwrap_or(0) as u32;
-        tracing::debug!(from_seq, until_seq, "FLUSHBUFFERED");
+        let ts = |k: &str| {
+            dict.and_then(|d| d.get(k))
+                .and_then(|v| v.as_unsigned_integer())
+                .map(|v| v as u32)
+        };
+        let from_ts = ts("flushFromTS");
+        let until_ts = ts("flushUntilTS");
+        tracing::debug!(from_seq, until_seq, ?from_ts, ?until_ts, "FLUSHBUFFERED");
+        crate::net::server::net_hook(&format!("vaciar búfer: desde {from_ts:?} hasta {until_ts:?}"));
         if let Some(cmd) = &conn.playout_cmd {
             let _ = cmd.send(crate::raop::buffered_audio::PlayoutCommand::Flush {
                 from_seq,
                 until_seq,
+                from_ts,
+                until_ts,
             });
         }
     }

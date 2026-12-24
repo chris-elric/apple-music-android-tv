@@ -28,6 +28,10 @@ object AirPlaySource : Playback.External {
     private val main = Handler(Looper.getMainLooper())
     private var key = ""
     private var lookupSeq = 0
+    /** The catalogue's song found for [key] (kept while the same song plays: no flicker back to AirPlay's own). */
+    private var matched: Res? = null
+    private var artSig = 0
+    private var searchedKey = ""
     private var base = -1.0          // seconds at the progress mark
     private var baseFrames = 0L      // frames played at the mark
     private var lastFrames = -1L
@@ -53,7 +57,7 @@ object AirPlaySource : Playback.External {
             "meta", "art" -> { if (AirPlay.track != null) { ensureStarted(); resolve() } }
             "progress" -> mark()
             "flush" -> { Playback.externalTime(Playback.time, false) }
-            "disconnected" -> { held = false; main.removeCallbacks(ticker); key = ""; base = -1.0; Playback.externalEnd() }
+            "disconnected" -> { held = false; matched = null; artSig = 0; searchedKey = ""; main.removeCallbacks(ticker); key = ""; base = -1.0; Playback.externalEnd() }
         }
     }
 
@@ -93,10 +97,17 @@ object AirPlaySource : Playback.External {
         val t = AirPlay.track ?: return
         val k = keyOf()
         val newSong = k != key
+        val sig = AirPlay.art?.let { it.size * 31 + it.contentHashCode() } ?: 0
+        // The phone repeats its metadata and cover on every pause, queue change or seek: the same song changes
+        // nothing on screen (the cover reloaded at each of them before).
+        if (!newSong && searchedKey == k && (matched != null || sig == artSig)) return
+        artSig = sig
         key = k
+        if (newSong) { matched = null; base = -1.0 }
         Playback.externalItem(basic())                  // at once: AirPlay's own title and cover
-        if (newSong) base = -1.0
+        if (searchedKey == k) return                    // only the cover arrived: no new search
         if (t.title.isBlank()) return
+        searchedKey = k
         val seq = ++lookupSeq
         Task.run {
             val term = listOf(t.title, t.artist).filter { it.isNotBlank() }.joinToString(" ")
@@ -116,7 +127,7 @@ object AirPlaySource : Playback.External {
             if (bestScore >= 6) best else null
         }.then { found ->
             if (seq != lookupSeq || Playback.external !== this) return@then
-            if (found != null) { Playback.externalItem(found); Timeline.add("airplay: encontrada en el catálogo: ${found.s("name")} — ${found.s("artistName")}") }
+            if (found != null) { matched = found; Playback.externalItem(found); Timeline.add("airplay: encontrada en el catálogo: ${found.s("name")} — ${found.s("artistName")}") }
             else Timeline.add("airplay: no está en el catálogo, se muestra lo que manda el iPhone")
         }.catch { e -> Timeline.add("airplay: búsqueda en el catálogo falló: ${e.message ?: e.javaClass.simpleName}") }
     }
