@@ -101,13 +101,16 @@ object AirPlay {
         if (running) { stop(); main.postDelayed({ start(c) }, 900) } else if (Prefs.bool("airplay")) start(c)
     }
 
+    /** Lab only: no mDNS announcement and no PTP port probe (the emulator's network died with them). */
+    @Volatile var quiet = false
+
     fun start(c: Context) {
         ctx = c.applicationContext
         if (onChange == null) AirPlaySource.install()
         if (running) return
         if (!AirPlayNative.loaded) { lastError = "libairplay no cargó"; log(lastError); return }
         Thread({
-            ports = try { AirPlayNative.probePorts() } catch (e: Throwable) { "?" }
+            ports = if (quiet) "sin probar (banco)" else try { AirPlayNative.probePorts() } catch (e: Throwable) { "?" }
             log("puertos PTP: $ports")
             val dir = java.io.File(c.filesDir, "airplay").path
             val r = try { AirPlayNative.start(name(), hwaddr(), 7000, mode(), dir, listener) } catch (e: Throwable) { "error: $e" }
@@ -115,7 +118,7 @@ object AirPlay {
             running = true
             log("receptor en marcha")
             watchNetwork()
-            main.post { announce(JSONObject(r)) }
+            main.post { if (quiet) log("sin anunciar (banco)") else announce(JSONObject(r)) }
         }, "airplay-start").start()
     }
 

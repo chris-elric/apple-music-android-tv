@@ -75,7 +75,7 @@ object TestBench {
         var speak: Triple<String, String, String>? = null
         var artistAt = 0L; var artistShown = 0L; var buildMs = 0L
         // the AirPlay receiver: the library loads, starts, announces itself, and answers an RTSP request
-        at(500) { com.megarohas.amtv.airplay.AirPlay.start(a) }
+        at(500) { com.megarohas.amtv.airplay.AirPlay.quiet = true; com.megarohas.amtv.airplay.AirPlay.start(a) }
         at(5000) {
             Thread {
                 val rtsp = try {
