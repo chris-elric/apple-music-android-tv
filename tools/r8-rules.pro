@@ -36,3 +36,8 @@
 -dontwarn org.codehaus.mojo.animal_sniffer.**
 -dontwarn androidx.annotation.**
 -ignorewarnings
+
+# Interfaces whose methods only native code calls (libairplay.so calls onEvent/onArt): without this R8 sees no
+# caller, drops the methods and merges the listener away, and every event from the receiver is lost silently.
+-keep interface com.megarohas.amtv.airplay.AirPlayNative$Listener { *; }
+-keep class * implements com.megarohas.amtv.airplay.AirPlayNative$Listener { *; }

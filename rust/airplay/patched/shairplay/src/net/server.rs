@@ -290,27 +290,36 @@ impl HttpServer {
 
         // Determine bind addresses
         let addrs: Vec<IpAddr> = if self.bind_config.bind_addrs.is_empty() {
-            // Default: all IPv4 + all IPv6
+            // encore patch: IPv6 first. On Linux/Android a "::" socket is dual-stack and takes IPv4 too, so the
+            // IPv4 socket after it may fail harmlessly; the other order left IPv6 senders refused (the IPv4
+            // socket held the port, and "::" could not take it).
             vec![
-                IpAddr::V4(Ipv4Addr::UNSPECIFIED),
                 IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+                IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             ]
         } else {
             self.bind_config.bind_addrs.clone()
         };
 
         // Bind first listener (with optional port auto-sensing)
-        let first = bind_listener(addrs[0], bind_port, auto_port).await?;
+        // encore patch: with no IPv6 on the device, fall back to the next address.
+        let (first, rest) = match bind_listener(addrs[0], bind_port, auto_port).await {
+            Ok(l) => (l, &addrs[1..]),
+            Err(e) if addrs.len() > 1 => {
+                net_hook(&format!("no se abrió {}: {e}", addrs[0]));
+                (bind_listener(addrs[1], bind_port, auto_port).await?, &addrs[2..])
+            }
+            Err(e) => return Err(e),
+        };
         let actual_port = first.local_addr()?.port();
 
         // Bind remaining listeners on the same port (no auto-sensing)
         let mut listeners = vec![first];
-        for &addr in &addrs[1..] {
+        for &addr in rest {
             match bind_listener(addr, actual_port, false).await {
                 Ok(l) => listeners.push(l),
                 Err(e) => {
                     tracing::warn!(%addr, "Failed to bind additional listener: {e}");
-                    net_hook(&format!("no se abrió {addr}:{actual_port}: {e}"));
                 }
             }
         }
@@ -569,10 +578,13 @@ fn spawn_accept_loop(
                         Ok(v) => v,
                         Err(_) => continue,
                     };
+                    // encore patch: the dual-stack socket shows IPv4 peers as ::ffff:a.b.c.d — give them back as
+                    // IPv4, as the handlers expect (AirPlay 1's Apple-Challenge signs the 4-byte local address).
+                    let remote = SocketAddr::new(remote.ip().to_canonical(), remote.port());
                     tracing::info!(%remote, "New connection");
                     net_hook(&format!("conexión de {remote}"));
                     let local = match stream.local_addr() {
-                        Ok(a) => a,
+                        Ok(a) => SocketAddr::new(a.ip().to_canonical(), a.port()),
                         Err(_) => continue,
                     };
                     let permit = match semaphore.clone().try_acquire_owned() {
