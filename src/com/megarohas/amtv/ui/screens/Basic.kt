@@ -110,7 +110,10 @@ object Basic {
                 if (!editing) return
                 editing = false
                 com.megarohas.amtv.ui.Keyboard.close(edit)
-                if (save) { Prefs.set(key, edit.text.toString().trim()); com.megarohas.amtv.data.Lyrics.forget() }
+                if (save) {
+                    Prefs.set(key, edit.text.toString().trim()); com.megarohas.amtv.data.Lyrics.forget()
+                    if (key == "airplayName" && Prefs.bool("airplay")) com.megarohas.amtv.airplay.AirPlay.restart(Tv.act)
+                }
                 r.editLine(null)
                 r.sync()
             }
@@ -161,6 +164,33 @@ object Basic {
         toggle("Dolby Atmos", "atmos", t("Пространственное аудио (E-AC-3 JOC)"))
         cycle(t("Качество звука"), "audioQuality", listOf("aac_64" to "HE-AAC 64 kbps", "aac_256" to t("AAC 256 кбит/с (Стандарт)"),
             "alac_lossless" to "Lossless (ALAC 24-bit / 48 kHz)", "alac_hires" to "Hi-Res Lossless (ALAC 24-bit / 192 kHz)", "highest" to t("Максимальное (Авто Hi-Res)")))
+        list.addView(head("Receptor AirPlay"))
+        val ap = com.megarohas.amtv.airplay.AirPlay
+        val apSvc = com.megarohas.amtv.airplay.AirPlayService
+        toggle("Receptor AirPlay", "airplay", "El iPhone, iPad o Mac envían su música a la TV con la misma pantalla del reproductor") {
+            if (Prefs.bool("airplay")) apSvc.start(Tv.act) else apSvc.stop(Tv.act)
+        }
+        val mode = SetRow("Modo", { (if (Prefs.int("airplayMode") == 2) "AirPlay 2 (audio en búfer, AAC)" else "AirPlay 1 (sin pérdida, ALAC 16 bits)") + "  ‹ ›" })
+        val flipMode: () -> Unit = {
+            Prefs.set("airplayMode", if (Prefs.int("airplayMode") == 2) 1 else 2); mode.sync()
+            if (Prefs.bool("airplay")) ap.restart(Tv.act)
+        }
+        mode.onOk = flipMode
+        mode.onKey = { k -> if (k == "left" || k == "right") { flipMode(); true } else false }
+        list.addView(mode)
+        typed("Nombre del receptor", "airplayName", false) { ap.name() }
+        val apDelay = SetRow("Retraso del audio", { (if (Prefs.int("airplayDelay") > 0) "+" else "") + Prefs.int("airplayDelay") + " ms · mueve la letra para que coincida con la bocina  ‹ ›" })
+        apDelay.onKey = { k -> if (k == "left" || k == "right") { Prefs.set("airplayDelay", Prefs.int("airplayDelay") + (if (k == "right") 50 else -50)); apDelay.sync(); true } else false }
+        list.addView(apDelay)
+        toggle("Arrancar al encender la TV", "airplayBoot", "El receptor queda listo sin abrir la app")
+        list.addView(SetRow("Estado", { ap.status() }).apply {
+            onOk = {
+                val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
+                val lines = listOf(ap.status()) + com.megarohas.amtv.ui.Timeline.list.filter { it.contains("airplay:") }.takeLast(24)
+                for (x in lines) body.addView(label(x, 13f, 400, Theme.white(.85f), 6).apply { setPadding(0, dp(4), 0, dp(4)) })
+                Tv.sheet(com.megarohas.amtv.ui.SheetView("Diagnóstico de AirPlay", "encore", null, body))
+            }
+        })
         list.addView(head(t("Клипы")))
         item(t("Видеоплеер"), t("Встроенный — Media3 (экспериментальный)")) {}
         cycle(t("Поля вокруг видео"), "videoBars", listOf("black" to t("Чёрные"), "gray" to t("Серые"), "white" to t("Белые"), "blur" to t("Размытая обложка видео")))

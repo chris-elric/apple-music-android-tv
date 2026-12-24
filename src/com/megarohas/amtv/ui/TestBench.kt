@@ -92,6 +92,20 @@ object TestBench {
                 }
             }.start()
         }
+        // AirPlay as a source: a sender's song (no sound) shows in Now Playing, found in the catalogue
+        at(1500) {
+            val ap = com.megarohas.amtv.airplay.AirPlay
+            ap.track = com.megarohas.amtv.airplay.AirPlay.Track("Shake It Off", "Taylor Swift", "1989", 219200)
+            ap.onChange?.invoke("meta")
+        }
+        at(6000) {
+            snap("airplay-np")
+            val x = Playback.item
+            state("airplay-fuente: externa=${Playback.external != null} · ${x?.s("name")} — ${x?.s("artistName")} · id=${x?.id} · catálogo=${x?.catalogId} · " +
+                com.megarohas.amtv.ui.screens.NowPlaying.debugState())
+        }
+        at(500) { com.megarohas.amtv.airplay.AirPlay.track = null; com.megarohas.amtv.airplay.AirPlay.onChange?.invoke("disconnected") }
+        at(1000) { state("airplay-fin: externa=${Playback.external != null} activo=${Playback.active}"); Tv.tab("home", true) }
         // an artist with a big discography (Taylor Swift): opening and moving through it, all cards made at once
         // (as before) and then only those near the screen; time to show, cards made, frame times while moving
         fun artistRun(lazy: Boolean, tag: String) {

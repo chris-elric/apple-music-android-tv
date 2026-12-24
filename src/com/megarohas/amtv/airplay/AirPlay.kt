@@ -59,7 +59,7 @@ object AirPlay {
             when (kind) {
                 "session" -> {
                     sessionRate = n1.toInt(); log("sesión de audio ${n1} Hz, $n2 canales")
-                    main.post { try { com.megarohas.amtv.ui.Playback.pause() } catch (e: Throwable) {} }   // one sound at a time
+                    main.post { try { if (com.megarohas.amtv.ui.Playback.external == null) com.megarohas.amtv.ui.Playback.pause() } catch (e: Throwable) {} }   // one sound at a time
                 }
                 "meta" -> { track = Track(a, b, c, n1); log("pista: $a — $b ($c)") }
                 "progress" -> progress = longArrayOf(n1, n2, n3, c.toLongOrNull() ?: 0L)
@@ -103,6 +103,7 @@ object AirPlay {
 
     fun start(c: Context) {
         ctx = c.applicationContext
+        if (onChange == null) AirPlaySource.install()
         if (running) return
         if (!AirPlayNative.loaded) { lastError = "libairplay no cargó"; log(lastError); return }
         Thread({

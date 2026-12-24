@@ -53,6 +53,59 @@ object Playback {
         return { listeners[ev]?.remove(fn) }
     }
 
+    // --- Another source of sound (AirPlay): the same screens, its own controls --------------------------------
+
+    /** Controls of an outside source: play, pause, next, previous (AirPlay sends them to the iPhone). */
+    interface External {
+        fun play(); fun pause(); fun next(); fun prev()
+    }
+    /** The outside source playing now (AirPlay), else null. */
+    var external: External? = null
+        private set
+
+    /** An outside source starts: what the app played stops, and the screens show [x] as playing. */
+    fun externalStart(src: External, x: Res) {
+        if (active && external == null) try { player.stop() } catch (e: Exception) {}
+        external = src
+        active = true
+        station = null
+        items = listOf(x); orig = items; position = 0; item = x
+        state = 2; time = 0.0
+        duration = x.a.optLong("durationInMillis", 0) / 1000.0
+        emit(Ev.ITEM); emit(Ev.QUEUE); emit(Ev.STATE)
+        onPlay?.invoke(x)
+    }
+
+    /** The outside source's song changed (or became better known, e.g. found in the catalogue). */
+    fun externalItem(x: Res) {
+        if (external == null) return
+        val same = item?.id == x.id
+        items = listOf(x); orig = items; position = 0; item = x
+        val d = x.a.optLong("durationInMillis", 0) / 1000.0
+        if (d > 0) duration = d
+        if (!same) emit(Ev.ITEM)
+        emit(Ev.QUEUE)
+    }
+
+    /** Where the outside source is (seconds), and whether it is playing. */
+    fun externalTime(sec: Double, playing: Boolean, dur: Double = 0.0) {
+        if (external == null) return
+        time = maxOf(0.0, sec)
+        if (dur > 0) duration = dur
+        val st = if (playing) 2 else 3
+        if (st != state) { state = st; emit(Ev.STATE) }
+        emit(Ev.TIME)
+    }
+
+    /** The outside source ended: nothing plays. */
+    fun externalEnd() {
+        if (external == null) return
+        external = null
+        active = false
+        state = 0
+        emit(Ev.STATE)
+    }
+
     /** Developer bench only: a song shown as playing, without sound. */
     internal fun debugItem(r: Res) { item = r; emit(Ev.ITEM) }
     private fun emit(ev: Ev) { listeners[ev]?.toList()?.forEach { try { it() } catch (e: Exception) { android.util.Log.w("amtv.ui", "listener", e) } } }
@@ -85,6 +138,7 @@ object Playback {
 
     /** A new queue starting with items[index]; with shuffle on, that song first and the rest shuffled. */
     fun playQueue(list0: List<Res>, index: Int, from: Res? = null) {
+        if (external != null) { external?.pause(); external = null }   // the app's own music takes over from AirPlay
         val list = list0.filter { it.hasAttrs || it.id.isNotEmpty() }
         if (list.isEmpty()) return
         station = from
@@ -148,11 +202,12 @@ object Playback {
         }
     }
 
-    fun play() { if (active) player.play() }
-    fun pause() { if (active) player.pause() }
+    fun play() { external?.let { it.play(); return }; if (active) player.play() }
+    fun pause() { external?.let { it.pause(); return }; if (active) player.pause() }
     fun toggle() { if (state == 2) pause() else play() }
 
     fun seekTo(sec: Double) {
+        if (external != null) return                       // AirPlay can't be moved from the receiver
         time = maxOf(0.0, sec)
         player.seekToMs(Math.round(time * 1000))
         emit(Ev.TIME)
@@ -160,6 +215,7 @@ object Playback {
 
     /** [ended]: the song finished by itself (Repeat One plays it again; Next pressed moves on regardless). */
     fun next(ended: Boolean = false) {
+        external?.let { if (!ended) it.next(); return }
         if (items.isEmpty()) return
         var n = position + 1
         if (ended && repeat == 1) n = position
@@ -176,6 +232,7 @@ object Playback {
     }
 
     fun prev() {
+        external?.let { it.prev(); return }
         if (time > 8) { seekTo(0.0); return }
         if (position > 0) start(position - 1) else seekTo(0.0)
     }
@@ -215,7 +272,7 @@ object Playback {
 
     /** The player's events (NativePlayer → MainActivity). */
     fun onEvent(ev: JSONObject) {
-        if (!active) return
+        if (!active || external != null) return
         when (ev.optString("type")) {
             "state" -> {
                 val playing = ev.optBoolean("playing")

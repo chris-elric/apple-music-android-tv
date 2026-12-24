@@ -44,6 +44,11 @@ object Images {
     fun loadArt(url: String): Task<Bitmap> = load(url, hw = com.megarohas.amtv.ui.Gpu.ok)
     private fun artKey(url: String) = if (com.megarohas.amtv.ui.Gpu.ok) "hw|$url" else url
 
+    /** A picture that came from elsewhere (AirPlay's cover) kept under [url], so [load] finds it like any other. */
+    fun put(url: String, bytes: ByteArray) {
+        try { val f = File(dir, NativeCache.sha1(url)); f.parentFile?.mkdirs(); f.writeBytes(bytes) } catch (e: Exception) {}
+    }
+
     fun load(url: String, hw: Boolean = false): Task<Bitmap> {
         if (url.isEmpty()) return Task.failed(IllegalArgumentException("no url"))
         val key = if (hw) "hw|$url" else url
