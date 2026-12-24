@@ -74,6 +74,24 @@ object TestBench {
         fun at(dt: Long, f: () -> Unit) { t += dt; steps.add(t to f) }
         var speak: Triple<String, String, String>? = null
         var artistAt = 0L; var artistShown = 0L; var buildMs = 0L
+        // the AirPlay receiver: the library loads, starts, announces itself, and answers an RTSP request
+        at(500) { com.megarohas.amtv.airplay.AirPlay.start(a) }
+        at(5000) {
+            Thread {
+                val rtsp = try {
+                    java.net.Socket("127.0.0.1", 7000).use { so ->
+                        so.soTimeout = 3000
+                        so.getOutputStream().write("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: AirPlay/381.13\r\n\r\n".toByteArray())
+                        val b = ByteArray(600); val n = so.getInputStream().read(b)
+                        String(b, 0, maxOf(0, n)).replace("\r", "").lines().filter { it.isNotBlank() }.joinToString(" | ").take(300)
+                    }
+                } catch (e: Throwable) { "sin respuesta: $e" }
+                main.post {
+                    state("airplay: ${com.megarohas.amtv.airplay.AirPlay.status()} · RTSP → $rtsp")
+                    File(dir, "log.txt").appendText("— airplay —\n" + Timeline.list.filter { it.contains("airplay:") }.joinToString("\n") + "\n")
+                }
+            }.start()
+        }
         // an artist with a big discography (Taylor Swift): opening and moving through it, all cards made at once
         // (as before) and then only those near the screen; time to show, cards made, frame times while moving
         fun artistRun(lazy: Boolean, tag: String) {
