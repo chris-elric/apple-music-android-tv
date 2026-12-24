@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Lines sent in the current second, to keep a flood (one per audio packet) out of the app.
 static SECOND: AtomicU64 = AtomicU64::new(0);
 static SENT: AtomicUsize = AtomicUsize::new(0);
-const PER_SECOND: usize = 40;
+const PER_SECOND: usize = 150;
 
 fn wanted(level_rank: u8, target: &str) -> bool {
     // 1 error · 2 warn · 3 info · 4 debug · 5 trace

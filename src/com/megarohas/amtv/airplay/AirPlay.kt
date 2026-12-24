@@ -52,7 +52,19 @@ object AirPlay {
     private var lowLatency: WifiManager.WifiLock? = null
     private var ctx: Context? = null
 
-    fun log(m: String) { main.post { Timeline.add("airplay: $m") } }
+    /** Its own diagnostic log, so connection steps aren't pushed out of the shared 120-line timeline. */
+    private val logLines = ArrayDeque<String>()
+    private val logT0 = android.os.SystemClock.elapsedRealtime()
+    private const val LOG_MAX = 600
+
+    fun log(m: String) {
+        val line = "+" + String.format(java.util.Locale.US, "%.1f", (android.os.SystemClock.elapsedRealtime() - logT0) / 1000.0) + " s  " + m
+        synchronized(logLines) { logLines.addLast(line); while (logLines.size > LOG_MAX) logLines.removeFirst() }
+        main.post { Timeline.add("airplay: $m") }
+    }
+
+    /** Newest first. */
+    fun logs(): List<String> = synchronized(logLines) { logLines.reversed() }
 
     private val listener = object : AirPlayNative.Listener {
         override fun onEvent(kind: String, a: String, b: String, c: String, n1: Long, n2: Long, n3: Long) {
