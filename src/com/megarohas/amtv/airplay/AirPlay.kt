@@ -73,6 +73,7 @@ object AirPlay {
                     wifiLowLatency(false)
                 }
                 "error" -> { lastError = a; log("error: $a") }
+                "trace" -> { log("red [$b] " + (if (a == "ERROR" || a == "WARN") "$a: " else "") + c); return }
             }
             main.post { onChange?.invoke(kind) }
         }
@@ -138,6 +139,7 @@ object AirPlay {
             val info = try { JSONObject(r) } catch (e: Throwable) { JSONObject() }
             service = info
             main.post { if (quiet) log("sin anunciar (banco)") else announce(info) }
+            selfTest(info.optInt("port", 7000))
         }, "airplay-start").start()
     }
 
@@ -177,9 +179,65 @@ object AirPlay {
         val ap = info.optJSONObject("airplayTxt")
         if (mode() != 1 && ap != null && ap.length() > 0) reg(info.optString("airplayName"), "_airplay._tcp", ap)
         lastInfo = info
+        main.postDelayed({ lookOwn() }, 2500)
     }
 
     private var lastInfo: JSONObject? = null
+
+    // --- Diagnostics: is the receiver reachable from the network, and what does the network see? -----------------
+
+    /** The TV's own addresses, and the receiver asked from each one as a sender on the network would. */
+    private fun selfTest(port: Int) {
+        Thread({
+            val addrs = try {
+                java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { ni ->
+                    ni.inetAddresses.toList().filter { !it.isLoopbackAddress }.map { ni.name to it }
+                }
+            } catch (e: Throwable) { emptyList() }
+            log("direcciones: " + addrs.joinToString(" · ") { (n, a) -> "$n ${a.hostAddress?.substringBefore('%')}" }.ifBlank { "ninguna" })
+            for ((n, a) in addrs.filter { it.second is java.net.Inet4Address }) {
+                val r = try {
+                    java.net.Socket().use { so ->
+                        so.connect(java.net.InetSocketAddress(a, port), 2000); so.soTimeout = 3000
+                        so.getOutputStream().write("GET /info RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: AirPlay/381.13\r\n\r\n".toByteArray())
+                        val b = ByteArray(200); val k = so.getInputStream().read(b)
+                        String(b, 0, maxOf(0, k)).lineSequence().firstOrNull()?.trim() ?: "sin respuesta"
+                    }
+                } catch (e: Throwable) { "falló: ${e.javaClass.simpleName} ${e.message ?: ""}" }
+                log("prueba desde la red ($n ${a.hostAddress}:$port) → $r")
+            }
+        }, "airplay-selftest").start()
+    }
+
+    /** Looks for our own announcement the way an iPhone would, and reports what it carries. */
+    private fun lookOwn() {
+        val nm = nsd ?: return
+        for (type in listOf("_raop._tcp", "_airplay._tcp")) {
+            val dl = object : NsdManager.DiscoveryListener {
+                override fun onDiscoveryStarted(t: String) {}
+                override fun onDiscoveryStopped(t: String) {}
+                override fun onStartDiscoveryFailed(t: String, e: Int) { log("búsqueda propia $type falló ($e)") }
+                override fun onStopDiscoveryFailed(t: String, e: Int) {}
+                override fun onServiceLost(s: NsdServiceInfo) {}
+                override fun onServiceFound(s: NsdServiceInfo) {
+                    if (!s.serviceName.contains(name())) { log("en la red ($type): ${s.serviceName}"); return }
+                    try {
+                        nm.resolveService(s, object : NsdManager.ResolveListener {
+                            override fun onResolveFailed(x: NsdServiceInfo, e: Int) { log("visto en la red ($type) ${x.serviceName}, sin resolver ($e)") }
+                            override fun onServiceResolved(x: NsdServiceInfo) {
+                                val keys = x.attributes.keys.sorted()
+                                val ft = x.attributes["features"] ?: x.attributes["ft"]
+                                log("visto en la red ($type) ${x.serviceName} → ${x.host?.hostAddress}:${x.port} · TXT ${keys.size} claves" +
+                                    (ft?.let { " · features=${String(it)}" } ?: "") + " · " + keys.joinToString(","))
+                            }
+                        })
+                    } catch (e: Throwable) { log("resolver $type: $e") }
+                }
+            }
+            try { nm.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, dl) } catch (e: Throwable) { log("búsqueda propia $type: $e") }
+            main.postDelayed({ try { nm.stopServiceDiscovery(dl) } catch (e: Throwable) {} }, 8000)
+        }
+    }
 
     private fun unannounce() {
         val nm = nsd

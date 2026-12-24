@@ -19,6 +19,7 @@
 //! 4. AirPlay 2, realtime with NTP — shairplay with encore's patch: realtime audio only is advertised (ALAC,
 //!    stream type 96) and the sender's NTP timing is answered, so nothing needs the PTP ports.
 
+mod diag;
 use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
@@ -613,6 +614,7 @@ fn open_events(mut rx: tokio::sync::mpsc::UnboundedReceiver<openairplay2::Event>
 /// `mode`: 1 AirPlay 1 · 2 AirPlay 2 buffered (shairplay) · 3 AirPlay 2 buffered without a clock (openairplay2) ·
 /// 4 AirPlay 2 realtime with NTP (shairplay, patched). See the top of this file.
 fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16, mode: i32, store_dir: &str) -> Result<String, String> {
+    diag::install();
     stop_receiver();
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
