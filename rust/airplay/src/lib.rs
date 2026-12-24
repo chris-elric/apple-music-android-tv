@@ -642,13 +642,20 @@ fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16, mode: i32, store_dir: 
     // The library's own mDNS is skipped when CI is set: the app announces the service with NsdManager.
     std::env::set_var("CI", "1");
     shairplay::net::features::REALTIME_ONLY.store(mode == 4, Ordering::Relaxed);
-    let mut server = RaopServer::builder()
+    let mut builder = RaopServer::builder()
         .name(name)
         .hwaddr(hwaddr)
         .port(port)
         .max_clients(4)
         .mode(if mode == 1 { AirPlayMode::AirPlay1 } else { AirPlayMode::AirPlay2 })
         .pairing_store(Arc::new(FilePairingStore::new(store_dir)))
+        ;
+    // AirPlay 1: the library advertises et=0 (unencrypted only, for PipeWire) by default; an iPhone won't
+    // stream to that and leaves after OPTIONS. Advertise RSA too, as shairport-sync does (et=0,1).
+    if mode == 1 {
+        builder = builder.advertise_encryption(vec![shairplay::Ap1Encryption::None, shairplay::Ap1Encryption::Rsa]);
+    }
+    let mut server = builder
         .build(Arc::new(Handler))
         .map_err(|e| e.to_string())?;
     rt.block_on(server.start()).map_err(|e| e.to_string())?;

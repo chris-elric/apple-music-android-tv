@@ -64,6 +64,8 @@ pub(crate) async fn run(
     let mut out_ch: u8 = 2;
 
     info!("Realtime ALAC receiver started");
+    // encore patch: how the first packets fared (decrypt / decode), for the on-screen diagnostics
+    let (mut n_pkt, mut n_bad_crypt, mut n_bad_alac) = (0u32, 0u32, 0u32);
 
     loop {
         let n = match socket.recv(&mut buf).await {
@@ -112,16 +114,33 @@ pub(crate) async fn run(
         }
 
         // Decrypt the ChaCha20-Poly1305 RTP frame.
+        n_pkt += 1;
+        if n_pkt == 1 || n_pkt == 200 {
+            crate::net::server::net_hook(&format!(
+                "tiempo real (ChaCha): {n_pkt} paquetes · {n_bad_crypt} sin descifrar · {n_bad_alac} sin decodificar · {} bytes",
+                packet.len()
+            ));
+        }
         let Some(alac_data) = decrypt_rtp_chacha(&cipher, packet) else {
             debug!("Realtime audio decrypt failed");
+            n_bad_crypt += 1;
             continue;
         };
+        if n_pkt == 1 {
+            crate::net::server::net_hook(&format!(
+                "tiempo real (ChaCha): primer paquete descifrado {:02x} {:02x} · {}",
+                alac_data.first().copied().unwrap_or(0),
+                alac_data.get(1).copied().unwrap_or(0),
+                if alac_data.first().is_some_and(|b| *b == 0x20 || *b == 0x00) { "parece ALAC" } else { "no parece ALAC (¿AAC?)" }
+            ));
+        }
 
         // Decode ALAC → f32 PCM
         let Some(mut samples) = decoder
             .as_mut()
             .and_then(|d| d.decode_frame_f32(&alac_data))
         else {
+            n_bad_alac += 1;
             continue;
         };
 

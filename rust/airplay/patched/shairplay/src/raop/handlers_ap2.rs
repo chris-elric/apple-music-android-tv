@@ -712,6 +712,10 @@ fn setup_stream_realtime(
 
     if shk.len() == 32 {
         // AP2 realtime ALAC — ChaCha20-Poly1305 per-packet encryption.
+        crate::net::server::net_hook(&format!(
+            "tiempo real (ChaCha, shk): audioFormat=0x{audio_format:x} sr={sr} spf={spf} ct={:?}",
+            stream0.get("ct").and_then(|v| v.as_unsigned_integer())
+        ));
         tracing::info!(
             stream_type = 96,
             sample_rate = sr,
