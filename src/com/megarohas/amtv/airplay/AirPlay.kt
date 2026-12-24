@@ -29,7 +29,7 @@ object AirPlay {
     /** What the sender is playing (null between sessions). */
     class Track(val title: String, val artist: String, val album: String, val durationMs: Long)
     @Volatile var track: Track? = null
-        private set
+        internal set
     @Volatile var art: ByteArray? = null
         private set
     @Volatile var connected = ""

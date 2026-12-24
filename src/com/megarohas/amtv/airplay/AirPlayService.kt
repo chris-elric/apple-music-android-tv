@@ -37,6 +37,13 @@ class AirPlayService : Service() {
     }
 
     override fun onDestroy() { super.onDestroy() }
+
+    companion object {
+        private const val CH = "airplay"
+        private const val STOP = "com.megarohas.amtv.airplay.STOP"
+        fun stop(c: Context) { AirPlay.stop(); try { c.stopService(Intent(c, AirPlayService::class.java)) } catch (e: Throwable) {} }
+        fun start(c: Context) { try { c.startForegroundService(Intent(c, AirPlayService::class.java)) } catch (e: Throwable) { AirPlay.log("servicio: $e"); AirPlay.start(c) } }
+    }
 }
 
 /** "Arrancar al encender la TV": the receiver starts with the TV, without opening the app. */
@@ -47,12 +54,5 @@ class AirPlayBoot : android.content.BroadcastReceiver() {
             com.megarohas.amtv.data.Prefs.init(c)
             if (com.megarohas.amtv.data.Prefs.bool("airplay") && com.megarohas.amtv.data.Prefs.bool("airplayBoot")) AirPlayService.start(c)
         } catch (e: Throwable) { android.util.Log.w("amtv.airplay", "boot", e) }
-    }
-
-    companion object {
-        private const val CH = "airplay"
-        private const val STOP = "com.megarohas.amtv.airplay.STOP"
-        fun stop(c: Context) { AirPlay.stop(); try { c.stopService(Intent(c, AirPlayService::class.java)) } catch (e: Throwable) {} }
-        fun start(c: Context) { try { c.startForegroundService(Intent(c, AirPlayService::class.java)) } catch (e: Throwable) { AirPlay.log("servicio: $e"); AirPlay.start(c) } }
     }
 }
