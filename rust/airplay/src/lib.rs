@@ -11,6 +11,13 @@
 //!
 //! mDNS is left to the app (Android's NsdManager): the library's own announcement is switched off and the TXT
 //! records it would have published are handed over instead.
+//!
+//! Engines (`mode` from the app):
+//! 1. AirPlay 1 — shairplay, classic RAOP (lossless ALAC, NTP).
+//! 2. AirPlay 2, buffered — shairplay (AAC; its PTP clock only heard when ports 319/320 can be opened).
+//! 3. AirPlay 2, buffered without a clock — openairplay2 (MIT), made for no PTP: the output's pace drives it.
+//! 4. AirPlay 2, realtime with NTP — shairplay with encore's patch: realtime audio only is advertised (ALAC,
+//!    stream type 96) and the sender's NTP timing is answered, so nothing needs the PTP ports.
 
 use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -160,6 +167,10 @@ struct Shared {
     stuffed: AtomicI64,
     /// Target fill of the jitter buffer, in frames.
     target: AtomicU32,
+    /// Held by the TV's own pause (engine 3, which can't ask the sender): silence out, nothing taken.
+    hold: AtomicBool,
+    /// Bumped when a receiver stops, so a blocked writer of the old one lets go.
+    generation: AtomicU32,
 }
 
 impl Shared {
@@ -174,6 +185,8 @@ impl Shared {
             underruns: AtomicU32::new(0),
             stuffed: AtomicI64::new(0),
             target: AtomicU32::new(44100 * 35 / 100),
+            hold: AtomicBool::new(false),
+            generation: AtomicU32::new(0),
         }
     }
 }
@@ -215,6 +228,10 @@ mod out {
                     }
                 };
                 let target = cb_sh.target.load(Ordering::Relaxed) as usize * ch;
+                if cb_sh.hold.load(Ordering::Relaxed) {
+                    buf.fill(0.0);
+                    return AudioCallbackResult::Continue;
+                }
                 if !cb_sh.started.load(Ordering::Relaxed) {
                     if ring.len() >= target {
                         cb_sh.started.store(true, Ordering::Relaxed);
@@ -304,9 +321,14 @@ mod out {
 // ---------------------------------------------------------------------------------------------------------------
 // The receiver
 
+enum Engine {
+    Shair(RaopServer),
+    Open(tokio::task::JoinHandle<()>),
+}
+
 struct Receiver {
     rt: tokio::runtime::Runtime,
-    server: RaopServer,
+    engine: Engine,
 }
 
 struct Global {
@@ -341,14 +363,13 @@ fn gain_of(airplay_db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
-struct Handler;
-
-impl AudioHandler for Handler {
-    fn audio_init(&self, format: AudioFormat) -> Box<dyn AudioSession> {
-        let rate = format.sample_rate.max(8000);
-        let ch = format.channels.max(1) as u32;
-        let opened = with_global(|g| {
+/// Opens the AAudio output for a new stream (any engine) and tells the app a session began.
+fn open_output(rate: u32, channels: u32) -> Arc<Shared> {
+    let rate = rate.max(8000);
+    let ch = channels.max(1);
+    let opened = with_global(|g| {
             let sh = g.shared.clone();
+            sh.hold.store(false, Ordering::Relaxed);
             sh.channels.store(ch, Ordering::Relaxed);
             sh.rate.store(rate, Ordering::Relaxed);
             sh.target.store(rate * 35 / 100, Ordering::Relaxed);
@@ -372,16 +393,54 @@ impl AudioHandler for Handler {
                 _ => l.event("session", "", "", "", rate as i64, ch as i64, 0),
             }
         }
-        let shared = with_global(|g| g.shared.clone()).unwrap_or_else(|| Arc::new(Shared::new()));
+        with_global(|g| g.shared.clone()).unwrap_or_else(|| Arc::new(Shared::new()))
+}
+
+/// The sender's volume (AirPlay dB) applied to the output, and told to the app.
+fn set_volume(volume: f32) {
+    let g = gain_of(volume);
+    with_global(|gl| gl.shared.gain.store((g * 1e6) as u32, Ordering::Relaxed));
+    if let Some(l) = listener() {
+        l.event("volume", "", "", "", (volume * 100.0) as i64, (g * 1000.0) as i64, 0);
+    }
+}
+
+/// The sender went away: output closed, queue dropped.
+fn session_gone(addr: &str) {
+    with_global(|g| {
+        g.out = None;
+        g.remote = None;
+        g.shared.hold.store(false, Ordering::Relaxed);
+        if let Ok(mut r) = g.shared.ring.lock() {
+            r.clear();
+        }
+    });
+    if let Some(l) = listener() {
+        l.event("disconnected", addr, "", "", 0, 0, 0);
+    }
+}
+
+/// Pause, seek or a new track: what is queued goes at once (no stale audio after the sender pauses).
+fn flush_queue(sh: &Shared) {
+    if let Ok(mut r) = sh.ring.lock() {
+        r.clear();
+    }
+    sh.started.store(false, Ordering::Relaxed);
+    if let Some(l) = listener() {
+        l.event("flush", "", "", "", 0, 0, 0);
+    }
+}
+
+struct Handler;
+
+impl AudioHandler for Handler {
+    fn audio_init(&self, format: AudioFormat) -> Box<dyn AudioSession> {
+        let shared = open_output(format.sample_rate, format.channels as u32);
         Box::new(Session { shared })
     }
 
     fn on_volume(&self, volume: f32) {
-        let g = gain_of(volume);
-        with_global(|gl| gl.shared.gain.store((g * 1e6) as u32, Ordering::Relaxed));
-        if let Some(l) = listener() {
-            l.event("volume", "", "", "", (volume * 100.0) as i64, (g * 1000.0) as i64, 0);
-        }
+        set_volume(volume);
     }
 
     fn on_metadata(&self, m: &TrackMetadata) {
@@ -427,16 +486,7 @@ impl AudioHandler for Handler {
     }
 
     fn on_client_disconnected(&self, addr: &str) {
-        with_global(|g| {
-            g.out = None;
-            g.remote = None;
-            if let Ok(mut r) = g.shared.ring.lock() {
-                r.clear();
-            }
-        });
-        if let Some(l) = listener() {
-            l.event("disconnected", addr, "", "", 0, 0, 0);
-        }
+        session_gone(addr);
     }
 
     fn on_error(&self, error: &shairplay::ShairplayError) {
@@ -463,35 +513,125 @@ impl AudioSession for Session {
     }
 
     fn audio_flush(&mut self) {
-        // Pause, seek or a new track: what is queued goes at once (no stale audio after the sender pauses).
-        if let Ok(mut r) = self.shared.ring.lock() {
-            r.clear();
+        flush_queue(&self.shared);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Engine 3: openairplay2. Its playback thread writes decoded PCM and expects the write to block at the output's
+// pace (that is its whole clock); here the write waits while more than the jitter target plus half a second is
+// queued, so the AAudio callback — the hardware — sets the pace.
+
+struct OpenSink {
+    shared: Arc<Shared>,
+    generation: u32,
+}
+
+impl openairplay2::AudioSink for OpenSink {
+    fn write(&mut self, pcm: &[i16]) {
+        let sh = &self.shared;
+        let ch = sh.channels.load(Ordering::Relaxed).max(1) as usize;
+        let rate = sh.rate.load(Ordering::Relaxed) as usize;
+        let high = (sh.target.load(Ordering::Relaxed) as usize + rate / 2) * ch;
+        loop {
+            if sh.generation.load(Ordering::Relaxed) != self.generation {
+                return; // the receiver stopped: let the library's thread end
+            }
+            let len = sh.ring.lock().map(|r| r.len()).unwrap_or(0);
+            if len < high {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        self.shared.started.store(false, Ordering::Relaxed);
-        if let Some(l) = listener() {
-            l.event("flush", "", "", "", 0, 0, 0);
+        if let Ok(mut r) = sh.ring.lock() {
+            r.extend(pcm.iter().map(|&v| v as f32 / 32768.0));
+        }
+    }
+
+    fn flush(&mut self) {
+        flush_queue(&self.shared);
+    }
+}
+
+fn open_events(mut rx: tokio::sync::mpsc::UnboundedReceiver<openairplay2::Event>) -> impl std::future::Future<Output = ()> {
+    async move {
+        use openairplay2::Event;
+        let mut duration_s = 0.0f64;
+        while let Some(ev) = rx.recv().await {
+            let l = listener();
+            match ev {
+                Event::SessionStarted { peer, .. } => {
+                    if let Some(l) = l {
+                        l.event("connected", &peer.to_string(), "", "", 0, 0, 0);
+                    }
+                }
+                Event::Volume { db } => set_volume(db),
+                Event::Metadata { title, artist, album } => {
+                    if let Some(l) = l {
+                        l.event(
+                            "meta",
+                            title.as_deref().unwrap_or(""),
+                            artist.as_deref().unwrap_or(""),
+                            album.as_deref().unwrap_or(""),
+                            (duration_s * 1000.0) as i64,
+                            0,
+                            0,
+                        );
+                    }
+                }
+                Event::Artwork { data, .. } => {
+                    if let Some(l) = l {
+                        if !data.is_empty() {
+                            l.art(&data);
+                        }
+                    }
+                }
+                Event::Progress { elapsed, duration } => {
+                    // Same shape as shairplay's progress (start, current, end at 44.1 kHz): what was handed to the
+                    // output, which the app moves back by what is still queued.
+                    duration_s = duration.as_secs_f64();
+                    let played = with_global(|g| g.shared.frames_out.load(Ordering::Relaxed)).unwrap_or(0);
+                    if let Some(l) = l {
+                        let cur = (elapsed.as_secs_f64() * 44100.0) as i64;
+                        let end = (duration.as_secs_f64() * 44100.0) as i64;
+                        l.event("progress", "", "", &played.to_string(), 0, cur, if end > 0 { end } else { 0 });
+                    }
+                }
+                Event::Paused(p) => {
+                    if let Some(l) = l {
+                        l.event("paused", "", "", "", if p { 1 } else { 0 }, 0, 0);
+                    }
+                }
+                Event::Flushed => {}
+                Event::SessionEnded => session_gone(""),
+                _ => {}
+            }
         }
     }
 }
 
-/// `mode` 1 = AirPlay 1 (classic, lossless ALAC), 2 = AirPlay 2 (buffered; its PTP clock only "heard" when the
-/// ports can be opened — without them the sender waits a little longer before it starts, then plays).
+/// `mode`: 1 AirPlay 1 · 2 AirPlay 2 buffered (shairplay) · 3 AirPlay 2 buffered without a clock (openairplay2) ·
+/// 4 AirPlay 2 realtime with NTP (shairplay, patched). See the top of this file.
 fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16, mode: i32, store_dir: &str) -> Result<String, String> {
     stop_receiver();
-    // The library's own mDNS is skipped when CI is set: the app announces the service with NsdManager.
-    std::env::set_var("CI", "1");
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .thread_name("airplay")
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
+    if mode == 3 {
+        return start_open(rt, name, &hwaddr, port, store_dir);
+    }
+    // The library's own mDNS is skipped when CI is set: the app announces the service with NsdManager.
+    std::env::set_var("CI", "1");
+    shairplay::net::features::REALTIME_ONLY.store(mode == 4, Ordering::Relaxed);
     let mut server = RaopServer::builder()
         .name(name)
         .hwaddr(hwaddr)
         .port(port)
         .max_clients(4)
-        .mode(if mode == 2 { AirPlayMode::AirPlay2 } else { AirPlayMode::AirPlay1 })
+        .mode(if mode == 1 { AirPlayMode::AirPlay1 } else { AirPlayMode::AirPlay2 })
         .pairing_store(Arc::new(FilePairingStore::new(store_dir)))
         .build(Arc::new(Handler))
         .map_err(|e| e.to_string())?;
@@ -499,20 +639,83 @@ fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16, mode: i32, store_dir: 
     let info = server.service_info();
     let json = service_json(&info);
     if let Ok(mut r) = RECEIVER.lock() {
-        *r = Some(Receiver { rt, server });
+        *r = Some(Receiver { rt, engine: Engine::Shair(server) });
+    }
+    Ok(json)
+}
+
+fn start_open(rt: tokio::runtime::Runtime, name: &str, hwaddr: &[u8], port: u16, store_dir: &str) -> Result<String, String> {
+    let _ = std::fs::create_dir_all(store_dir);
+    let mut mac = [0x02u8, 0x65, 0x6e, 0x63, 0x6f, 0x72];
+    if hwaddr.len() >= 6 {
+        mac.copy_from_slice(&hwaddr[..6]);
+    }
+    let receiver = openairplay2::Receiver::builder()
+        .name(name)
+        .port(port)
+        .mac(mac)
+        .identity_path(std::path::Path::new(store_dir).join("openairplay2-identity"))
+        .advertise(false)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let txt: Vec<(String, String)> = receiver
+        .txt_records()
+        .into_iter()
+        .map(|r| match r.split_once('=') {
+            Some((k, v)) => (k.to_string(), v.to_string()),
+            None => (r, String::new()),
+        })
+        .collect();
+    let generation = with_global(|g| g.shared.generation.load(Ordering::Relaxed)).unwrap_or(0);
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    rt.spawn(open_events(rx));
+    // Bind check before answering: run() binds the port first thing; give it a moment and report a failure.
+    let (ok_tx, ok_rx) = std::sync::mpsc::channel::<String>();
+    let task = rt.spawn(async move {
+        let factory = move |rate: u32, channels: u8| -> Box<dyn openairplay2::AudioSink> {
+            let shared = open_output(rate, channels as u32);
+            Box::new(OpenSink { shared, generation })
+        };
+        if let Err(e) = receiver.run(factory, tx).await {
+            let _ = ok_tx.send(e.to_string());
+            if let Some(l) = listener() {
+                l.event("error", &format!("openairplay2: {e}"), "", "", 0, 0, 0);
+            }
+        }
+    });
+    if let Ok(e) = ok_rx.recv_timeout(std::time::Duration::from_millis(400)) {
+        task.abort();
+        rt.shutdown_timeout(std::time::Duration::from_millis(300));
+        return Err(e);
+    }
+    let json = format!(
+        "{{\"raopName\":\"\",\"airplayName\":\"{}\",\"port\":{},\"raopTxt\":{{}},\"airplayTxt\":{}}}",
+        esc(name),
+        port,
+        txt_json(&txt)
+    );
+    if let Ok(mut r) = RECEIVER.lock() {
+        *r = Some(Receiver { rt, engine: Engine::Open(task) });
     }
     Ok(json)
 }
 
 fn stop_receiver() {
     let taken = RECEIVER.lock().ok().and_then(|mut r| r.take());
-    if let Some(mut r) = taken {
-        r.rt.block_on(r.server.stop());
+    with_global(|g| {
+        g.shared.generation.fetch_add(1, Ordering::Relaxed);
+    });
+    if let Some(r) = taken {
+        match r.engine {
+            Engine::Shair(mut server) => r.rt.block_on(server.stop()),
+            Engine::Open(task) => task.abort(),
+        }
         r.rt.shutdown_timeout(std::time::Duration::from_millis(500));
     }
     with_global(|g| {
         g.out = None;
         g.remote = None;
+        g.shared.hold.store(false, Ordering::Relaxed);
     });
 }
 
@@ -607,6 +810,14 @@ pub extern "system" fn Java_com_megarohas_amtv_airplay_AirPlayNative_stop<'l>(_e
 #[no_mangle]
 pub extern "system" fn Java_com_megarohas_amtv_airplay_AirPlayNative_command<'l>(_env: JNIEnv<'l>, _c: JClass<'l>, cmd: jint) -> jboolean {
     let ok = guard(false, || {
+        // Engine 3 has no way to reach the sender: play/pause hold the TV's own output instead.
+        let open = RECEIVER.lock().ok().map(|r| matches!(r.as_ref().map(|x| &x.engine), Some(Engine::Open(_)))).unwrap_or(false);
+        if open {
+            return match cmd {
+                0 | 1 => with_global(|g| g.shared.hold.store(cmd == 1, Ordering::Relaxed)).map(|_| true),
+                _ => Some(false),
+            };
+        }
         let remote = with_global(|g| g.remote.clone()).flatten()?;
         let c = match cmd {
             0 => RemoteCommand::Play,

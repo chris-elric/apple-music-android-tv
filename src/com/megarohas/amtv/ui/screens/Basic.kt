@@ -170,14 +170,26 @@ object Basic {
         toggle("Receptor AirPlay", "airplay", "El iPhone, iPad o Mac envían su música a la TV con la misma pantalla del reproductor") {
             if (Prefs.bool("airplay")) apSvc.start(Tv.act) else apSvc.stop(Tv.act)
         }
-        val mode = SetRow("Modo", { (if (Prefs.int("airplayMode") == 2) "AirPlay 2 (audio en búfer, AAC)" else "AirPlay 1 (sin pérdida, ALAC 16 bits)") + "  ‹ ›" })
+        val mode = SetRow("Modo", { (if (Prefs.int("airplayMode") == 2) "AirPlay 2" else "AirPlay 1 (sin pérdida, ALAC 16 bits)") + "  ‹ ›" })
+        // AirPlay 2's three engines, to compare on the TV (shown only with AirPlay 2 chosen)
+        val engine = SetRow("Motor de AirPlay 2", { ap.engineName() + "  ‹ ›" })
+        val flipEngine: (Int) -> Unit = { d ->
+            val cur = Prefs.int("airplayEngine").let { if (it in 2..4) it else 2 }
+            Prefs.set("airplayEngine", (cur - 2 + d + 3) % 3 + 2); engine.sync()
+            if (Prefs.bool("airplay")) ap.restart(Tv.act)
+        }
+        engine.onOk = { flipEngine(1) }
+        engine.onKey = { k -> if (k == "left" || k == "right") { flipEngine(if (k == "right") 1 else -1); true } else false }
+        engine.visibility = if (Prefs.int("airplayMode") == 2) View.VISIBLE else View.GONE
         val flipMode: () -> Unit = {
             Prefs.set("airplayMode", if (Prefs.int("airplayMode") == 2) 1 else 2); mode.sync()
+            engine.visibility = if (Prefs.int("airplayMode") == 2) View.VISIBLE else View.GONE
             if (Prefs.bool("airplay")) ap.restart(Tv.act)
         }
         mode.onOk = flipMode
         mode.onKey = { k -> if (k == "left" || k == "right") { flipMode(); true } else false }
         list.addView(mode)
+        list.addView(engine)
         typed("Nombre del receptor", "airplayName", false) { ap.name() }
         val apDelay = SetRow("Retraso del audio", { (if (Prefs.int("airplayDelay") > 0) "+" else "") + Prefs.int("airplayDelay") + " ms · mueve la letra para que coincida con la bocina  ‹ ›" })
         apDelay.onKey = { k -> if (k == "left" || k == "right") { Prefs.set("airplayDelay", Prefs.int("airplayDelay") + (if (k == "right") 50 else -50)); apDelay.sync(); true } else false }

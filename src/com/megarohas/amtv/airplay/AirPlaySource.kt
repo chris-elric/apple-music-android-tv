@@ -33,14 +33,16 @@ object AirPlaySource : Playback.External {
     private var lastFrames = -1L
     private var stillSince = 0L
 
-    override fun play() { send(0) }
-    override fun pause() { send(1) }
+    /** The TV's own pause (engine 3 can't reach the sender, so it holds the output here). */
+    private var held = false
+    override fun play() { held = false; send(0) }
+    override fun pause() { if (AirPlay.mode() == 3) held = true; send(1) }
     override fun next() { send(2) }
     override fun prev() { send(3) }
 
     private fun send(c: Int) {
         Thread({ val ok = try { AirPlayNative.command(c) } catch (e: Throwable) { false }
-            if (!ok) AirPlay.log("el iPhone no aceptó la orden $c (sin control remoto)") }, "airplay-cmd").start()
+            if (!ok) AirPlay.log(if (AirPlay.mode() == 3) "orden $c: este motor no puede mandarle órdenes al iPhone" else "el iPhone no aceptó la orden $c (sin control remoto)") }, "airplay-cmd").start()
     }
 
     fun install() { AirPlay.onChange = { kind -> changed(kind) } }
@@ -51,7 +53,7 @@ object AirPlaySource : Playback.External {
             "meta", "art" -> { if (AirPlay.track != null) { ensureStarted(); resolve() } }
             "progress" -> mark()
             "flush" -> { Playback.externalTime(Playback.time, false) }
-            "disconnected" -> { main.removeCallbacks(ticker); key = ""; base = -1.0; Playback.externalEnd() }
+            "disconnected" -> { held = false; main.removeCallbacks(ticker); key = ""; base = -1.0; Playback.externalEnd() }
         }
     }
 
@@ -121,8 +123,9 @@ object AirPlaySource : Playback.External {
 
     // --- The clock -------------------------------------------------------------------------------------------------
 
-    /** Seconds of latency the sender works with: the receiver plays that long after it sends (AirPlay 1). */
-    private fun senderLatency(): Double = if (AirPlay.mode() == 1) 2.0 else 0.0
+    /** Seconds the sender sends ahead of the moment it reports: AirPlay 1 about two; AirPlay 2 realtime about half
+     *  (its shorter latency); the buffered engines report what was really handed to the output, so none. */
+    private fun senderLatency(): Double = when (AirPlay.mode()) { 1 -> 2.0; 4 -> 0.5; else -> 0.0 }
 
     private fun mark() {
         val p = AirPlay.progress ?: return
@@ -150,7 +153,7 @@ object AirPlaySource : Playback.External {
         // playing: frames moving and the output not waiting to fill
         if (frames != lastFrames) stillSince = now
         lastFrames = frames
-        val playing = k[7] == 1L && now - stillSince < 600
+        val playing = k[7] == 1L && now - stillSince < 600 && !AirPlay.paused && !held
         val adjust = Prefs.int("airplayDelay") / 1000.0
         val sec = if (base >= 0) base + (frames - baseFrames) / rate - adjust else Playback.time
         Playback.externalTime(sec, playing)

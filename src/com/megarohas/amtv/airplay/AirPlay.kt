@@ -65,10 +65,11 @@ object AirPlay {
                 "progress" -> progress = longArrayOf(n1, n2, n3, c.toLongOrNull() ?: 0L)
                 "volume" -> { volumeDb = n1 / 100f }
                 "flush" -> {}
+                "paused" -> paused = n1 == 1L
                 "remote" -> log("control remoto disponible ($n1 órdenes)")
                 "connected" -> { connected = a; log("conectado: $a"); wifiLowLatency(true) }
                 "disconnected" -> {
-                    log("desconectado: $a"); connected = ""; track = null; art = null; progress = null; sessionRate = 0
+                    log("desconectado: $a"); connected = ""; track = null; art = null; progress = null; sessionRate = 0; paused = false
                     wifiLowLatency(false)
                 }
                 "error" -> { lastError = a; log("error: $a") }
@@ -93,8 +94,24 @@ object AirPlay {
     }
 
     fun name(): String = Prefs.str("airplayName").ifBlank { "encore" }
-    /** 1 AirPlay 1 (lossless ALAC), 2 AirPlay 2 (buffered AAC). */
-    fun mode(): Int = if (Prefs.int("airplayMode") == 2) 2 else 1
+    /** The engine: 1 AirPlay 1 (lossless ALAC); with AirPlay 2 chosen, the engine picked under it —
+     *  2 buffered (shairplay), 3 buffered without a clock (openairplay2), 4 realtime with NTP (shairplay, patched). */
+    fun mode(): Int = if (Prefs.int("airplayMode") == 2) Prefs.int("airplayEngine").let { if (it in 2..4) it else 2 } else 1
+
+    fun engineName(m: Int = mode()): String = when (m) {
+        2 -> "Búfer (shairplay)"
+        3 -> "Búfer sin reloj (openairplay2)"
+        4 -> "Tiempo real con NTP"
+        else -> "AirPlay 1"
+    }
+
+    /** The service data of the running receiver (names, port, TXT records). */
+    @Volatile var service: JSONObject? = null
+        private set
+
+    /** Paused by the sender (engine 3 says so; the others stop sending). */
+    @Volatile var paused = false
+        private set
 
     /** Started again with the settings as they are now (mode or name changed). */
     fun restart(c: Context) {
@@ -116,9 +133,11 @@ object AirPlay {
             val r = try { AirPlayNative.start(name(), hwaddr(), 7000, mode(), dir, listener) } catch (e: Throwable) { "error: $e" }
             if (r.startsWith("error")) { lastError = r; log(r); return@Thread }
             running = true
-            log("receptor en marcha")
+            log("receptor en marcha · ${engineName()}")
             watchNetwork()
-            main.post { if (quiet) log("sin anunciar (banco)") else announce(JSONObject(r)) }
+            val info = try { JSONObject(r) } catch (e: Throwable) { JSONObject() }
+            service = info
+            main.post { if (quiet) log("sin anunciar (banco)") else announce(info) }
         }, "airplay-start").start()
     }
 
@@ -153,9 +172,10 @@ object AirPlay {
             regs.add(l)
             try { nm.registerService(si, NsdManager.PROTOCOL_DNS_SD, l) } catch (e: Throwable) { log("anuncio $type: $e") }
         }
-        reg(info.optString("raopName"), "_raop._tcp", info.optJSONObject("raopTxt") ?: JSONObject())
+        val raop = info.optJSONObject("raopTxt")
+        if (raop != null && raop.length() > 0 && info.optString("raopName").isNotBlank()) reg(info.optString("raopName"), "_raop._tcp", raop)
         val ap = info.optJSONObject("airplayTxt")
-        if (mode() == 2 && ap != null && ap.length() > 0) reg(info.optString("airplayName"), "_airplay._tcp", ap)
+        if (mode() != 1 && ap != null && ap.length() > 0) reg(info.optString("airplayName"), "_airplay._tcp", ap)
         lastInfo = info
     }
 
@@ -203,7 +223,7 @@ object AirPlay {
     fun status(): String {
         val k = try { if (running) AirPlayNative.clock() else null } catch (e: Throwable) { null }
         val clock = k?.let { " · cola ${it[3] * 1000 / maxOf(1, it[6])} ms · vacíos ${it[4]} · ajustes ${it[5]} · ${if (it[7] == 1L) "sonando" else "esperando"}" } ?: ""
-        return (if (running) "encendido como \"${name()}\"" else "apagado") + (if (connected.isNotEmpty()) " · conectado $connected" else "") +
+        return (if (running) "encendido como \"${name()}\" · ${engineName()}" else "apagado") + (if (connected.isNotEmpty()) " · conectado $connected" else "") +
             clock + " · puertos PTP $ports" + (if (lastError.isNotEmpty()) " · último error: $lastError" else "")
     }
 }

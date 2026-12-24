@@ -8,6 +8,7 @@ import android.util.Log
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.View
+import com.megarohas.amtv.data.Prefs
 import com.megarohas.amtv.data.Res
 import com.megarohas.amtv.player.NativePlayer
 import org.json.JSONObject
@@ -92,6 +93,34 @@ object TestBench {
                 }
             }.start()
         }
+        // AirPlay 2's three engines: each starts, answers RTSP and advertises its features
+        for (e in 2..4) {
+            at(1000) {
+                Prefs.set("airplayMode", 2); Prefs.set("airplayEngine", e)
+                com.megarohas.amtv.airplay.AirPlay.restart(a)
+            }
+            at(4000) {
+                Thread {
+                    fun ask(req: String): String = try {
+                        java.net.Socket("127.0.0.1", 7000).use { so ->
+                            so.soTimeout = 3000
+                            so.getOutputStream().write(req.toByteArray())
+                            val b = ByteArray(800); val n = so.getInputStream().read(b)
+                            String(b, 0, maxOf(0, n)).replace("\r", "").lines().filter { it.isNotBlank() }.take(4).joinToString(" | ").take(220)
+                        }
+                    } catch (x: Throwable) { "sin respuesta: $x" }
+                    val opt = ask("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: AirPlay/381.13\r\n\r\n")
+                    val inf = ask("GET /info RTSP/1.0\r\nCSeq: 2\r\nUser-Agent: AirPlay/381.13\r\n\r\n")
+                    val ap = com.megarohas.amtv.airplay.AirPlay
+                    val txt = ap.service?.optJSONObject("airplayTxt")
+                    val feats = txt?.optString("features")?.ifBlank { null } ?: txt?.optString("ft") ?: "?"
+                    val raop = ap.service?.optJSONObject("raopTxt")?.length() ?: -1
+                    main.post { state("airplay-motor $e (${ap.engineName(e)}): ${ap.status()} · features=$feats · raop txt=$raop · OPTIONS → $opt · /info → $inf") }
+                }.start()
+            }
+        }
+        at(1000) { Prefs.set("airplayMode", 1); com.megarohas.amtv.airplay.AirPlay.restart(a) }
+        at(2500) {}
         // AirPlay as a source: a sender's song (no sound) shows in Now Playing, found in the catalogue
         at(1500) {
             val ap = com.megarohas.amtv.airplay.AirPlay
