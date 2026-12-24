@@ -108,7 +108,7 @@ object TestBench {
             }
             at(17000) {
                 snap("$tag-nav")
-                state("$tag: al navegar · foco en ${(Tv.cur as? CardItem)?.t1?.text} · tarjetas hechas ${Common.cardsMade} · ${Perf.text.replace('\n', ' ').take(200)}")
+                state("$tag: al navegar · foco en ${(Tv.cur as? CardItem)?.t1?.text} · tarjetas hechas ${Common.cardsMade} · ${Perf.text.replace('\n', ' ').take(200)} · ${Perf.stages}")
                 Tv.back()
             }
         }
