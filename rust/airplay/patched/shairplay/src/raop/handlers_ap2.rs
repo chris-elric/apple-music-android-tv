@@ -829,10 +829,51 @@ fn setup_stream_realtime(
                         ("Audio-Salt", "Audio-Read-Encryption-Key"),
                         ("DataStream-Salt", "DataStream-Output-Encryption-Key"),
                         ("DataStream-Salt", "DataStream-Input-Encryption-Key"),
+                        ("MediaRemote-Salt", "MediaRemote-Read-Encryption-Key"),
+                        ("MediaRemote-Salt", "MediaRemote-Write-Encryption-Key"),
+                        ("Pair-Setup-Encrypt-Salt", "Pair-Setup-Encrypt-Info"),
+                        ("AirPlay-Audio-Salt", "Audio-Write-Encryption-Key"),
+                        ("AirPlay-Audio-Salt", "Audio-Read-Encryption-Key"),
                     ] {
                         let mut k = [0u8; 32];
                         if hkdf::Hkdf::<Sha512>::new(Some(salt.as_bytes()), &secret).expand(info.as_bytes(), &mut k).is_ok() {
                             cands.push((format!("{salt}/{info}"), k));
+                        }
+                    }
+                    // The video-style stream key: SHA-512("AirPlayStreamKey" + streamConnectionID + key)[..32],
+                    // with the raw secret and the control keys as the key.
+                    let ids: Vec<String> = {
+                        let mut v = Vec::new();
+                        if let Some(u) = stream0.get("streamConnectionID").and_then(|x| x.as_unsigned_integer()) {
+                            v.push(u.to_string());
+                            v.push((u as i64).to_string());
+                        }
+                        if let Some(i) = stream0.get("streamConnectionID").and_then(|x| x.as_signed_integer()) {
+                            v.push(i.to_string());
+                            v.push((i as u64).to_string());
+                        }
+                        v.sort();
+                        v.dedup();
+                        v
+                    };
+                    let mut bases: Vec<(String, Vec<u8>)> = vec![("secreto".into(), secret[..32.min(secret.len())].to_vec()), ("secreto 64".into(), secret.clone())];
+                    for (n, info) in [("control-w", "Control-Write-Encryption-Key"), ("control-r", "Control-Read-Encryption-Key")] {
+                        let mut k = [0u8; 32];
+                        if hkdf::Hkdf::<Sha512>::new(Some(b"Control-Salt"), &secret).expand(info.as_bytes(), &mut k).is_ok() {
+                            bases.push((n.into(), k.to_vec()));
+                        }
+                    }
+                    for id in &ids {
+                        for (bn, b) in &bases {
+                            for (label, mut h) in [("AirPlayStreamKey", Sha512::new()), ("AirPlayStreamIV", Sha512::new())] {
+                                h.update(label.as_bytes());
+                                h.update(id.as_bytes());
+                                h.update(b);
+                                let d = h.finalize();
+                                let mut k = [0u8; 32];
+                                k.copy_from_slice(&d[..32]);
+                                cands.push((format!("{label}{id}+{bn}"), k));
+                            }
                         }
                     }
                 }

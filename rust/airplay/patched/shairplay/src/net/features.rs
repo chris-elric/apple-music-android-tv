@@ -145,6 +145,22 @@ pub(crate) fn features_from(flags: &[AirPlayFeature]) -> u64 {
 /// (stream type 96, ALAC) timed by NTP. Set before the server is built.
 pub static REALTIME_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// encore patch: which realtime advertisement to try (iOS 26.5+ sometimes sends no stream key):
+/// 0 = A (as is), 1 = B (no FairPlay bit 14, no redundant audio bit 11, et=0,4),
+/// 2 = C (B plus the PTP bit 41, buffered audio still off).
+pub static RT_VARIANT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// encore patch: the AP2 `et` TXT value for the current advertisement.
+pub fn ap2_et() -> &'static str {
+    if REALTIME_ONLY.load(std::sync::atomic::Ordering::Relaxed)
+        && RT_VARIANT.load(std::sync::atomic::Ordering::Relaxed) >= 1
+    {
+        "0,4"
+    } else {
+        "0,3,5"
+    }
+}
+
 pub fn receiver_features() -> u64 {
     receiver_features_for_pairing(false)
 }
@@ -222,8 +238,15 @@ pub(crate) fn receiver_features_for_pairing(requires_pin_pairing: bool) -> u64 {
 
         let mut features = features_from(&bits);
         if REALTIME_ONLY.load(std::sync::atomic::Ordering::Relaxed) {
+            let variant = RT_VARIANT.load(std::sync::atomic::Ordering::Relaxed);
             features &= !(1u64 << (SupportsBufferedAudio as u8));
-            features &= !(1u64 << (SupportsPtp as u8));
+            if variant < 2 {
+                features &= !(1u64 << (SupportsPtp as u8));
+            }
+            if variant >= 1 {
+                features &= !(1u64 << (Authentication4 as u8));
+                features &= !(1u64 << (AudioRedundant as u8));
+            }
         }
         if requires_pin_pairing {
             features &= !(1u64 << (SupportsTransientPairing as u8));

@@ -641,7 +641,9 @@ fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16, mode: i32, store_dir: 
     }
     // The library's own mDNS is skipped when CI is set: the app announces the service with NsdManager.
     std::env::set_var("CI", "1");
-    shairplay::net::features::REALTIME_ONLY.store(mode == 4, Ordering::Relaxed);
+    // 4, 5, 6 = realtime with advertisement A, B, C (see shairplay::net::features::RT_VARIANT)
+    shairplay::net::features::REALTIME_ONLY.store((4..=6).contains(&mode), Ordering::Relaxed);
+    shairplay::net::features::RT_VARIANT.store(if (4..=6).contains(&mode) { (mode - 4) as u8 } else { 0 }, Ordering::Relaxed);
     let mut builder = RaopServer::builder()
         .name(name)
         .hwaddr(hwaddr)

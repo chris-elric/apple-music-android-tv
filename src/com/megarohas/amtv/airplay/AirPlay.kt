@@ -109,12 +109,17 @@ object AirPlay {
     fun name(): String = Prefs.str("airplayName").ifBlank { "encore" }
     /** The engine: 1 AirPlay 1 (lossless ALAC); with AirPlay 2 chosen, the engine picked under it —
      *  2 buffered (shairplay), 3 buffered without a clock (openairplay2), 4 realtime with NTP (shairplay, patched). */
-    fun mode(): Int = if (Prefs.int("airplayMode") == 2) Prefs.int("airplayEngine").let { if (it in 2..4) it else 2 } else 1
+    fun mode(): Int = if (Prefs.int("airplayMode") == 2) Prefs.int("airplayEngine").let { if (it in 2..6) it else 2 } else 1
+
+    /** Realtime (stream type 96) engines: 4, 5, 6 = advertisement A, B, C. */
+    fun realtime(m: Int = mode()) = m in 4..6
 
     fun engineName(m: Int = mode()): String = when (m) {
         2 -> "Búfer (shairplay)"
         3 -> "Búfer sin reloj (openairplay2)"
-        4 -> "Tiempo real con NTP"
+        4 -> "Tiempo real con NTP · A"
+        5 -> "Tiempo real · B (sin FairPlay)"
+        6 -> "Tiempo real · C (B + PTP)"
         else -> "AirPlay 1"
     }
 

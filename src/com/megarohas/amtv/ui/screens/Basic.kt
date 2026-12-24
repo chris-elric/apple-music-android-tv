@@ -174,8 +174,8 @@ object Basic {
         // AirPlay 2's three engines, to compare on the TV (shown only with AirPlay 2 chosen)
         val engine = SetRow("Motor de AirPlay 2", { ap.engineName() + "  ‹ ›" })
         val flipEngine: (Int) -> Unit = { d ->
-            val cur = Prefs.int("airplayEngine").let { if (it in 2..4) it else 2 }
-            Prefs.set("airplayEngine", (cur - 2 + d + 3) % 3 + 2); engine.sync()
+            val cur = Prefs.int("airplayEngine").let { if (it in 2..6) it else 2 }
+            Prefs.set("airplayEngine", (cur - 2 + d + 5) % 5 + 2); engine.sync()
             if (Prefs.bool("airplay")) ap.restart(Tv.act)
         }
         engine.onOk = { flipEngine(1) }

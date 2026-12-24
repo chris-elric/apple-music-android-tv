@@ -136,7 +136,7 @@ object AirPlaySource : Playback.External {
 
     /** Seconds the sender sends ahead of the moment it reports: AirPlay 1 about two; AirPlay 2 realtime about half
      *  (its shorter latency); the buffered engines report what was really handed to the output, so none. */
-    private fun senderLatency(): Double = when (AirPlay.mode()) { 1 -> 2.0; 4 -> 0.5; else -> 0.0 }
+    private fun senderLatency(): Double = when { AirPlay.mode() == 1 -> 2.0; AirPlay.realtime() -> 0.5; else -> 0.0 }
 
     private fun mark() {
         val p = AirPlay.progress ?: return
