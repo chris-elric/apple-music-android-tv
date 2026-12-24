@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 path = "src/lib.rs"
 
 [dependencies]
-shairplay = { version = "=0.13.0", default-features = false, features = ["ap2"] }
+shairplay = { version = "=0.13.0", default-features = false, features = ["ap2", "fairplay"] }
 jni = { version = "0.21", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
 log = "0.4"
@@ -35,3 +35,5 @@ panic = "unwind"
 # an AirPlay 2 mode that advertises realtime audio only and answers NTP timing ("Tiempo real con NTP").
 [patch.crates-io]
 shairplay = { path = "patched/shairplay" }
+# openairplay2 with encore's patch (MIT; patched/openairplay2/ENCORE-PATCH.md): sockets bind where IPv6 link-local works.
+openairplay2 = { path = "patched/openairplay2" }
