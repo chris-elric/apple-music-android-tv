@@ -6,3 +6,4 @@ local.mk
 libs/
 rust/target/
 rust/out/
+rust/target-airplay/

@@ -48,6 +48,10 @@ RUST_ABIS := arm64-v8a:aarch64-linux-android:aarch64-linux-android29-clang \
              x86_64:x86_64-linux-android:x86_64-linux-android29-clang \
              x86:i686-linux-android:i686-linux-android29-clang
 
+AIRPLAY_ABIS := arm64-v8a:aarch64-linux-android:aarch64-linux-android29-clang \
+                armeabi-v7a:armv7-linux-androideabi:armv7a-linux-androideabi29-clang \
+                x86_64:x86_64-linux-android:x86_64-linux-android29-clang
+
 MEDIA3_VER := 1.5.1
 LIBS_DIR   := libs
 DEPS_DIR   := $(LIBS_DIR)/extracted
@@ -98,6 +102,14 @@ rust/out/.done: $(RUST_SRC)
 	  env "$$var=$(NDK_BIN)/$$cc" cargo build --release --target $$triple \
 	    --manifest-path rust/encore-jni/Cargo.toml --target-dir rust/target; \
 	  mkdir -p rust/out/$$abi && cp rust/target/$$triple/release/libencore.so rust/out/$$abi/; \
+	done
+	# libairplay.so (the AirPlay receiver; LGPL parts kept in their own library) for the ABIs TVs and the bench use.
+	set -e; for spec in $(AIRPLAY_ABIS); do \
+	  abi=$${spec%%:*}; rest=$${spec#*:}; triple=$${rest%%:*}; cc=$${rest#*:}; \
+	  var=CARGO_TARGET_$$(echo $$triple | tr a-z- A-Z_)_LINKER; \
+	  env "$$var=$(NDK_BIN)/$$cc" cargo build --release --target $$triple \
+	    --manifest-path rust/airplay/Cargo.toml --target-dir rust/target-airplay; \
+	  mkdir -p rust/out/$$abi && cp rust/target-airplay/$$triple/release/libairplay.so rust/out/$$abi/; \
 	done
 	touch $@
 

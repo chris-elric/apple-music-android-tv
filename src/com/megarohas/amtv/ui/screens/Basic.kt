@@ -181,6 +181,12 @@ object Basic {
                 for (x in l.ifEmpty { empty() }) body.addView(label(x, 13f, 400, Theme.white(.85f), 6).apply { setPadding(0, dp(4), 0, dp(4)) })
                 Tv.sheet(com.megarohas.amtv.ui.SheetView(t("Диагностика обложек"), "encore", null, body))
             }
+            item("Diagnóstico de AirPlay", "Estado del receptor y sus últimos pasos") {
+                val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
+                val lines = listOf(com.megarohas.amtv.airplay.AirPlay.status()) + com.megarohas.amtv.ui.Timeline.list.filter { it.contains("airplay:") }.takeLast(24)
+                for (x in lines) body.addView(label(x, 13f, 400, Theme.white(.85f), 6).apply { setPadding(0, dp(4), 0, dp(4)) })
+                Tv.sheet(com.megarohas.amtv.ui.SheetView("Diagnóstico de AirPlay", "encore", null, body))
+            }
             item("Último cierre de la app", "El informe completo del último cierre inesperado") {
                 val txt = com.megarohas.amtv.CrashLog.full(Tv.act) ?: "Sin cierres registrados"
                 val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }

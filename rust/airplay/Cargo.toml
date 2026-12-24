@@ -14,9 +14,11 @@ path = "src/lib.rs"
 [dependencies]
 shairplay = { version = "=0.13.0", default-features = false }
 jni = { version = "0.21", default-features = false }
-ndk = { version = "0.9", features = ["audio", "api-level-26"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
 log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", features = ["audio", "api-level-26"] }
 android_logger = "0.14"
 
 [profile.release]

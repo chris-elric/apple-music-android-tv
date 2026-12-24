@@ -1,0 +1,195 @@
+package com.megarohas.amtv.airplay
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Handler
+import android.os.Looper
+import com.megarohas.amtv.data.Prefs
+import com.megarohas.amtv.ui.Timeline
+import org.json.JSONObject
+
+/**
+ * The AirPlay receiver as the app sees it: starts libairplay, announces it on the network with Android's own
+ * mDNS (NsdManager — more dependable on a TV than a second responder of our own), holds the Wi-Fi multicast and
+ * low-latency locks while on, and keeps what the sender says (track, cover, progress, volume) for the screens.
+ *
+ * Network announcements are made again when the Wi-Fi comes back from standby (the TV asleep made the iPhone lose
+ * the receiver until the app was restarted, in other receivers).
+ */
+object AirPlay {
+    @Volatile var running = false
+        private set
+    @Volatile var lastError = ""
+        private set
+    @Volatile var ports = ""
+        private set
+
+    /** What the sender is playing (null between sessions). */
+    class Track(val title: String, val artist: String, val album: String, val durationMs: Long)
+    @Volatile var track: Track? = null
+        private set
+    @Volatile var art: ByteArray? = null
+        private set
+    @Volatile var connected = ""
+        private set
+    @Volatile var sessionRate = 0
+        private set
+    /** Last progress: (start, current, end) RTP and the frames played when it came. */
+    @Volatile var progress: LongArray? = null
+        private set
+    @Volatile var volumeDb = 0f
+        private set
+
+    /** Called on the main thread on every change (the screens redraw from the fields above). */
+    var onChange: ((String) -> Unit)? = null
+
+    private val main = Handler(Looper.getMainLooper())
+    private var nsd: NsdManager? = null
+    private var regs = ArrayList<NsdManager.RegistrationListener>()
+    private var multicast: WifiManager.MulticastLock? = null
+    private var lowLatency: WifiManager.WifiLock? = null
+    private var ctx: Context? = null
+
+    fun log(m: String) { main.post { Timeline.add("airplay: $m") } }
+
+    private val listener = object : AirPlayNative.Listener {
+        override fun onEvent(kind: String, a: String, b: String, c: String, n1: Long, n2: Long, n3: Long) {
+            when (kind) {
+                "session" -> {
+                    sessionRate = n1.toInt(); log("sesión de audio ${n1} Hz, $n2 canales")
+                    main.post { try { com.megarohas.amtv.ui.Playback.pause() } catch (e: Throwable) {} }   // one sound at a time
+                }
+                "meta" -> { track = Track(a, b, c, n1); log("pista: $a — $b ($c)") }
+                "progress" -> progress = longArrayOf(n1, n2, n3, c.toLongOrNull() ?: 0L)
+                "volume" -> { volumeDb = n1 / 100f }
+                "flush" -> {}
+                "remote" -> log("control remoto disponible ($n1 órdenes)")
+                "connected" -> { connected = a; log("conectado: $a"); wifiLowLatency(true) }
+                "disconnected" -> {
+                    log("desconectado: $a"); connected = ""; track = null; art = null; progress = null; sessionRate = 0
+                    wifiLowLatency(false)
+                }
+                "error" -> { lastError = a; log("error: $a") }
+            }
+            main.post { onChange?.invoke(kind) }
+        }
+
+        override fun onArt(bytes: ByteArray) { art = bytes; main.post { onChange?.invoke("art") } }
+    }
+
+    /** A stable 6-byte hardware address for this TV (the iPhone treats a new one as a new device). */
+    private fun hwaddr(): ByteArray {
+        var s = Prefs.str("airplayHw")
+        if (s.length != 12) {
+            val r = java.security.SecureRandom()
+            val b = ByteArray(6).also { r.nextBytes(it) }
+            b[0] = ((b[0].toInt() and 0xFE) or 0x02).toByte()             // locally administered, unicast
+            s = b.joinToString("") { "%02X".format(it) }
+            Prefs.set("airplayHw", s)
+        }
+        return ByteArray(6) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }
+
+    fun name(): String = Prefs.str("airplayName").ifBlank { "encore" }
+
+    fun start(c: Context) {
+        ctx = c.applicationContext
+        if (running) return
+        if (!AirPlayNative.loaded) { lastError = "libairplay no cargó"; log(lastError); return }
+        Thread({
+            ports = try { AirPlayNative.probePorts() } catch (e: Throwable) { "?" }
+            log("puertos PTP: $ports")
+            val r = try { AirPlayNative.start(name(), hwaddr(), 7000, listener) } catch (e: Throwable) { "error: $e" }
+            if (r.startsWith("error")) { lastError = r; log(r); return@Thread }
+            running = true
+            log("receptor en marcha")
+            watchNetwork()
+            main.post { announce(JSONObject(r)) }
+        }, "airplay-start").start()
+    }
+
+    fun stop() {
+        if (!running) return
+        running = false
+        unannounce()
+        Thread({ try { AirPlayNative.stop() } catch (e: Throwable) {}; log("receptor detenido") }, "airplay-stop").start()
+        wifiLowLatency(false)
+    }
+
+    // --- mDNS through NsdManager -----------------------------------------------------------------------------
+
+    private fun announce(info: JSONObject) {
+        val c = ctx ?: return
+        unannounce()
+        val wifi = c.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        multicast = wifi?.createMulticastLock("encore-airplay")?.apply { setReferenceCounted(false); acquire() }
+        val nm = c.getSystemService(Context.NSD_SERVICE) as NsdManager
+        nsd = nm
+        fun reg(name: String, type: String, txt: JSONObject) {
+            val si = NsdServiceInfo().apply {
+                serviceName = name; serviceType = type; port = info.optInt("port", 7000)
+                for (k in txt.keys()) setAttribute(k, txt.optString(k))
+            }
+            val l = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(s: NsdServiceInfo) = log("anunciado ${s.serviceName} ($type)")
+                override fun onRegistrationFailed(s: NsdServiceInfo, e: Int) { lastError = "anuncio $type falló ($e)"; log(lastError) }
+                override fun onServiceUnregistered(s: NsdServiceInfo) {}
+                override fun onUnregistrationFailed(s: NsdServiceInfo, e: Int) {}
+            }
+            regs.add(l)
+            try { nm.registerService(si, NsdManager.PROTOCOL_DNS_SD, l) } catch (e: Throwable) { log("anuncio $type: $e") }
+        }
+        reg(info.optString("raopName"), "_raop._tcp", info.optJSONObject("raopTxt") ?: JSONObject())
+        lastInfo = info
+    }
+
+    private var lastInfo: JSONObject? = null
+
+    private fun unannounce() {
+        val nm = nsd
+        for (l in regs) try { nm?.unregisterService(l) } catch (e: Throwable) {}
+        regs.clear()
+        try { multicast?.release() } catch (e: Throwable) {}
+        multicast = null
+    }
+
+    /** The network came back (standby, Wi-Fi reconnect): the announcement again, so senders find the TV. */
+    fun networkBack() {
+        val info = lastInfo ?: return
+        if (running) main.post { announce(info) }
+    }
+
+    private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
+    private fun watchNetwork() {
+        val c = ctx ?: return
+        if (netCb != null) return
+        val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            var seen = false
+            override fun onAvailable(network: android.net.Network) { if (seen) { log("red de vuelta: anuncio otra vez"); networkBack() }; seen = true }
+        }
+        netCb = cb
+        try { cm.registerDefaultNetworkCallback(cb) } catch (e: Throwable) {}
+    }
+
+    private fun wifiLowLatency(on: Boolean) {
+        val c = ctx ?: return
+        try {
+            if (on && lowLatency == null) {
+                val wifi = c.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val mode = if (android.os.Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                lowLatency = wifi.createWifiLock(mode, "encore-airplay-ll").apply { setReferenceCounted(false); acquire() }
+            } else if (!on) { lowLatency?.release(); lowLatency = null }
+        } catch (e: Throwable) {}
+    }
+
+    /** One line for the diagnostics. */
+    fun status(): String {
+        val k = try { if (running) AirPlayNative.clock() else null } catch (e: Throwable) { null }
+        val clock = k?.let { " · cola ${it[3] * 1000 / maxOf(1, it[6])} ms · vacíos ${it[4]} · ajustes ${it[5]} · ${if (it[7] == 1L) "sonando" else "esperando"}" } ?: ""
+        return (if (running) "encendido como \"${name()}\"" else "apagado") + (if (connected.isNotEmpty()) " · conectado $connected" else "") +
+            clock + " · puertos PTP $ports" + (if (lastError.isNotEmpty()) " · último error: $lastError" else "")
+    }
+}
