@@ -771,6 +771,50 @@ fn setup_stream_realtime(
                 "Legacy ALAC (AES-CBC via ekey)"
             );
 
+            // No `ekey` and no `shk`: the payload is plain or ChaCha20-Poly1305 with a key from the pairing;
+            // the buffer tries these on the first packets (the Poly1305 tag says which, if any, is right).
+            {
+                use sha2::{Digest, Sha512};
+                let mut cands: Vec<(String, [u8; 32])> = Vec::new();
+                if let Some(secret) = conn.ap2_shared_secret.clone() {
+                    let mut push = |name: &str, b: &[u8]| {
+                        if b.len() >= 32 {
+                            let mut k = [0u8; 32];
+                            k.copy_from_slice(&b[..32]);
+                            cands.push((name.to_string(), k));
+                        }
+                    };
+                    push("secreto", &secret);
+                    if secret.len() >= 64 {
+                        push("secreto 2ª mitad", &secret[32..]);
+                    }
+                    push("SHA-512 del secreto", &Sha512::digest(&secret));
+                    for (salt, info) in [
+                        ("Control-Salt", "Control-Write-Encryption-Key"),
+                        ("Control-Salt", "Control-Read-Encryption-Key"),
+                        ("Events-Salt", "Events-Write-Encryption-Key"),
+                        ("Events-Salt", "Events-Read-Encryption-Key"),
+                        ("Audio-Salt", "Audio-Write-Encryption-Key"),
+                        ("Audio-Salt", "Audio-Read-Encryption-Key"),
+                        ("DataStream-Salt", "DataStream-Output-Encryption-Key"),
+                        ("DataStream-Salt", "DataStream-Input-Encryption-Key"),
+                    ] {
+                        let mut k = [0u8; 32];
+                        if hkdf::Hkdf::<Sha512>::new(Some(salt.as_bytes()), &secret).expand(info.as_bytes(), &mut k).is_ok() {
+                            cands.push((format!("{salt}/{info}"), k));
+                        }
+                    }
+                }
+                crate::net::server::net_hook(&format!(
+                    "tiempo real sin clave propia (ekey {}, shk no) · secreto del emparejamiento: {} · {} claves a probar",
+                    if conn.ekey.is_some() { "sí" } else { "no" },
+                    conn.ap2_shared_secret.as_ref().map(|s| format!("{} bytes", s.len())).unwrap_or_else(|| "no".into()),
+                    cands.len()
+                ));
+                if let Ok(mut g) = crate::raop::buffer::CHACHA_CANDIDATES.lock() {
+                    *g = cands;
+                }
+            }
             let aes_key = conn.ekey.unwrap_or([0u8; 16]);
             let aes_iv = conn.eiv.unwrap_or([0u8; 16]);
             let fmtp = format!("96 {spf} 0 16 40 10 14 2 255 0 0 {sr}");

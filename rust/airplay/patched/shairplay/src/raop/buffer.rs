@@ -41,6 +41,39 @@ fn looks_like_alac(b: &[u8]) -> bool {
     b.len() >= 2 && (b[0] == 0x20 || b[0] == 0x00) && b[1] & 0xF0 == 0
 }
 
+/// encore patch: ChaCha20-Poly1305 keys to try on an AP2 realtime stream that came with no key of its own
+/// (no `ekey`, no `shk`): derived from the pairing secret. The Poly1305 tag tells for sure which one is right.
+pub(crate) static CHACHA_CANDIDATES: std::sync::Mutex<Vec<(String, [u8; 32])>> = std::sync::Mutex::new(Vec::new());
+
+/// How the stream's payload is protected, once the first packets told.
+#[derive(Clone)]
+enum Protect {
+    Undecided(u8),
+    Aes,
+    Plain,
+    #[cfg(feature = "ap2")]
+    ChaCha([u8; 32], bool),
+}
+
+#[cfg(feature = "ap2")]
+fn chacha_open(key: &[u8; 32], with_aad: bool, packet: &[u8]) -> Option<Vec<u8>> {
+    use chacha20poly1305::{ChaCha20Poly1305, KeyInit, Nonce, aead::Aead, aead::Payload};
+    let n = packet.len();
+    if n <= 12 + 8 + 16 {
+        return None;
+    }
+    let mut nonce = [0u8; 12];
+    nonce[4..].copy_from_slice(&packet[n - 8..]);
+    let aad: &[u8] = if with_aad { &packet[4..12] } else { &[] };
+    ChaCha20Poly1305::new(key.into())
+        .decrypt(Nonce::from_slice(&nonce), Payload { msg: &packet[12..n - 8], aad })
+        .ok()
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+}
+
 fn cbc(key: &[u8; 16], iv: &[u8; 16], payload: &[u8], encrypted_len: usize) -> Vec<u8> {
     let decryptor = Aes128CbcDec::new(key.into(), iv.into());
     let mut buf = payload.to_vec();
@@ -227,8 +260,7 @@ pub struct RaopBuffer {
     /// Number of f32 samples to emit when substituting silence for a lost frame.
     /// Constant for ALAC (fixed frame size); tracks the last real frame for PCM.
     silence_samples: usize,
-    /// encore patch: the key was checked against the first packet.
-    key_checked: bool,
+    protect: Protect,
 }
 
 impl RaopBuffer {
@@ -307,7 +339,7 @@ impl RaopBuffer {
             entries,
             frame_capacity,
             silence_samples,
-            key_checked: false,
+            protect: Protect::Undecided(0),
         })
     }
 
@@ -323,6 +355,79 @@ impl RaopBuffer {
                 sample_rate: config.sample_rate,
             },
         }
+    }
+
+    /// encore patch: whether this ALAC payload decodes to a whole frame.
+    fn alac_decodes(&mut self, frame: &[u8]) -> bool {
+        let want = self.frame_capacity * 2;
+        match &mut self.codec {
+            Codec::Alac { decoder, .. } => {
+                if !looks_like_alac(frame) {
+                    return false;
+                }
+                let mut out = vec![0u8; want];
+                let n = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decoder.decode_frame(frame, &mut out)))
+                    .unwrap_or(0);
+                n > 0
+            }
+            Codec::Pcm { .. } => true,
+        }
+    }
+
+    /// encore patch: find out from the first packets how the payload is protected (the AES key from the
+    /// session, plain, ChaCha20-Poly1305 with a key from the pairing, or the other FairPlay key) and say it.
+    fn decide_protection(&mut self, data: &[u8], tries: u8) {
+        let payload = &data[12..];
+        let enc = (payload.len() / 16) * 16;
+        let say = |s: String| crate::net::server::net_hook(&s);
+        if let Some(aes) = self.aes
+            && enc > 0
+            && self.alac_decodes(&cbc(&aes.key, &aes.iv, payload, enc))
+        {
+            say("audio: descifrado con la clave de la sesión (AES)".into());
+            self.protect = Protect::Aes;
+            return;
+        }
+        if self.alac_decodes(payload) {
+            say("audio: llega sin cifrar".into());
+            self.protect = Protect::Plain;
+            return;
+        }
+        #[cfg(feature = "ap2")]
+        {
+            let cands = CHACHA_CANDIDATES.lock().map(|g| g.clone()).unwrap_or_default();
+            for (name, key) in &cands {
+                for with_aad in [true, false] {
+                    if chacha_open(key, with_aad, data).is_some() {
+                        say(format!("audio: ChaCha con la clave «{name}»{}", if with_aad { "" } else { " (sin AAD)" }));
+                        self.protect = Protect::ChaCha(*key, with_aad);
+                        return;
+                    }
+                }
+            }
+        }
+        if let (Some(aes), Some(k)) = (self.aes, ALT_KEY.lock().ok().and_then(|g| *g))
+            && enc > 0
+            && self.alac_decodes(&cbc(&k, &aes.iv, payload, enc))
+        {
+            say("audio: descifrado con la otra clave de FairPlay".into());
+            if let Some(a) = self.aes.as_mut() {
+                a.key = k;
+            }
+            self.protect = Protect::Aes;
+            return;
+        }
+        let n = data.len();
+        say(format!(
+            "audio sin descifrar (intento {}): {} bytes · cabecera {} · inicio {} · cola {} · {} claves ChaCha probadas",
+            tries + 1,
+            n,
+            hex(&data[..12]),
+            hex(&payload[..payload.len().min(8)]),
+            hex(&data[n.saturating_sub(8)..]),
+            CHACHA_CANDIDATES.lock().map(|g| g.len()).unwrap_or(0)
+        ));
+        self.protect = if tries >= 4 { Protect::Aes } else { Protect::Undecided(tries + 1) };
     }
 
     /// Queue an RTP packet: decrypt, decode (ALAC or L16), store f32 in buffer.
@@ -373,37 +478,21 @@ impl RaopBuffer {
 
         // Unencrypted sessions borrow the payload directly. Encrypted sessions
         // allocate only when at least one complete AES block is present.
-        let packet_buf: Cow<[u8]> = if let (Some(aes), true) = (self.aes, encrypted_len > 0) {
-            let mut buf = cbc(&aes.key, &aes.iv, payload, encrypted_len);
-            if !self.key_checked {
-                self.key_checked = true;
-                let alt = ALT_KEY.lock().ok().and_then(|g| *g);
-                let first_ok = looks_like_alac(&buf);
-                let mut note = format!(
-                    "primer paquete descifrado: {:02x} {:02x} {:02x} {:02x} · {}",
-                    buf.first().copied().unwrap_or(0),
-                    buf.get(1).copied().unwrap_or(0),
-                    buf.get(2).copied().unwrap_or(0),
-                    buf.get(3).copied().unwrap_or(0),
-                    if first_ok { "clave correcta" } else { "no parece ALAC" }
-                );
-                if !first_ok && let Some(k) = alt {
-                    let b2 = cbc(&k, &aes.iv, payload, encrypted_len);
-                    if looks_like_alac(&b2) {
-                        note.push_str(" · la otra clave sí: se usa esa");
-                        if let Some(a) = self.aes.as_mut() {
-                            a.key = k;
-                        }
-                        buf = b2;
-                    } else {
-                        note.push_str(&format!(" · la otra clave tampoco ({:02x} {:02x})", b2[0], b2.get(1).copied().unwrap_or(0)));
-                    }
-                }
-                crate::net::server::net_hook(&note);
-            }
-            Cow::Owned(buf)
-        } else {
-            Cow::Borrowed(payload)
+        if let Protect::Undecided(tries) = self.protect.clone() {
+            self.decide_protection(data, tries);
+        }
+        let packet_buf: Cow<[u8]> = match self.protect.clone() {
+            Protect::Plain => Cow::Borrowed(payload),
+            #[cfg(feature = "ap2")]
+            Protect::ChaCha(key, with_aad) => match chacha_open(&key, with_aad, data) {
+                Some(p) => Cow::Owned(p),
+                None => return 0,
+            },
+            Protect::Undecided(_) => return 0,
+            _ => match (self.aes, encrypted_len > 0) {
+                (Some(aes), true) => Cow::Owned(cbc(&aes.key, &aes.iv, payload, encrypted_len)),
+                _ => Cow::Borrowed(payload),
+            },
         };
 
         // Decode into the slot's f32 buffer.
