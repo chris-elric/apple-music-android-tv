@@ -23,6 +23,31 @@ permissions:
   contents: write
 
 jobs:
+  vendor-airplay:
+    # The AirPlay receiver's crates, fetched here (the development box has no crates.io) and published so the code
+    # can be read and checked against the exact sources.
+    name: Vendor AirPlay crates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: cargo vendor
+        run: |
+          set -e
+          cd rust/airplay
+          cargo generate-lockfile
+          cargo vendor --versioned-dirs ../vendor-airplay > ../vendor-config.toml
+          cd ..
+          tar czf "$RUNNER_TEMP/vendor-airplay.tar.gz" vendor-airplay vendor-config.toml airplay/Cargo.lock
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete vendor-airplay --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create vendor-airplay "$RUNNER_TEMP/vendor-airplay.tar.gz" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "AirPlay crates (vendored)" --notes "cargo vendor of rust/airplay"
+
   build-debug-apk:
     name: Build and verify debug APK
     runs-on: ubuntu-latest

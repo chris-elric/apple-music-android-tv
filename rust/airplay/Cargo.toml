@@ -1,0 +1,27 @@
+[package]
+name = "encore-airplay"
+version = "0.1.0"
+edition = "2021"
+description = "AirPlay receiver of encore (libairplay.so): shairplay-rust (LGPL-3.0, kept in its own shared library) and openairplay2 (MIT)"
+license = "LGPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "airplay"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+shairplay = { version = "=0.13.0", default-features = false }
+jni = { version = "0.21", default-features = false }
+ndk = { version = "0.9", features = ["audio", "api-level-26"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
+log = "0.4"
+android_logger = "0.14"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"
