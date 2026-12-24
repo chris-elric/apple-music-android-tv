@@ -20,7 +20,82 @@ use std::sync::{Arc, Mutex};
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jint, jlongArray, jstring, JNI_FALSE, JNI_TRUE};
 use jni::{JNIEnv, JavaVM};
-use shairplay::{AudioFormat, AudioHandler, AudioSession, RaopServer, RemoteCommand, RemoteControl, TrackMetadata};
+use shairplay::{AirPlayMode, AudioFormat, AudioHandler, AudioSession, PairingStore, RaopServer, RemoteCommand, RemoteControl, TrackMetadata};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pairing keys kept on disk: an iPhone paired once (AirPlay 2) is recognised after a restart, not paired anew.
+
+struct FilePairingStore {
+    dir: std::path::PathBuf,
+    keys: Mutex<std::collections::HashMap<String, [u8; 32]>>,
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex32(s: &str) -> Option<[u8; 32]> {
+    if s.len() != 64 {
+        return None;
+    }
+    let mut o = [0u8; 32];
+    for i in 0..32 {
+        o[i] = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(o)
+}
+
+impl FilePairingStore {
+    fn new(dir: &str) -> Self {
+        let dir = std::path::PathBuf::from(dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let mut keys = std::collections::HashMap::new();
+        if let Ok(t) = std::fs::read_to_string(dir.join("pairings.txt")) {
+            for line in t.lines() {
+                if let Some((id, k)) = line.split_once(' ') {
+                    if let Some(k) = unhex32(k.trim()) {
+                        keys.insert(id.to_string(), k);
+                    }
+                }
+            }
+        }
+        FilePairingStore { dir, keys: Mutex::new(keys) }
+    }
+    fn save(&self, keys: &std::collections::HashMap<String, [u8; 32]>) {
+        let t: String = keys.iter().map(|(id, k)| format!("{id} {}\n", hex(k))).collect();
+        let tmp = self.dir.join("pairings.tmp");
+        if std::fs::write(&tmp, t).is_ok() {
+            let _ = std::fs::rename(tmp, self.dir.join("pairings.txt"));
+        }
+    }
+}
+
+impl PairingStore for FilePairingStore {
+    fn get(&self, device_id: &str) -> Option<[u8; 32]> {
+        self.keys.lock().ok()?.get(device_id).copied()
+    }
+    fn put(&self, device_id: &str, public_key: [u8; 32]) {
+        if let Ok(mut k) = self.keys.lock() {
+            k.insert(device_id.to_string(), public_key);
+            self.save(&k);
+        }
+    }
+    fn remove(&self, device_id: &str) {
+        if let Ok(mut k) = self.keys.lock() {
+            k.remove(device_id);
+            self.save(&k);
+        }
+    }
+    fn has_any_pairing(&self) -> bool {
+        self.keys.lock().map(|k| !k.is_empty()).unwrap_or(false)
+    }
+    fn load_identity(&self) -> Option<[u8; 32]> {
+        std::fs::read_to_string(self.dir.join("identity.txt")).ok().and_then(|t| unhex32(t.trim()))
+    }
+    fn save_identity(&self, seed: [u8; 32]) {
+        let _ = std::fs::write(self.dir.join("identity.txt"), hex(&seed));
+    }
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Events to Kotlin
@@ -399,7 +474,9 @@ impl AudioSession for Session {
     }
 }
 
-fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16) -> Result<String, String> {
+/// `mode` 1 = AirPlay 1 (classic, lossless ALAC), 2 = AirPlay 2 (buffered; its PTP clock only "heard" when the
+/// ports can be opened — without them the sender waits a little longer before it starts, then plays).
+fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16, mode: i32, store_dir: &str) -> Result<String, String> {
     stop_receiver();
     // The library's own mDNS is skipped when CI is set: the app announces the service with NsdManager.
     std::env::set_var("CI", "1");
@@ -414,6 +491,8 @@ fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16) -> Result<String, Stri
         .hwaddr(hwaddr)
         .port(port)
         .max_clients(4)
+        .mode(if mode == 2 { AirPlayMode::AirPlay2 } else { AirPlayMode::AirPlay1 })
+        .pairing_store(Arc::new(FilePairingStore::new(store_dir)))
         .build(Arc::new(Handler))
         .map_err(|e| e.to_string())?;
     rt.block_on(server.start()).map_err(|e| e.to_string())?;
@@ -494,18 +573,21 @@ pub extern "system" fn Java_com_megarohas_amtv_airplay_AirPlayNative_start<'l>(
     name: JString<'l>,
     hwaddr: JByteArray<'l>,
     port: jint,
+    mode: jint,
+    store_dir: JString<'l>,
     listener_obj: JObject<'l>,
 ) -> jstring {
     let r = guard(String::from("error: no arrancó"), || {
         let name: String = env.get_string(&name).ok()?.into();
         let hw = env.convert_byte_array(&hwaddr).ok()?;
+        let dir: String = env.get_string(&store_dir).ok()?.into();
         let vm = env.get_java_vm().ok()?;
         let obj = env.new_global_ref(&listener_obj).ok()?;
         if let Ok(mut g) = GLOBAL.lock() {
             let shared = g.as_ref().map(|x| x.shared.clone()).unwrap_or_else(|| Arc::new(Shared::new()));
             *g = Some(Global { listener: Some(Arc::new(Listener { vm, obj })), shared, out: None, remote: None });
         }
-        Some(match start_receiver(&name, hw, port.clamp(1024, 65535) as u16) {
+        Some(match start_receiver(&name, hw, port.clamp(1024, 65535) as u16, mode, &dir) {
             Ok(j) => j,
             Err(e) => format!("error: {e}"),
         })

@@ -93,6 +93,13 @@ object AirPlay {
     }
 
     fun name(): String = Prefs.str("airplayName").ifBlank { "encore" }
+    /** 1 AirPlay 1 (lossless ALAC), 2 AirPlay 2 (buffered AAC). */
+    fun mode(): Int = if (Prefs.int("airplayMode") == 2) 2 else 1
+
+    /** Started again with the settings as they are now (mode or name changed). */
+    fun restart(c: Context) {
+        if (running) { stop(); main.postDelayed({ start(c) }, 900) } else if (Prefs.bool("airplay")) start(c)
+    }
 
     fun start(c: Context) {
         ctx = c.applicationContext
@@ -101,7 +108,8 @@ object AirPlay {
         Thread({
             ports = try { AirPlayNative.probePorts() } catch (e: Throwable) { "?" }
             log("puertos PTP: $ports")
-            val r = try { AirPlayNative.start(name(), hwaddr(), 7000, listener) } catch (e: Throwable) { "error: $e" }
+            val dir = java.io.File(c.filesDir, "airplay").path
+            val r = try { AirPlayNative.start(name(), hwaddr(), 7000, mode(), dir, listener) } catch (e: Throwable) { "error: $e" }
             if (r.startsWith("error")) { lastError = r; log(r); return@Thread }
             running = true
             log("receptor en marcha")
@@ -142,6 +150,8 @@ object AirPlay {
             try { nm.registerService(si, NsdManager.PROTOCOL_DNS_SD, l) } catch (e: Throwable) { log("anuncio $type: $e") }
         }
         reg(info.optString("raopName"), "_raop._tcp", info.optJSONObject("raopTxt") ?: JSONObject())
+        val ap = info.optJSONObject("airplayTxt")
+        if (mode() == 2 && ap != null && ap.length() > 0) reg(info.optString("airplayName"), "_airplay._tcp", ap)
         lastInfo = info
     }
 

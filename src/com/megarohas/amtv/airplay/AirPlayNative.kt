@@ -15,7 +15,8 @@ object AirPlayNative {
     /** Whether the library could be loaded (it is an optional part: without it there is no receiver). */
     val loaded: Boolean by lazy { try { System.loadLibrary("airplay"); true } catch (e: Throwable) { false } }
 
-    @JvmStatic external fun start(name: String, hwaddr: ByteArray, port: Int, listener: Listener): String
+    /** [mode] 1 AirPlay 1, 2 AirPlay 2; [storeDir] where pairing keys are kept. */
+    @JvmStatic external fun start(name: String, hwaddr: ByteArray, port: Int, mode: Int, storeDir: String, listener: Listener): String
     @JvmStatic external fun stop()
     /** 0 play, 1 pause, 2 next, 3 previous, 4 stop. */
     @JvmStatic external fun command(cmd: Int): Boolean

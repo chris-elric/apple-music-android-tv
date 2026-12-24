@@ -116,7 +116,7 @@ class MainActivity : Activity() {
         CrashLog.glassBackOnUpdate(this)
         val lastCrash = CrashLog.take(this)
         if (!Prefs.bool("gpuGlass")) Prefs.set("gpuGlass", true)
-        if (Prefs.bool("airplay") && !intent.getBooleanExtra("uilab", false)) com.megarohas.amtv.airplay.AirPlayService.start(this)        // turned off by an older version after a crash
+        if (Prefs.bool("airplay") && !intent.getBooleanExtra("uilab", false) && !intent.getBooleanExtra("glasslab", false)) com.megarohas.amtv.airplay.AirPlayService.start(this)        // turned off by an older version after a crash
         com.megarohas.amtv.ui.Gpu.enabled = true
         if (lastCrash != null) Timeline.add("cierre anterior: $lastCrash")
         I18n.init(this)

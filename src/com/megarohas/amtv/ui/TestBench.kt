@@ -271,22 +271,6 @@ object TestBench {
                 Tv.tab("now", true)
             }.catch { e -> state("reproduciendo real: $e") }
         }
-        // a real animated portrait (Ed Sheeran's, downloaded like any other) looping for a while: the loop's pause
-        at(500) {
-            com.megarohas.amtv.ui.screens.Artist.debugMotion("183313439", "mx").then { u ->
-                state("bucle: clip " + (u?.takeLast(40) ?: "ninguno"))
-                if (u == null) return@then
-                val host = Tv.root as android.widget.FrameLayout
-                val mv = MotionView(a, 0f)
-                host.addView(mv, android.widget.FrameLayout.LayoutParams(Theme.dp(320), Theme.dp(180), android.view.Gravity.BOTTOM or android.view.Gravity.END))
-                mv.play(u, "artist")
-                main.postDelayed({
-                    val lines = Timeline.list.filter { it.contains("portada (artist)") }.takeLast(12)
-                    File(dir, "log.txt").appendText("— bucle —\n" + lines.joinToString("\n") + "\n")
-                    mv.stop(); host.removeView(mv)
-                }, 100000)
-            }
-        }
         // Now Playing with an album that has an animated cover (Speak Now, Taylor's Version): shown, another tab, back
         at(200) {
             com.megarohas.amtv.data.Task.run {
