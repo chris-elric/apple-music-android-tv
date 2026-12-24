@@ -118,8 +118,8 @@ object AirPlay {
         2 -> "Búfer (shairplay)"
         3 -> "Búfer sin reloj (openairplay2)"
         4 -> "Tiempo real con NTP · A"
-        5 -> "Tiempo real · B (sin FairPlay)"
-        6 -> "Tiempo real · C (B + PTP)"
+        5 -> "Tiempo real · B (con PTP)"
+        6 -> "Tiempo real · C (sin redundancia)"
         else -> "AirPlay 1"
     }
 
