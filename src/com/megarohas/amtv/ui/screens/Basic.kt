@@ -196,6 +196,12 @@ object Basic {
         list.addView(apDelay)
         toggle("Arrancar al encender la TV", "airplayBoot", "El receptor queda listo sin abrir la app")
         list.addView(SetRow("Estado", { ap.status() }).apply {
+            // the receiver changes on its own (engine restarted, a sender connecting): the line follows it
+            val again = object : Runnable { override fun run() { if (isAttachedToWindow) { sync(); postDelayed(this, 1000) } } }
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { removeCallbacks(again); post(again) }
+                override fun onViewDetachedFromWindow(v: View) { removeCallbacks(again) }
+            })
             onOk = {
                 val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
                 val lines = listOf(ap.status()) + com.megarohas.amtv.ui.Timeline.list.filter { it.contains("airplay:") }.takeLast(40).reversed()
