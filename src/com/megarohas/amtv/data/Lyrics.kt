@@ -357,16 +357,16 @@ object Lyrics {
     }
 
     private fun fromApple(r: Req, wantTr: Boolean, wantRm: Boolean): Result? {
-        val ids = ArrayList<String>()
-        candidates(r).take(4).forEach { ids.add(it.id) }
-        if (r.id.isNotEmpty() && r.id !in ids) { if (r.rating.isNotEmpty()) ids.add(0, r.id) else ids.add(r.id) }
         val lang = Prefs.str("trlang")
         val ask = LinkedHashMap<String, Any?>()
         if (wantTr) ask["l[lyrics]"] = appleTag(lang)
         if (wantRm) ask["l[script]"] = "en-Latn"
         val extended: Map<String, Any?>? = if (ask.isNotEmpty()) linkedMapOf<String, Any?>("extend" to "ttmlLocalizations").apply { putAll(ask) } else null
         var first: Result? = null
-        fun missing(res: Result) = (wantTr && res.lines.none { it.tr.isNotEmpty() }) || (wantRm && res.lines.none { it.rm.isNotEmpty() })
+        // a song already in Latin letters has no romanization to wait for
+        fun missing(res: Result) = (wantTr && res.lines.none { it.tr.isNotEmpty() }) ||
+            (wantRm && res.lines.any { needsRoman(it.body) } && res.lines.none { it.rm.isNotEmpty() })
+        val t0 = System.currentTimeMillis()
         // a song of the user's library (an upload has no catalogue twin): the library's own words first
         val paths = ArrayList<String>()
         if (r.libId.isNotEmpty()) {
@@ -375,8 +375,23 @@ object Lyrics {
             paths.add("/v1/me/library/songs/${r.libId}/")
             paths.add("/v1/catalog/{sf}/songs/${r.libId}/")
         }
-        for (id in ids.take(5)) paths.add("/v1/catalog/{sf}/songs/$id/")
-        for (base in paths) {
+        // The song being played first, by its own id: searching for look-alikes (several seconds of catalogue and
+        // iTunes searches) only when that id has no words. Searching first used up the time Apple gets, and an
+        // explicit song fell through to NetEase although Apple had its lyrics.
+        if (r.id.isNotEmpty()) paths.add("/v1/catalog/{sf}/songs/${r.id}/")
+        val tried = HashSet<String>()
+        var searched = false
+        var i = 0
+        while (true) {
+            if (i >= paths.size) {
+                // the played song's own words came (just without every extra row): those, not a slow search
+                if (searched || first != null) break
+                searched = true
+                candidates(r).take(4).forEach { val p = "/v1/catalog/{sf}/songs/${it.id}/"; if (p !in paths) paths.add(p) }
+                if (i >= paths.size) break
+            }
+            val base = paths[i++]
+            if (!tried.add(base)) continue
             for (kind in listOf("syllable-lyrics", "lyrics")) {
                 val path = base + kind
                 var res: JSONObject? = null
@@ -390,6 +405,7 @@ object Lyrics {
                 if (ttml.isEmpty()) continue
                 val (lines, writers) = parseTTML(ttml, lang, locs)
                 if (lines.isEmpty()) continue
+                dropSameRoman(lines)
                 val got = Result(lines, "Apple Music", lines.any { it.s >= 0 }, writers)
                 got.applePath = path
                 if (lines.any { it.tr.isNotEmpty() }) got.trSource = "Apple Music"
@@ -398,7 +414,19 @@ object Lyrics {
                 break
             }
         }
+        Timeline.add("letra: Apple " + (if (first != null) "sin traducción/romanización completa" else "sin letra") +
+            " tras ${paths.size} rutas, ${(System.currentTimeMillis() - t0) / 1000} s")
         return first
+    }
+
+    /** Apple sends a "romanization" of a song already in Latin letters that is the same words again: dropped, or
+     *  the original line shows twice (once small, under it, like a translation). */
+    private fun dropSameRoman(lines: List<Line>) {
+        fun same(a: String, b: String) = a.isNotEmpty() && alnum(a) == alnum(b)
+        for (l in lines) {
+            if (same(l.rm, l.body)) l.rm = ""
+            l.bg?.let { b -> if (same(b.rm, b.text)) b.rm = "" }
+        }
     }
 
     private class Ranked(val x: JSONObject, val title: String, val artist: String, val dur: Long, var score: Int = 0)
