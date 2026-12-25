@@ -98,8 +98,13 @@ class MainActivity : Activity() {
     }
     private val pauseIfLeft = Runnable {
         if (started || dreaming) return@Runnable
-        Log.i(TAG, "left the app: pause")
-        Playback.pause()
+        // Music goes on in the background (NowPlaying keeps the app alive and takes the remote's keys); a video
+        // can't be seen from outside the app, so it pauses. AirPlay is the iPhone's to stop.
+        if (Playback.external != null) return@Runnable
+        if (try { player.isVideoActive() } catch (e: Throwable) { false }) {
+            Log.i(TAG, "left the app: pause the video")
+            Playback.pause()
+        } else Timeline.add("app: en segundo plano, la música sigue")
     }
     private val prefs by lazy { getSharedPreferences("amtv", MODE_PRIVATE) }
 
@@ -155,6 +160,7 @@ class MainActivity : Activity() {
             }
         })
         Playback.player = player
+        com.megarohas.amtv.ui.NowPlaying.init(this)
         player.updateAudioSettings(Prefs.bool("atmos"), Prefs.str("audioQuality"))
         Prefs.listen { k -> if (k == "atmos" || k == "audioQuality") player.updateAudioSettings(Prefs.bool("atmos"), Prefs.str("audioQuality")) }
         wirePlayback()

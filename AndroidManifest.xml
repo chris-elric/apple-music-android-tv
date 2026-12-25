@@ -45,6 +45,10 @@
             </intent-filter>
         </activity>
         <service
+            android:name=".ui.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <service
             android:name=".airplay.AirPlayService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />

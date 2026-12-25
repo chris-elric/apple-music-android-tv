@@ -166,6 +166,8 @@ class NativePlayer(activity: Activity, surfaceView: SurfaceView, private val sin
             )
             .build()
         player.setVideoSurfaceView(surfaceView)
+        // Keeps the CPU and Wi-Fi awake while music plays with the app in the background.
+        player.setWakeMode(C.WAKE_MODE_NETWORK)
         // A full-screen surface stretches any picture to the screen's shape (a 4:3 video came out 16:9): the surface
         // is sized to the video instead, by the mode chosen in the player (fit, zoom, stretch).
         surfaceView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
