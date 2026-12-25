@@ -523,6 +523,25 @@ class MainActivity : Activity() {
         }, 40)
     }
 
+    /** Back on Inicio, nothing left to go back to: close the app completely, or stay. */
+    private fun askClose() {
+        Tv.menu("¿Cerrar encore por completo?", listOf(
+            Tv.MenuItem("Cerrar encore") { closeCompletely() },
+            Tv.MenuItem("Seguir en encore") {},
+        ))
+    }
+
+    /** Music, AirPlay and their services stop, the task leaves the recent apps and the process ends. */
+    private fun closeCompletely() {
+        Timeline.add("app: cerrada desde el menú")
+        try { Playback.pause() } catch (e: Throwable) {}
+        try { player.stop() } catch (e: Throwable) {}
+        try { com.megarohas.amtv.airplay.AirPlayService.stop(this) } catch (e: Throwable) {}
+        try { stopService(android.content.Intent(this, com.megarohas.amtv.ui.PlaybackService::class.java)) } catch (e: Throwable) {}
+        finishAndRemoveTask()
+        root.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
+    }
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val k = e.keyCode
         if (splash.isUp && k != KeyEvent.KEYCODE_BACK) return true
@@ -551,7 +570,7 @@ class MainActivity : Activity() {
         }
         if (uiDispatch(e)) return true
         if (k == KeyEvent.KEYCODE_BACK) {
-            if (e.action == KeyEvent.ACTION_UP && !e.isCanceled && !Tv.key("back")) moveTaskToBack(true)
+            if (e.action == KeyEvent.ACTION_UP && !e.isCanceled && !Tv.key("back")) askClose()
             return true
         }
         if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
