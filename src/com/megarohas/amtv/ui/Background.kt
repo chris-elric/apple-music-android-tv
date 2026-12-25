@@ -43,14 +43,15 @@ object NowPlaying {
             s.setSessionActivity(PendingIntent.getActivity(c, 3, it, PendingIntent.FLAG_IMMUTABLE))
         }
         s.setCallback(object : MediaSession.Callback() {
-            override fun onPlay() = Playback.play()
-            override fun onPause() = Playback.pause()
-            override fun onSkipToNext() = Playback.next()
-            override fun onSkipToPrevious() = Playback.prev()
+            override fun onPlay() { Timeline.add("sesión multimedia: play desde fuera"); Playback.play() }
+            override fun onPause() { Timeline.add("sesión multimedia: pausa desde fuera"); Playback.pause() }
+            override fun onSkipToNext() { Timeline.add("sesión multimedia: siguiente desde fuera"); Playback.next() }
+            override fun onSkipToPrevious() { Timeline.add("sesión multimedia: anterior desde fuera"); Playback.prev() }
             override fun onStop() = Playback.pause()
             override fun onSeekTo(pos: Long) { if (Playback.external == null) Playback.seekTo(pos / 1000.0) }
         })
         session = s
+        Timeline.add("sesión multimedia: creada")
         Playback.on(Playback.Ev.ITEM) { meta() }
         Playback.on(Playback.Ev.STATE) { state(); service() }
         Playback.on(Playback.Ev.TIME) {
@@ -60,6 +61,25 @@ object NowPlaying {
     }
 
     fun token(): MediaSession.Token? = session?.sessionToken
+
+    /** For the timeline when the app leaves: what the system is told. */
+    fun describe(): String {
+        val s = session ?: return "sin sesión"
+        val st = s.controller.playbackState?.state ?: -1
+        val n = (ctx?.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.areNotificationsEnabled()
+        return "sesión activa=${s.isActive} · estado=$st · título=\"${s.controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()}\" · servicio=$serviceOn · notificaciones=${n}"
+    }
+
+    /** Android 13+: notifications must be allowed, or the media notification (and with it the launcher's card) is
+     *  hidden. Asked once, from the app in front, the first time music plays. */
+    fun askNotifications(a: android.app.Activity) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        if (a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val p = a.getSharedPreferences("amtv", Context.MODE_PRIVATE)
+        if (p.getBoolean("askedNotif", false)) return
+        p.edit().putBoolean("askedNotif", true).apply()
+        try { a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 41) } catch (e: Throwable) {}
+    }
 
     private fun meta() {
         val s = session ?: return
@@ -104,7 +124,7 @@ object NowPlaying {
         mainH.removeCallbacks(stopIdle)
         when {
             music && (st == 1 || st == 2) -> if (!serviceOn) {
-                try { c.startForegroundService(Intent(c, PlaybackService::class.java)); serviceOn = true } catch (e: Throwable) { Timeline.add("segundo plano: no se pudo iniciar el servicio: $e") }
+                try { c.startForegroundService(Intent(c, PlaybackService::class.java)); serviceOn = true; Timeline.add("segundo plano: servicio iniciado") } catch (e: Throwable) { Timeline.add("segundo plano: no se pudo iniciar el servicio: $e") }
             }
             music && st == 3 -> if (serviceOn) mainH.postDelayed(stopIdle, 15 * 60_000L)
             else -> stopService()

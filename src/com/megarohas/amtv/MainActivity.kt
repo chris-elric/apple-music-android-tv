@@ -104,7 +104,7 @@ class MainActivity : Activity() {
         if (try { player.isVideoActive() } catch (e: Throwable) { false }) {
             Log.i(TAG, "left the app: pause the video")
             Playback.pause()
-        } else Timeline.add("app: en segundo plano, la música sigue")
+        } else Timeline.add("app: en segundo plano, la música sigue · " + com.megarohas.amtv.ui.NowPlaying.describe())
     }
     private val prefs by lazy { getSharedPreferences("amtv", MODE_PRIVATE) }
 
@@ -247,7 +247,7 @@ class MainActivity : Activity() {
                 awake = on
                 if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            if (!played && (st == 2 || st == 1)) { played = true; Tv.nowTabShown(true) }
+            if (!played && (st == 2 || st == 1)) { played = true; Tv.nowTabShown(true); com.megarohas.amtv.ui.NowPlaying.askNotifications(this) }
             com.megarohas.amtv.ui.Eq.step()
         }
         com.megarohas.amtv.ui.Eq.isPlaying = { Playback.state == 2 }
