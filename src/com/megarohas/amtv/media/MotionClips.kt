@@ -29,6 +29,7 @@ class MotionClips(ctx: Context) {
      */
     fun request(src: String, need: Int, forced: Boolean, cap: Int, done: (JSONObject?) -> Unit) {
         if (!Core.loaded || !src.startsWith("https://")) { done(null); return }
+        lastAsk = SystemClock.elapsedRealtime()
         val key = NativeCache.sha1("v3|$src|$need|$forced|$cap")
         val first = synchronized(waiting) {
             val list = waiting[key]
@@ -80,7 +81,17 @@ class MotionClips(ctx: Context) {
         if (url != src) {
             val m = media; val sz = size; val ss = sizes
             if (synchronized(saving) { saving.add(key) }) saver.execute {
-                try { keep(key, url, m, sz, ss, t0) } catch (e: Exception) { Log.w(TAG, "keep $url: $e") }
+                try {
+                    // One at a time, and only while no cover is starting: several clips downloading in full at once
+                    // took the connection from the covers being streamed, and every cover after the first stood still
+                    // for seconds. A cover that started less than 4 s ago, or the next one asked for, goes first.
+                    while (true) {
+                        val quiet = SystemClock.elapsedRealtime() - lastAsk
+                        if (quiet >= 4000) break
+                        Thread.sleep(4000 - quiet + 50)
+                    }
+                    keep(key, url, m, sz, ss, t0)
+                } catch (e: Exception) { Log.w(TAG, "keep $url: $e") }
                 finally { synchronized(saving) { saving.remove(key) } }
             }
             return JSONObject().put("stream", url).put("size", sz).put("sizes", ss).put("error", "aún no guardado")
@@ -91,7 +102,9 @@ class MotionClips(ctx: Context) {
     }
 
     private val saving = HashSet<String>()
-    private val saver = Executors.newFixedThreadPool(2, com.megarohas.amtv.data.Async.lowFactory("motion-save", 4))
+    private val saver = Executors.newSingleThreadExecutor(com.megarohas.amtv.data.Async.lowFactory("motion-save", 10))
+    /** When a cover last asked for its clip (a download waits until covers have been quiet for a while). */
+    @Volatile private var lastAsk = 0L
 
     private fun keep(key: String, url: String, media0: String, size: Int, sizes: String, t0: Long): JSONObject {
         val meta = File(dir, "$key.json")
