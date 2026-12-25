@@ -13,8 +13,8 @@ object Prefs {
         "mxm" to "", "extra" to "none", "trlang" to "es", "delay" to 0, "explicit" to true, "anim" to true, "full" to true,
         "atmos" to false, "audioQuality" to "aac_256", "stats" to false, "videoEngine" to "native", "subfont" to "",
         "verboseDiag" to false, "airplay" to true, "airplayName" to "", "airplayHw" to "", "airplayMode" to 1, "airplayInterrupt" to false, "airplayDelay" to 0, "airplayBoot" to false, "airplayEngine" to 2, "videoScale" to "fit", "devMenu" to false, "videoBars" to "black", "motionUi" to false, "gpuGlass" to true,
-        "artistLogo" to false, "nextUp" to false, "motionQThumb" to "auto", "motionQAlbum" to "auto",
-        "motionQPlayer" to "auto", "motionQArtist" to "auto", "aiTr" to false, "aiStyle" to "",
+        "artistLogo" to false, "nextUp" to false, "motionQThumb" to "360", "motionQAlbum" to "480",
+        "motionQPlayer" to "1080", "motionQArtist" to "720", "aiTr" to false, "aiStyle" to "",
     )
 
     private lateinit var sp: SharedPreferences
@@ -24,7 +24,16 @@ object Prefs {
     var stamp = 0L
         private set
 
-    fun init(c: Context) { sp = c.getSharedPreferences("amtv.ui", Context.MODE_PRIVATE) }
+    fun init(c: Context) {
+        sp = c.getSharedPreferences("amtv.ui", Context.MODE_PRIVATE)
+        // Once: the animation qualities left on "automatic" become the new forced defaults (360/480/1080/720).
+        if (!sp.getBoolean("_motionQ2", false)) {
+            val e = sp.edit()
+            for (k in listOf("motionQThumb", "motionQAlbum", "motionQPlayer", "motionQArtist"))
+                if (sp.getString(k, "auto") == "auto") e.putString(k, DEF[k] as String)
+            e.putBoolean("_motionQ2", true).apply()
+        }
+    }
 
     fun bool(k: String): Boolean = sp.getBoolean(k, DEF[k] as? Boolean ?: false)
     fun int(k: String): Int = sp.getInt(k, DEF[k] as? Int ?: 0)
