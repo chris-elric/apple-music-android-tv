@@ -29,7 +29,7 @@ class MotionClips(ctx: Context) {
      */
     fun request(src: String, need: Int, forced: Boolean, cap: Int, done: (JSONObject?) -> Unit) {
         if (!Core.loaded || !src.startsWith("https://")) { done(null); return }
-        val key = NativeCache.sha1("v2|$src|$need|$forced|$cap")
+        val key = NativeCache.sha1("v3|$src|$need|$forced|$cap")
         val first = synchronized(waiting) {
             val list = waiting[key]
             if (list != null) { list.add(done); false } else { waiting[key] = mutableListOf(done); true }
@@ -73,6 +73,17 @@ class MotionClips(ctx: Context) {
             sizes = parts.getOrElse(2) { "" }
             media = NativeCache.text(url)
         }
+        // From here on the rung is known: if the clip can't be kept as a file (too big, a piece missing), the
+        // cover streams that rung's own playlist — streaming the master let the player climb to the highest
+        // rung, whatever the setting said.
+        return try { keep(key, url, media, size, sizes, t0) } catch (e: Exception) {
+            JSONObject().put("error", e.message ?: e.javaClass.simpleName).put("stream", if (url != src) url else "").put("size", size)
+        }
+    }
+
+    private fun keep(key: String, url: String, media0: String, size: Int, sizes: String, t0: Long): JSONObject {
+        val meta = File(dir, "$key.json")
+        val media = media0
         val plan = Core.clipPlan(media, url) ?: return JSONObject().put("error", "plan")
         if (plan == "!encrypted") return JSONObject().put("error", "encrypted")
         if (plan == "!noinit") return JSONObject().put("error", "no init part (TS)")

@@ -267,9 +267,11 @@ object Motion {
         val t = Task.pending<String?>()
         clips.request(src, need, forced, 0) { r ->
             val f = r?.optString("url")?.takeIf { it.isNotEmpty() }?.let { clips.file(it) }
-            if (f == null) Timeline.add("portada ($place): no se guardó el clip: " + (r?.optString("error")?.ifEmpty { null } ?: "sin respuesta"))
-            if (f != null) Timeline.add("portada ($place): " + r.optInt("size") + "p, " + "%.1f".format(r.optDouble("mb")) + " MB " + if (r.optBoolean("cached")) "desde el disco" else "descargados")
-            t.resolve(f?.path ?: src)
+            val stream = r?.optString("stream").orEmpty()
+            if (f == null) Timeline.add("portada ($place): no se guardó el clip: " + (r?.optString("error")?.ifEmpty { null } ?: "sin respuesta") +
+                if (stream.isNotEmpty()) " · se transmite a ${r?.optInt("size")}p" else " · se transmite (sin escalón elegido)")
+            if (f != null) Timeline.add("portada ($place): " + r.optInt("size") + "p (pedido ${need}p" + (if (forced) ", forzado" else "") + "), " + "%.1f".format(r.optDouble("mb")) + " MB " + if (r.optBoolean("cached")) "desde el disco" else "descargados")
+            t.resolve(f?.path ?: stream.ifEmpty { null } ?: src)
         }
         return t
     }

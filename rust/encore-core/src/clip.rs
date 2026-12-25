@@ -111,9 +111,8 @@ pub fn pick(master: &str, base: &str, need: u32, forced: bool, cap: u32) -> Opti
     let pool: Vec<&Variant> = if fits.is_empty() { vec![&avc[0]] } else { fits };
     let mut v = pool.iter().find(|v| v.size() == need).copied();
     if v.is_none() && forced {
-        let mut by: Vec<&Variant> = pool.clone();
-        by.sort_by_key(|x| (x.size().abs_diff(need), x.size())); // stable: ties keep the pool's order
-        v = by.first().copied();
+        // forced and not there: the biggest below it (the setting is a ceiling), else the smallest above
+        v = pool.iter().filter(|x| x.size() < need).last().copied().or_else(|| pool.iter().find(|x| x.size() > need).copied());
     }
     let v = v.or_else(|| pool.iter().filter(|x| x.size() < need).last().copied()).unwrap_or(pool[0]);
     Some(Pick { variant: v.clone(), sizes })
@@ -218,11 +217,12 @@ mod tests {
         let p = |need, forced, cap| pick(MASTER, BASE, need, forced, cap).unwrap().variant.size();
         assert_eq!(p(1080, false, 0), 1080);
         assert_eq!(p(960, false, 0), 720); // album: no 960 → 720
-        assert_eq!(p(960, true, 0), 1080); // forced: nearest (|1080-960| < |720-960|)
+        assert_eq!(p(960, true, 0), 720); // forced: a ceiling — the biggest below it
         assert_eq!(p(100, false, 0), 360); // nothing below: the smallest
         assert_eq!(p(1080, false, 1079), 720); // lowered for one clip
         assert_eq!(p(1080, false, 100), 360); // nothing fits: the smallest
-        assert_eq!(p(2000, true, 0), 2160);
+        assert_eq!(p(2000, true, 0), 1080);
+        assert_eq!(p(100, true, 0), 360); // forced, nothing below: the smallest above
         let pk = pick(MASTER, BASE, 1080, false, 0).unwrap();
         assert_eq!(pk.sizes, vec![360, 720, 1080, 2160]);
         assert_eq!(pk.variant.uri, "https://mvod.itunes.apple.com/itunes-assets/x/P1080.m3u8");
