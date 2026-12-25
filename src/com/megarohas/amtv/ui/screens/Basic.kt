@@ -155,8 +155,8 @@ object Basic {
         toggle(t("Анимированные миниатюры"), "motionUi", t("Обложки и портреты оживают в карточках, альбомах и у артистов (больше трафика)"))
         toggle(t("Логотип артиста"), "artistLogo", t("Имя в фирменном начертании, если артист загрузил его в Apple Music"))
         list.addView(head(t("Качество анимаций")))
-        for ((key, label, def) in listOf(Triple("motionQThumb", "Миниатюры (главная и списки)", 720), Triple("motionQAlbum", "Обложка на странице альбома", 960),
-                Triple("motionQPlayer", "Плеер", 1080), Triple("motionQArtist", "Видео в профиле артиста", 1080))) {
+        for ((key, label, def) in listOf(Triple("motionQThumb", "Миниатюры (главная и списки)", 360), Triple("motionQAlbum", "Обложка на странице альбома", 480),
+                Triple("motionQPlayer", "Плеер", 1080), Triple("motionQArtist", "Видео в профиле артиста", 720))) {
             cycle(t(label), key, listOf("auto" to t("Автоматически") + " (${def}p)") +
                 listOf("360", "480", "720", "960", "1080", "1440", "2160").map { it to it + "p · " + t("принудительно") })
         }

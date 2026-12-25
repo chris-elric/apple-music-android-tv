@@ -35,6 +35,13 @@ object NowPlaying {
         if (session != null) return
         ctx = c.applicationContext
         val s = MediaSession(c.applicationContext, "encore")
+        // Android TV shows its "Now playing" card only for a session with these flags (deprecated since API 26 but
+        // still checked by TV launchers), and opens this activity from the card.
+        @Suppress("DEPRECATION")
+        s.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+        c.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
+            s.setSessionActivity(PendingIntent.getActivity(c, 3, it, PendingIntent.FLAG_IMMUTABLE))
+        }
         s.setCallback(object : MediaSession.Callback() {
             override fun onPlay() = Playback.play()
             override fun onPause() = Playback.pause()
@@ -63,8 +70,10 @@ object NowPlaying {
             .putString(MediaMetadata.METADATA_KEY_TITLE, a.optString("name"))
             .putString(MediaMetadata.METADATA_KEY_ARTIST, a.optString("artistName"))
             .putString(MediaMetadata.METADATA_KEY_ALBUM, a.optString("albumName"))
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, a.optString("name"))
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, a.optString("artistName"))
             .putLong(MediaMetadata.METADATA_KEY_DURATION, (Playback.duration * 1000).toLong().takeIf { it > 0 } ?: a.optLong("durationInMillis", 0))
-        if (url == artFor && art != null) b.putBitmap(MediaMetadata.METADATA_KEY_ART, art)
+        if (url == artFor && art != null) { b.putBitmap(MediaMetadata.METADATA_KEY_ART, art); b.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art) }
         s.setMetadata(b.build())
         if (url.isNotEmpty() && url != artFor) {
             artFor = url

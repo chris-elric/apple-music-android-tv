@@ -26,12 +26,14 @@ object Prefs {
 
     fun init(c: Context) {
         sp = c.getSharedPreferences("amtv.ui", Context.MODE_PRIVATE)
-        // Once: the animation qualities left on "automatic" become the new forced defaults (360/480/1080/720).
-        if (!sp.getBoolean("_motionQ2", false)) {
+        // Once: the animation qualities become the new forced defaults (360/480/1080/720).
+        if (!sp.getBoolean("_motionQ3", false)) {
+            val keys = listOf("motionQThumb", "motionQAlbum", "motionQPlayer", "motionQArtist")
+            val before = keys.joinToString { sp.all[it]?.toString() ?: "-" }
             val e = sp.edit()
-            for (k in listOf("motionQThumb", "motionQAlbum", "motionQPlayer", "motionQArtist"))
-                if (sp.getString(k, "auto") == "auto") e.putString(k, DEF[k] as String)
-            e.putBoolean("_motionQ2", true).apply()
+            for (k in keys) e.putString(k, DEF[k] as String)
+            e.putBoolean("_motionQ3", true).commit()
+            com.megarohas.amtv.ui.Timeline.add("ajustes: calidades de animación $before → " + keys.joinToString { sp.getString(it, "?") ?: "?" })
         }
     }
 

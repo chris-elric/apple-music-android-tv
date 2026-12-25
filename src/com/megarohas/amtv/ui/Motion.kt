@@ -255,7 +255,7 @@ object Motion {
     // ---------------------------------------------------------------- the clip
 
     /** Settings → Animation quality per place: automatic (these heights) or forced. */
-    private val QUALITY = mapOf("thumb" to ("motionQThumb" to 720), "album" to ("motionQAlbum" to 960), "player" to ("motionQPlayer" to 1080), "artist" to ("motionQArtist" to 1080))
+    private val QUALITY = mapOf("thumb" to ("motionQThumb" to 360), "album" to ("motionQAlbum" to 480), "player" to ("motionQPlayer" to 1080), "artist" to ("motionQArtist" to 720))
 
     /** The clip of [src] for [place] as a local file path (or the stream itself when it can't be kept as one file). */
     fun clip(src: String, place: String): Task<String?> {
