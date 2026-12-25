@@ -73,13 +73,25 @@ class MotionClips(ctx: Context) {
             sizes = parts.getOrElse(2) { "" }
             media = NativeCache.text(url)
         }
-        // From here on the rung is known: if the clip can't be kept as a file (too big, a piece missing), the
-        // cover streams that rung's own playlist — streaming the master let the player climb to the highest
-        // rung, whatever the setting said.
+        // From here on the rung is known. Not kept yet: the cover starts at once on that rung's own playlist (never
+        // the master — the player climbed to the top rung, whatever the setting said), and the file is made in the
+        // background for next time. Waiting for the whole download first left covers still for seconds, or for good
+        // behind other downloads.
+        if (url != src) {
+            val m = media; val sz = size; val ss = sizes
+            if (synchronized(saving) { saving.add(key) }) saver.execute {
+                try { keep(key, url, m, sz, ss, t0) } catch (e: Exception) { Log.w(TAG, "keep $url: $e") }
+                finally { synchronized(saving) { saving.remove(key) } }
+            }
+            return JSONObject().put("stream", url).put("size", sz).put("sizes", ss).put("error", "aún no guardado")
+        }
         return try { keep(key, url, media, size, sizes, t0) } catch (e: Exception) {
-            JSONObject().put("error", e.message ?: e.javaClass.simpleName).put("stream", if (url != src) url else "").put("size", size)
+            JSONObject().put("error", e.message ?: e.javaClass.simpleName)
         }
     }
+
+    private val saving = HashSet<String>()
+    private val saver = Executors.newFixedThreadPool(2, com.megarohas.amtv.data.Async.lowFactory("motion-save", 4))
 
     private fun keep(key: String, url: String, media0: String, size: Int, sizes: String, t0: Long): JSONObject {
         val meta = File(dir, "$key.json")
