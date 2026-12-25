@@ -38,7 +38,6 @@ pub(crate) const RAOP_AP2_CN: &str = "0,1";
 /// AP2 encryption types advertised in `_raop` TXT
 /// (0=none, 3=FairPlay, 5=FairPlay SAP 2.5; 4=MFi-SAP is not advertised).
 #[cfg(feature = "ap2")]
-#[allow(dead_code)]
 pub(crate) const RAOP_AP2_ET: &str = "0,3,5";
 /// AP2 `_raop` protocol version (65537 = 0x10001).
 #[cfg(feature = "ap2")]
@@ -164,7 +163,7 @@ impl AirPlayServiceInfo {
             // AP1 compatibility fields (allows classic AirPlay fallback)
             ("cn".into(), RAOP_AP2_CN.into()),
             ("da".into(), RAOP_DA.into()),
-            ("et".into(), crate::net::features::ap2_et().into()),
+            ("et".into(), RAOP_AP2_ET.into()),
             (
                 "pw".into(),
                 (if password { "true" } else { "false" }).into(),

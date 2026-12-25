@@ -641,9 +641,7 @@ fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16, mode: i32, store_dir: 
     }
     // The library's own mDNS is skipped when CI is set: the app announces the service with NsdManager.
     std::env::set_var("CI", "1");
-    // 4, 5, 6 = realtime with advertisement A, B, C (see shairplay::net::features::RT_VARIANT)
-    shairplay::net::features::REALTIME_ONLY.store((4..=6).contains(&mode), Ordering::Relaxed);
-    shairplay::net::features::RT_VARIANT.store(if (4..=6).contains(&mode) { (mode - 4) as u8 } else { 0 }, Ordering::Relaxed);
+    shairplay::net::features::REALTIME_ONLY.store(false, Ordering::Relaxed);
     let mut builder = RaopServer::builder()
         .name(name)
         .hwaddr(hwaddr)
@@ -654,15 +652,6 @@ fn start_receiver(name: &str, hwaddr: Vec<u8>, port: u16, mode: i32, store_dir: 
         ;
     // AirPlay 1: the library advertises et=0 (unencrypted only, for PipeWire) by default; an iPhone won't
     // stream to that and leaves after OPTIONS. Advertise RSA too, as shairport-sync does (et=0,1).
-    // Realtime engines: normal HomeKit pairing with a PIN (shown on the TV) instead of transient pairing — an
-    // iPhone treats a transient receiver as untrusted, and iOS 26.5+ then sends realtime streams with no key.
-    let pin = if (4..=6).contains(&mode) { Some(load_pin(store_dir)) } else { None };
-    if let Some(p) = &pin {
-        builder = builder.pin(p.clone());
-    }
-    if let Ok(mut g) = PIN.lock() {
-        *g = pin;
-    }
     if mode == 1 {
         builder = builder.advertise_encryption(vec![shairplay::Ap1Encryption::None, shairplay::Ap1Encryption::Rsa]);
     }
@@ -771,35 +760,14 @@ fn txt_json(txt: &[(String, String)]) -> String {
     format!("{{{}}}", parts.join(","))
 }
 
-/// The PIN an iPhone asks for when pairing with a realtime engine (empty otherwise).
-static PIN: Mutex<Option<String>> = Mutex::new(None);
-
-/// A 4-digit PIN kept on disk, so it stays the same across restarts.
-fn load_pin(store_dir: &str) -> String {
-    let path = std::path::Path::new(store_dir).join("pin.txt");
-    if let Ok(t) = std::fs::read_to_string(&path) {
-        let t = t.trim().to_string();
-        if t.len() == 4 && t.chars().all(|c| c.is_ascii_digit()) {
-            return t;
-        }
-    }
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() as u64 ^ d.as_secs()).unwrap_or(4821);
-    let pin = format!("{:04}", 1000 + (nanos.wrapping_mul(2654435761) >> 7) % 9000);
-    let _ = std::fs::create_dir_all(store_dir);
-    let _ = std::fs::write(&path, &pin);
-    pin
-}
-
 fn service_json(info: &shairplay::AirPlayServiceInfo) -> String {
-    let pin = PIN.lock().ok().and_then(|g| g.clone()).unwrap_or_default();
     format!(
-        "{{\"raopName\":\"{}\",\"airplayName\":\"{}\",\"port\":{},\"raopTxt\":{},\"airplayTxt\":{},\"pin\":\"{}\"}}",
+        "{{\"raopName\":\"{}\",\"airplayName\":\"{}\",\"port\":{},\"raopTxt\":{},\"airplayTxt\":{}}}",
         esc(&info.raop_name),
         esc(&info.airplay_name),
         info.port,
         txt_json(&info.raop_txt),
-        txt_json(&info.airplay_txt),
-        esc(&pin)
+        txt_json(&info.airplay_txt)
     )
 }
 

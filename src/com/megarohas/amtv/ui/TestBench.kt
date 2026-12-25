@@ -94,7 +94,7 @@ object TestBench {
             }.start()
         }
         // AirPlay 2's three engines: each starts, answers RTSP and advertises its features
-        for (e in 2..4) {
+        for (e in 2..3) {
             at(1000) {
                 Prefs.set("airplayMode", 2); Prefs.set("airplayEngine", e)
                 com.megarohas.amtv.airplay.AirPlay.restart(a)

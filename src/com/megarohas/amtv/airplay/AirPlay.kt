@@ -108,18 +108,12 @@ object AirPlay {
 
     fun name(): String = Prefs.str("airplayName").ifBlank { "encore" }
     /** The engine: 1 AirPlay 1 (lossless ALAC); with AirPlay 2 chosen, the engine picked under it —
-     *  2 buffered (shairplay), 3 buffered without a clock (openairplay2), 4 realtime with NTP (shairplay, patched). */
-    fun mode(): Int = if (Prefs.int("airplayMode") == 2) Prefs.int("airplayEngine").let { if (it in 2..6) it else 2 } else 1
-
-    /** Realtime (stream type 96) engines: 4, 5, 6 = advertisement A, B, C. */
-    fun realtime(m: Int = mode()) = m in 4..6
+     *  2 buffered (shairplay), 3 buffered without a clock (openairplay2). */
+    fun mode(): Int = if (Prefs.int("airplayMode") == 2) Prefs.int("airplayEngine").let { if (it in 2..3) it else 2 } else 1
 
     fun engineName(m: Int = mode()): String = when (m) {
         2 -> "Búfer (shairplay)"
         3 -> "Búfer sin reloj (openairplay2)"
-        4 -> "Tiempo real con NTP · A"
-        5 -> "Tiempo real · B (con PTP)"
-        6 -> "Tiempo real · C (sin redundancia)"
         else -> "AirPlay 1"
     }
 
@@ -155,7 +149,6 @@ object AirPlay {
             watchNetwork()
             val info = try { JSONObject(r) } catch (e: Throwable) { JSONObject() }
             service = info
-            info.optString("pin").takeIf { it.isNotEmpty() }?.let { log("PIN para vincular el iPhone: $it (te lo pedirá la primera vez)") }
             main.post { if (quiet) log("sin anunciar (banco)") else announce(info) }
             if (!quiet) selfTest(info.optInt("port", 7000))
         }, "airplay-start").start()
@@ -302,8 +295,7 @@ object AirPlay {
     fun status(): String {
         val k = try { if (running) AirPlayNative.clock() else null } catch (e: Throwable) { null }
         val clock = k?.let { " · cola ${it[3] * 1000 / maxOf(1, it[6])} ms · vacíos ${it[4]} · ajustes ${it[5]} · ${if (it[7] == 1L) "sonando" else "esperando"}" } ?: ""
-        val pin = service?.optString("pin").orEmpty()
-        return (if (running && pin.isNotEmpty()) "PIN para el iPhone: $pin · " else "") + (if (running) "encendido como \"${name()}\" · ${engineName()}" else "apagado") + (if (connected.isNotEmpty()) " · conectado $connected" else "") +
+        return (if (running) "encendido como \"${name()}\" · ${engineName()}" else "apagado") + (if (connected.isNotEmpty()) " · conectado $connected" else "") +
             clock + " · puertos PTP $ports" + (if (lastError.isNotEmpty()) " · último error: $lastError" else "")
     }
 }

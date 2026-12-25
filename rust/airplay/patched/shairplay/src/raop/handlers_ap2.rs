@@ -371,43 +371,12 @@ pub(crate) fn handle_setup(
     );
 
     let resp_dict = if let Some(streams) = dict.get("streams").and_then(|v| v.as_array()) {
-        // encore patch: iOS 26.5+ sometimes sets up a realtime stream with no key at all (no `shk`, no
-        // `ekey`) — its audio can't be decrypted by any receiver. Refusing that SETUP and closing the
-        // connection makes the iPhone reconnect at once, and the new SETUP carries `shk`. A few times at most,
-        // so a sender that never sends a key still gets through (silent) instead of looping.
-        let s0 = streams.first().and_then(|v| v.as_dictionary());
-        let keyless = s0.is_some_and(|s| {
-            s.get("type").and_then(|v| v.as_unsigned_integer()) == Some(96)
-                && s.get("shk").and_then(|v| v.as_data()).is_none_or(|d| d.len() != 32)
-        }) && conn.ekey.is_none();
-        if keyless && refuse_keyless_now() {
-            crate::net::server::net_hook("tiempo real sin clave: se rechaza para que el iPhone reconecte y mande la clave");
-            response.set_status(400, "Bad Request");
-            response.set_disconnect(true);
-            return None;
-        }
         setup_streams(conn, streams)?
     } else {
         setup_initial(conn, dict)?
     };
 
     response.set_plist_body(&resp_dict)
-}
-
-/// encore patch: at most 3 refusals of a keyless realtime SETUP within 30 s.
-#[cfg(feature = "ap2")]
-fn refuse_keyless_now() -> bool {
-    use std::sync::Mutex;
-    use std::time::{Duration, Instant};
-    static TIMES: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
-    let Ok(mut t) = TIMES.lock() else { return false };
-    let now = Instant::now();
-    t.retain(|x| now.duration_since(*x) < Duration::from_secs(30));
-    if t.len() >= 3 {
-        return false;
-    }
-    t.push(now);
-    true
 }
 
 #[cfg(feature = "ap2")]
@@ -802,91 +771,6 @@ fn setup_stream_realtime(
                 "Legacy ALAC (AES-CBC via ekey)"
             );
 
-            // No `ekey` and no `shk`: the payload is plain or ChaCha20-Poly1305 with a key from the pairing;
-            // the buffer tries these on the first packets (the Poly1305 tag says which, if any, is right).
-            {
-                use sha2::{Digest, Sha512};
-                let mut cands: Vec<(String, [u8; 32])> = Vec::new();
-                if let Some(secret) = conn.ap2_shared_secret.clone() {
-                    let mut push = |name: &str, b: &[u8]| {
-                        if b.len() >= 32 {
-                            let mut k = [0u8; 32];
-                            k.copy_from_slice(&b[..32]);
-                            cands.push((name.to_string(), k));
-                        }
-                    };
-                    push("secreto", &secret);
-                    if secret.len() >= 64 {
-                        push("secreto 2ª mitad", &secret[32..]);
-                    }
-                    push("SHA-512 del secreto", &Sha512::digest(&secret));
-                    for (salt, info) in [
-                        ("Control-Salt", "Control-Write-Encryption-Key"),
-                        ("Control-Salt", "Control-Read-Encryption-Key"),
-                        ("Events-Salt", "Events-Write-Encryption-Key"),
-                        ("Events-Salt", "Events-Read-Encryption-Key"),
-                        ("Audio-Salt", "Audio-Write-Encryption-Key"),
-                        ("Audio-Salt", "Audio-Read-Encryption-Key"),
-                        ("DataStream-Salt", "DataStream-Output-Encryption-Key"),
-                        ("DataStream-Salt", "DataStream-Input-Encryption-Key"),
-                        ("MediaRemote-Salt", "MediaRemote-Read-Encryption-Key"),
-                        ("MediaRemote-Salt", "MediaRemote-Write-Encryption-Key"),
-                        ("Pair-Setup-Encrypt-Salt", "Pair-Setup-Encrypt-Info"),
-                        ("AirPlay-Audio-Salt", "Audio-Write-Encryption-Key"),
-                        ("AirPlay-Audio-Salt", "Audio-Read-Encryption-Key"),
-                    ] {
-                        let mut k = [0u8; 32];
-                        if hkdf::Hkdf::<Sha512>::new(Some(salt.as_bytes()), &secret).expand(info.as_bytes(), &mut k).is_ok() {
-                            cands.push((format!("{salt}/{info}"), k));
-                        }
-                    }
-                    // The video-style stream key: SHA-512("AirPlayStreamKey" + streamConnectionID + key)[..32],
-                    // with the raw secret and the control keys as the key.
-                    let ids: Vec<String> = {
-                        let mut v = Vec::new();
-                        if let Some(u) = stream0.get("streamConnectionID").and_then(|x| x.as_unsigned_integer()) {
-                            v.push(u.to_string());
-                            v.push((u as i64).to_string());
-                        }
-                        if let Some(i) = stream0.get("streamConnectionID").and_then(|x| x.as_signed_integer()) {
-                            v.push(i.to_string());
-                            v.push((i as u64).to_string());
-                        }
-                        v.sort();
-                        v.dedup();
-                        v
-                    };
-                    let mut bases: Vec<(String, Vec<u8>)> = vec![("secreto".into(), secret[..32.min(secret.len())].to_vec()), ("secreto 64".into(), secret.clone())];
-                    for (n, info) in [("control-w", "Control-Write-Encryption-Key"), ("control-r", "Control-Read-Encryption-Key")] {
-                        let mut k = [0u8; 32];
-                        if hkdf::Hkdf::<Sha512>::new(Some(b"Control-Salt"), &secret).expand(info.as_bytes(), &mut k).is_ok() {
-                            bases.push((n.into(), k.to_vec()));
-                        }
-                    }
-                    for id in &ids {
-                        for (bn, b) in &bases {
-                            for (label, mut h) in [("AirPlayStreamKey", Sha512::new()), ("AirPlayStreamIV", Sha512::new())] {
-                                h.update(label.as_bytes());
-                                h.update(id.as_bytes());
-                                h.update(b);
-                                let d = h.finalize();
-                                let mut k = [0u8; 32];
-                                k.copy_from_slice(&d[..32]);
-                                cands.push((format!("{label}{id}+{bn}"), k));
-                            }
-                        }
-                    }
-                }
-                crate::net::server::net_hook(&format!(
-                    "tiempo real sin clave propia (ekey {}, shk no) · secreto del emparejamiento: {} · {} claves a probar",
-                    if conn.ekey.is_some() { "sí" } else { "no" },
-                    conn.ap2_shared_secret.as_ref().map(|s| format!("{} bytes", s.len())).unwrap_or_else(|| "no".into()),
-                    cands.len()
-                ));
-                if let Ok(mut g) = crate::raop::buffer::CHACHA_CANDIDATES.lock() {
-                    *g = cands;
-                }
-            }
             let aes_key = conn.ekey.unwrap_or([0u8; 16]);
             let aes_iv = conn.eiv.unwrap_or([0u8; 16]);
             let fmtp = format!("96 {spf} 0 16 40 10 14 2 255 0 0 {sr}");

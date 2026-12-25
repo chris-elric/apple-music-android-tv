@@ -307,18 +307,6 @@ impl HttpResponse {
         Some(buf)
     }
 
-    /// encore patch: change the status line (headers already added are kept).
-    pub(crate) fn set_status(&mut self, code: u16, message: &str) {
-        if let Some(end) = self.data.windows(2).position(|w| w == b"\r\n") {
-            let line = String::from_utf8_lossy(&self.data[..end]).to_string();
-            let protocol = line.split(' ').next().unwrap_or("RTSP/1.0").to_string();
-            let mut data = format!("{protocol} {code} {message}").into_bytes();
-            data.extend_from_slice(&self.data[end..]);
-            self.data = data;
-            self.code = code;
-        }
-    }
-
     /// Mark this response as requiring connection close after sending.
     pub fn set_disconnect(&mut self, disconnect: bool) {
         self.disconnect = disconnect;
