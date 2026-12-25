@@ -228,15 +228,23 @@ impl Receiver {
     {
         // Dual-stack if possible (IPv4 clients arrive v4-mapped), else IPv4.
         let port = self.config.port;
-        let listener =
+        // encore patch: right after a restart the previous receiver may hold the port for a moment — wait for it.
+        let mut waits = 0;
+        let listener = loop {
             match TcpListener::bind(SocketAddr::from((Ipv6Addr::UNSPECIFIED, port))).await {
-                Ok(l) => l,
-                Err(_) => TcpListener::bind(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)))
-                    .await
-                    .map_err(|e| {
-                        io::Error::new(e.kind(), format!("cannot bind control port {port}: {e}"))
-                    })?,
-            };
+                Ok(l) => break l,
+                Err(_) => match TcpListener::bind(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))).await {
+                    Ok(l) => break l,
+                    Err(e) if e.kind() == io::ErrorKind::AddrInUse && waits < 20 => {
+                        waits += 1;
+                        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                    }
+                    Err(e) => {
+                        return Err(io::Error::new(e.kind(), format!("cannot bind control port {port}: {e}")))
+                    }
+                },
+            }
+        };
 
         let _advertisement = if self.advertise {
             let records = self.txt_records();
