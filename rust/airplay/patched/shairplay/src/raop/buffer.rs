@@ -380,6 +380,11 @@ impl RaopBuffer {
     /// encore patch: find out from the first packets how the payload is protected (the AES key from the
     /// session, plain, ChaCha20-Poly1305 with a key from the pairing, or the other FairPlay key) and say it.
     fn decide_protection(&mut self, data: &[u8], tries: u8) {
+        // Only the first packets are tried: guessing on every packet of a stream no key fits would sooner
+        // or later take a random packet for ALAC and play the whole stream as static.
+        if tries >= 5 {
+            return;
+        }
         let payload = &data[12..];
         let enc = (payload.len() / 16) * 16;
         let say = |s: String| crate::net::server::net_hook(&s);
@@ -419,9 +424,6 @@ impl RaopBuffer {
             }
             self.protect = Protect::Aes;
             return;
-        }
-        if tries >= 5 {
-            return; // stays undecided: silence, not static
         }
         let n = data.len();
         say(format!(

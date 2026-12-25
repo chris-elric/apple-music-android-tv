@@ -375,9 +375,15 @@ async fn bind_listener(
     auto_port: bool,
 ) -> Result<TcpListener, NetworkError> {
     let mut port = start_port;
+    let mut waits = 0;
     loop {
         match TcpListener::bind(SocketAddr::new(addr, port)).await {
             Ok(listener) => return Ok(listener),
+            // encore patch: right after a restart the previous receiver may still hold the port for a moment
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && !auto_port && waits < 20 => {
+                waits += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            }
             Err(_e) if auto_port && port < start_port.saturating_add(100) => {
                 port += 1;
             }
