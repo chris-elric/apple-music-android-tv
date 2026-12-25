@@ -377,7 +377,13 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
         try {
             val s = Surface(st).also { surface = it }
             val rf = androidx.media3.exoplayer.DefaultRenderersFactory(context).setEnableDecoderFallback(true)
-            val x = androidx.media3.exoplayer.ExoPlayer.Builder(context, rf).build()
+            // A cover starts as soon as a quarter second is in: the player's default waits for 2.5 s of the clip
+            // first, so a streamed cover showed its first frame and stood still for seconds before moving.
+            val lc = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setBufferDurationsMs(2_000, 15_000, 250, 500)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build()
+            val x = androidx.media3.exoplayer.ExoPlayer.Builder(context, rf).setLoadControl(lc).build()
             x.trackSelectionParameters = x.trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
                 .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
@@ -388,11 +394,13 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
                 override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0) { vw = v.width; vh = v.height; fit() } }
                 // also told again at every loop of the clip: only the first one of this player counts
                 var told = false
-                override fun onRenderedFirstFrame() {
-                    if (xp !== x || told) return
+                // shown once it really moves: shown at its first frame, a cover still loading stood frozen over the
+                // still picture (which is the same picture) until enough of the clip was in
+                override fun onIsPlayingChanged(playing: Boolean) {
+                    if (xp !== x || told || !playing) return
                     told = true
                     animate().alpha(1f).setDuration(fadeMs).start(); onPlaying?.invoke()
-                    Timeline.add("portada ($place): en movimiento"); retries = 0
+                    Timeline.add("portada ($place): en movimiento (${android.os.SystemClock.uptimeMillis() - startedAt} ms)"); retries = 0
                     if (glassColor == 0) postDelayed({ if (xp != null) frame(32)?.let { b -> glassColor = Theme.parse(MotionTint.of(b)); b.recycle() } }, 1500)
                 }
                 // the loop: how long the picture stood still where the clip starts over (in the diagnostics)
@@ -435,11 +443,13 @@ class MotionView(c: Context, private val radiusPx: Float = 0f, private val focus
             // broken blocks over the picture that stayed through every loop until the player was made anew
             resumeAt = 0
             x.playWhenReady = true
+            startedAt = android.os.SystemClock.uptimeMillis()
             x.prepare()
             xp = x
         } catch (e: Throwable) { lastError = e.javaClass.simpleName; Timeline.add("portada ($place): no arrancó: ${e.javaClass.simpleName} ${e.message ?: ""}".take(120)); fail() }
     }
 
+    private var startedAt = 0L
     private var retries = 0
     /** A decoder that is still busy (a music video just let it go) is asked again twice, 1.5 s apart, before giving up. */
     private fun fail() {
