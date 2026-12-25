@@ -155,6 +155,7 @@ object AirPlay {
             watchNetwork()
             val info = try { JSONObject(r) } catch (e: Throwable) { JSONObject() }
             service = info
+            info.optString("pin").takeIf { it.isNotEmpty() }?.let { log("PIN para vincular el iPhone: $it (te lo pedirá la primera vez)") }
             main.post { if (quiet) log("sin anunciar (banco)") else announce(info) }
             if (!quiet) selfTest(info.optInt("port", 7000))
         }, "airplay-start").start()
@@ -301,7 +302,8 @@ object AirPlay {
     fun status(): String {
         val k = try { if (running) AirPlayNative.clock() else null } catch (e: Throwable) { null }
         val clock = k?.let { " · cola ${it[3] * 1000 / maxOf(1, it[6])} ms · vacíos ${it[4]} · ajustes ${it[5]} · ${if (it[7] == 1L) "sonando" else "esperando"}" } ?: ""
-        return (if (running) "encendido como \"${name()}\" · ${engineName()}" else "apagado") + (if (connected.isNotEmpty()) " · conectado $connected" else "") +
+        val pin = service?.optString("pin").orEmpty()
+        return (if (running && pin.isNotEmpty()) "PIN para el iPhone: $pin · " else "") + (if (running) "encendido como \"${name()}\" · ${engineName()}" else "apagado") + (if (connected.isNotEmpty()) " · conectado $connected" else "") +
             clock + " · puertos PTP $ports" + (if (lastError.isNotEmpty()) " · último error: $lastError" else "")
     }
 }
