@@ -176,13 +176,15 @@ class MotionClips(ctx: Context) {
     /** The file behind a [request] answer's url (the native interface plays it directly). */
     fun file(url: String): File? {
         val name = url.substringAfterLast('/')
-        if (!name.matches(Regex("[0-9a-f]{40}\\.mp4"))) return null
+        // the clips are named "<sha1>-d.mp4" (the "-d" ones carry their length): the old pattern without "-d" found
+        // none of them, so every cover played Apple's whole playlist at its top quality, whatever the setting said
+        if (!name.matches(Regex("[0-9a-f]{40}(-d)?\\.mp4"))) return null
         return File(dir, name).takeIf { it.isFile }
     }
 
     /** /amtv/clip/<name>.mp4 */
     fun serve(name: String, range: String?): WebResourceResponse {
-        if (!name.matches(Regex("[0-9a-f]{40}\\.mp4"))) return NativeCache.status(404, "Not Found")
+        if (!name.matches(Regex("[0-9a-f]{40}(-d)?\\.mp4"))) return NativeCache.status(404, "Not Found")
         return NativeCache.serve(File(dir, name), "video/mp4", range)
     }
 
