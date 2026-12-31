@@ -361,7 +361,8 @@ object TestBench {
         val rt = android.view.KeyEvent.KEYCODE_DPAD_RIGHT; val lt = android.view.KeyEvent.KEYCODE_DPAD_LEFT
         fun who() = "foco=${Tv.cur?.javaClass?.simpleName} ${Tv.cur?.contentDescription ?: ""}"
         at(300) { NowPlaying.debugVideo = true; Playback.debugQueue(List(7) { fake(it) }); Tv.tab("now", true) }
-        at(6000) { press(up); snap("p1-card"); state("p1 " + who()) }
+        at(4000) { press(dn) }
+        at(600) { snap("p1-card"); state("p1 " + who()) }
         at(700) { press(up); state("p2 " + who()) }
         at(400) { snap("p2-bar"); press(up) }
         at(700) { snap("p3-top"); state("p3 " + who()); press(lt) }
@@ -372,8 +373,13 @@ object TestBench {
         at(1500) { snap("p6-refraction"); state("p6 refracción: ${Refraction.state} · " + who()) }
         at(5500) { state("p7 escondidos") ; snap("p7-hidden") }
         at(500) { press(up) }
-        at(1500) { snap("p8-again"); state("p8 " + who()); Tv.tab("home", true) }
-        at(2500) { NextUp.debugShow(fake(3)) }
+        at(1500) { snap("p8-again"); state("p8 " + who()); NextUp.debugShow(null)
+            Prefs.raw().edit().putString("lyricsPane", "0").apply(); Tv.rebuildTab("now") }
+        at(6000) { snap("p8-list"); state("p8 lista"); Prefs.raw().edit().putString("lyricsPane", "1").apply(); Tv.tab("settings", true) }
+        at(2500) { press(dn) }
+        for (k in 0 until 18) at(150) { press(dn) }
+        at(1000) { snap("p8-settings"); state("p8 ajustes " + who()); Tv.tab("browse", true) }
+        at(3000) { NextUp.debugShow(fake(3)) }
         at(1500) { snap("p9-notice-home"); state("p9"); NextUp.debugShow(null); Prefs.set("refract", false) }
         for ((ms, f) in steps) main.postDelayed({ try { f() } catch (e: Throwable) { state("paso falló: $e") } }, ms)
     }
