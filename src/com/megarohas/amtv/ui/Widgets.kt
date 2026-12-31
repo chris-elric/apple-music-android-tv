@@ -943,9 +943,10 @@ class TabItem(c: Context, val id: String, text: String, iconName: String?) : FIt
     fun navFocus(on: Boolean) { navFocused = on; paint() }
     fun playing(on: Boolean) { playingNow = on; paintBars() }
 
-    /** The bars in the tab's own colour while playing (white, black on the white pill), dim when stopped. */
+    /** The bars in the tab's own colour (white, black on the white pill), dim when stopped. */
     private fun paintBars() {
-        val c = if (playingNow) currentFg() else Theme.white(.55f)
+        val fg = currentFg()
+        val c = if (playingNow) fg else if (fg == Color.BLACK) Theme.black(.45f) else Theme.white(.55f)
         for (b in eqBars) (b.background as? GradientDrawable)?.setColor(c) ?: run { b.background = round(c, 1f) }
     }
 
