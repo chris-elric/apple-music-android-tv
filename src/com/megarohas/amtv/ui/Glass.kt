@@ -271,7 +271,7 @@ internal object Gpu {
     @Volatile var liveCount = 0
     /** For the statistics: how long ago the live picture was taken, and whether a video surface lies under it. */
     /** Test bench: the live picture taken again now / the blur nodes made again. */
-    fun debugForce() { lastRec = 0; liveBackdrop = -1; if (Tv.built) Tv.root.invalidate() }
+    fun debugForce() { lastRec = 0; stillUntil = 0; if (Tv.built) Tv.root.invalidate() }
     fun debugRebuild() { w = 0; h = 0; light = null; if (Tv.built) Tv.root.invalidate() }
     fun liveAge(): Long = if (lastRec == 0L) -1 else android.os.SystemClock.uptimeMillis() - lastRec
     var failed = 0
@@ -279,7 +279,6 @@ internal object Gpu {
     var drawLog = 0
     private var sceneSig = 0L
     private var sceneShape = 0L
-    private var liveBackdrop = -1
     private var lastScene = 0L
     private var sceneLive = false
     private val sm = android.graphics.Matrix()
@@ -313,7 +312,7 @@ internal object Gpu {
             val rc = n.beginRecording(); rc.drawRenderNode(src); n.endRecording()
             lostDrawings++
         }
-        if (content?.hasDisplayList() == false && liveFull) { lastRec = 0; lostDrawings++ }
+        if (content?.hasDisplayList() == false && liveFull) { liveFull = false; lostDrawings++ }
         if (scene?.hasDisplayList() == false) { sceneSig = -1; lostDrawings++ }
     }
     @Volatile var lostDrawings = 0
@@ -366,6 +365,7 @@ internal object Gpu {
         if (root.width <= 0) return
         nodes(root)
         keepDrawings()
+        Tv.checkCovered()
         // 1. the scene, again only when something in it changed (colour, a photo, where a photo is)
         val scenes = Glass.scenes.all().filter { it.isAttachedToWindow && it.isShown && it.alpha > 0f }
         sceneLive = scenes.isNotEmpty()
@@ -393,32 +393,40 @@ internal object Gpu {
         Glass.floats.each { v -> if (v.isAttachedToWindow && v.isShown) shown.add(v) }
         for (m in MotionView.all()) if (m.isAttachedToWindow && m.isShown) shown.add(m)
         val fresh = shown.any { it !in recorded }
-        val live = Glass.floats.all().filter { it.isAttachedToWindow && it.isShown && it.getGlobalVisibleRect(vis) }
+        // (a surface faded out whole — the tab bar over Now Playing — shows nothing: it asks for no picture)
+        val live = Glass.floats.all().filter { it.isAttachedToWindow && it.isShown && !fadedOut(it) && it.getGlobalVisibleRect(vis) }
         liveCount = live.size
         if (live.isEmpty()) {
             if (liveFull || fresh) { content?.discardDisplayList(); liveFull = false; recorded.clear(); recorded.addAll(shown) }
             return
         }
         need.clear()
-        var moved = false
+        // a picture is only taken when it is due, never because a surface moves: the last one is drawn where the
+        // surface now is, and it reaches further than the surface (3 sigma), so a slide of a few px stays inside it
+        var uncovered = false
         for (v in live) {
             val g = glassOf(v)
             gm.reset(); v.transformMatrixToGlobal(gm)
             val r = RectF(0f, 0f, v.width.toFloat(), v.height.toFloat()); gm.mapRect(r)
             val reach = 3f * (g?.blurCss ?: Glass.HEAVY_CSS) * Theme.density
+            if (g?.movedSinceDrawn() == true) {
+                v.invalidate()
+                near.set(r); near.inset(-reach * .6f, -reach * .6f)
+                if (!near.intersect(0f, 0f, root.width.toFloat(), root.height.toFloat()) || taken.none { it.contains(near) }) uncovered = true
+            }
             r.inset(-reach, -reach); need.add(r)
-            if (g?.movedSinceDrawn() == true) { moved = true; v.invalidate() }
         }
         val now = android.os.SystemClock.uptimeMillis()
         // while a screen moves in, a new picture at most every 120 ms (only the area around the bar: light work)
         val gap = if (Tv.moving) 120L else MIN_GAP
-        if (Tv.backdropGen != liveBackdrop) { liveBackdrop = Tv.backdropGen; moved = true }
-        if (!moved && !fresh && now - lastRec < gap) {
+        val due = max(lastRec + gap, stillUntil)
+        if (liveFull && !uncovered && !fresh && now < due) {
             // not yet: one more picture once the gap is over, so the last change is never left out
-            if (!trailing) { trailing = true; root.postOnAnimationDelayed({ trailing = false; root.invalidate() }, gap - (now - lastRec)) }
+            if (!trailing) { trailing = true; root.postOnAnimationDelayed({ trailing = false; root.invalidate() }, due - now) }
             return
         }
         lastRec = now
+        taken.clear(); for (r in need) taken.add(RectF(r))
         recorded.clear(); recorded.addAll(shown); liveFull = true
         // groups to walk into: those holding a floating surface (it is left out) or a moving cover. Every floating
         // surface on a shown screen counts, also one scrolled off or faded out: a group drawn whole would bring in
@@ -436,6 +444,9 @@ internal object Gpu {
             rc.scale(1f / K, 1f / K)
             rc.drawColor(Theme.BASE)
             drawUnderlay(rc, root)
+            // nothing outside what the surfaces can show is painted
+            area.setEmpty(); for (r in need) area.union(r)
+            rc.clipRect(area)
             recording = true
             depth = 0
             walk(root, rc, true)
@@ -446,6 +457,22 @@ internal object Gpu {
             recording = false
             c.endRecording()
         }
+    }
+
+    /** What the last picture covers, a surface and its near surroundings, and all the surfaces' area together. */
+    private val taken = ArrayList<RectF>()
+    private val near = RectF()
+    private val area = RectF()
+    private var stillUntil = 0L
+
+    /** The picture stands still for [ms] (the player's controls sliding in or out over it); 0 lets it go on. */
+    fun still(ms: Long) { stillUntil = if (ms > 0) android.os.SystemClock.uptimeMillis() + ms else 0L }
+
+    /** [v] or a parent of it at alpha 0. */
+    private fun fadedOut(v: View): Boolean {
+        var p: View? = v
+        while (p != null) { if (p.alpha <= 0f) return true; p = p.parent as? View }
+        return false
     }
 
     private val underP = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -479,6 +506,7 @@ internal object Gpu {
     private fun recordScene(scenes: List<View>) {
         val sc = scene ?: return
         val rc = sc.beginRecording(w, h)
+        wereInScene.clear(); wereInScene.addAll(sceneVideos); sceneVideos.clear()
         try {
             recordingScene = true
             rc.scale(1f / K, 1f / K)
@@ -510,7 +538,11 @@ internal object Gpu {
 
     /** [v] and what it holds, drawn into a picture, except video surfaces and glass surfaces (see walk). */
     private fun drawTree(v: View, rc: Canvas) {
-        if (v is MotionView) { drawLive(v, rc); return }
+        if (v is MotionView) {
+            // its node is shared with the live picture: whole from now on, and the live picture taken again
+            if (recordingScene && sceneVideos.add(v) && v !in wereInScene) liveFull = false
+            drawLive(v, rc, null); return
+        }
         if (v is android.view.TextureView || glassOf(v) != null) return
         if (v !is android.view.ViewGroup || !holdsVideo(v)) { v.draw(rc); return }
         v.background?.draw(rc)
@@ -543,15 +575,41 @@ internal object Gpu {
      * grid. Without a texture layer yet, or before Android 12, the small copy as before.
      */
     private val vNodes = java.util.WeakHashMap<MotionView, android.graphics.RenderNode>()
-    private fun drawLive(v: MotionView, rc: Canvas) {
+    /** Videos in the scene picture now, and in the one before. */
+    private val sceneVideos = HashSet<View>()
+    private val wereInScene = HashSet<View>()
+    private val crop = Rect()
+    private val cropR = RectF()
+    private val cropM = android.graphics.Matrix()
+
+    /**
+     * The part of [v] (placed on screen by [at]) that the floating surfaces can show, in its own pixels, on a fixed
+     * grid (so the small copy never shimmers when the part changes); null: all of it. Copying the whole cover for a
+     * panel that touches only its edge was wasted work.
+     */
+    private fun videoPart(v: View, at: android.graphics.Matrix): Rect? {
+        if (v in sceneVideos || !at.invert(cropM)) return null
+        crop.setEmpty()
+        for (r in need) {
+            cropM.mapRect(cropR, r)
+            if (cropR.intersect(0f, 0f, v.width.toFloat(), v.height.toFloat()))
+                crop.union(cropR.left.toInt(), cropR.top.toInt(), cropR.right.toInt() + 1, cropR.bottom.toInt() + 1)
+        }
+        if (crop.isEmpty) return null
+        crop.set(crop.left / 24 * 24, crop.top / 24 * 24, min(v.width, (crop.right + 23) / 24 * 24), min(v.height, (crop.bottom + 23) / 24 * 24))
+        return crop
+    }
+
+    private fun drawLive(v: MotionView, rc: Canvas, part: Rect?) {
         if (android.os.Build.VERSION.SDK_INT < 31 || !v.isAvailable || !v.liveOk || rc !is android.graphics.RecordingCanvas || v.width <= 0 || v.height <= 0) { drawFrame(v, rc); return }
         try {
             val n = vNodes.getOrPut(v) { android.graphics.RenderNode("glassVideo").apply { setRenderEffect(android.graphics.RenderEffect.createBlurEffect(2f, 2f, android.graphics.Shader.TileMode.CLAMP)) } }
-            val hw = max(1, v.width / 2); val hh = max(1, v.height / 2)
+            val x = part?.left ?: 0; val y = part?.top ?: 0
+            val hw = max(1, (part?.width() ?: v.width) / 2); val hh = max(1, (part?.height() ?: v.height) / 2)
             n.setPosition(0, 0, hw, hh)
             val c2 = n.beginRecording(hw, hh)
-            try { c2.scale(.5f, .5f); v.draw(c2) } finally { n.endRecording() }
-            rc.save(); rc.scale(2f, 2f); rc.drawRenderNode(n); rc.restore()
+            try { c2.scale(.5f, .5f); c2.translate(-x.toFloat(), -y.toFloat()); v.draw(c2) } finally { n.endRecording() }
+            rc.save(); rc.translate(x.toFloat(), y.toFloat()); rc.scale(2f, 2f); rc.drawRenderNode(n); rc.restore()
             liveVideo++
         } catch (e: Throwable) {
             v.liveOk = false; lastError = ("video vivo: " + e.javaClass.simpleName).take(70)
@@ -633,7 +691,7 @@ internal object Gpu {
             if (v.alpha < 1f) rc.saveLayerAlpha(0f, 0f, v.width.toFloat(), v.height.toFloat(), (v.alpha * 255).toInt())
         }
         if (v is MotionView) {
-            drawLive(v, rc)                                      // the video itself (or, failing that, a small copy)
+            drawLive(v, rc, videoPart(v, stack[depth]))          // the video itself (or, failing that, a small copy)
         } else if (v is android.view.TextureView) {
             // a video surface is never put in a picture: its frames live in a layer the video owns, and once that
             // layer is freed (the video ends, its page closes) a picture still pointing at it crashes the drawing

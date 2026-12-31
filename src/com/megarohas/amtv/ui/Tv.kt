@@ -32,6 +32,8 @@ class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
     var tint: String? = null
     var focusEl: FItem? = null
     var ghostNav = false
+    /** It paints the whole screen by itself, nothing under it shows (Now Playing). */
+    var opaque = false
     var full = false
         set(v) { field = v; (el.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = if (v) 0 else Theme.dp(64); el.layoutParams = it } }
     /** A screen laid out to the screen's size (Now Playing, video): it never slides up or down. */
@@ -92,7 +94,17 @@ object Tv {
     val built: Boolean get() = this::tintView.isInitialized
 
     /** The colour backdrop, for the glass picture. */
-    fun drawBackdrop(cv: Canvas) { if (tintView.visibility == View.VISIBLE && tintView.width > 0) tintView.draw(cv) }
+    fun drawBackdrop(cv: Canvas) { if (tintView.visibility == View.VISIBLE && tintView.width > 0) tintView.paint(cv) }
+
+    /**
+     * Before each frame: a screen at rest that paints every pixel itself (Now Playing's field) hides the backdrop
+     * whole, so the backdrop isn't painted under it. Any transition, and any other screen, brings it back at once.
+     */
+    fun checkCovered() {
+        val s = shownScreen
+        tintView.covered = s != null && s.opaque && !moving && s.el.visibility == View.VISIBLE && s.el.alpha == 1f && s.el.matrix.isIdentity &&
+            s.el.left == 0 && s.el.top == 0 && s.el.width == root.width && s.el.height == root.height && stage.alpha == 1f && stage.matrix.isIdentity
+    }
 
     /** The colour backdrop drew differently: the glass scene and the top fade follow. */
     fun backdropChanged() { backdropGen++; if (::topFade.isInitialized) topFade.invalidate() }
@@ -831,7 +843,13 @@ class TintView(c: Activity) : View(c) {
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { for (l in layers) l.shade(w, h); Tv.backdropChanged() }
 
-    override fun onDraw(canvas: Canvas) {
+    /** Wholly under an opaque screen: nothing is painted (the glass scene still gets it, see [paint]). */
+    var covered = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    override fun onDraw(canvas: Canvas) { if (!covered) paint(canvas) }
+
+    fun paint(canvas: Canvas) {
         canvas.drawColor(Theme.BASE)
         layers[i xor 1].draw(canvas)
         layers[i].draw(canvas)

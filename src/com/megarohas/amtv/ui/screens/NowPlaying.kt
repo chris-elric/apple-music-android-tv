@@ -3,9 +3,12 @@ package com.megarohas.amtv.ui.screens
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ComposeShader
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -117,31 +120,80 @@ object NowPlaying {
 
     // ---------------------------------------------------------------- the colour field
 
-    /** The field: the soft cover stretched over the screen, its pose drifting (40 s period), cross-fading 1.65 s. */
-    class Field(c: Context) : View(c) {
+    /**
+     * The field: the soft cover stretched over the screen, its pose drifting (40 s period), cross-fading 1.65 s —
+     * with the shade over it (darker at the top and bottom) and, in the full layout, the cover's faint tint towards
+     * the lyrics, all three worked out in one pass. As views of their own each was another whole screen of pixels
+     * blended every frame (and the picture before stayed painted under the new one for good).
+     */
+    class Field(c: Context, private val std: Boolean = true) : View(c) {
         private var cur: Bitmap? = null
         private var prev: Bitmap? = null
         private var k = 1f
         private var anim: ValueAnimator? = null
-        private val p = Paint(Paint.FILTER_BITMAP_FLAG)
+        // dithered: these gradients are so faint that undithered they fell into bands
+        private val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { isDither = true }
         var tx = 0f; var ty = 0f; var rot = 0f; var sc = 1.08f
-        private val dst = RectF()
+
+        /** A picture with the shade and the tint on it; made again when it, the size or the tint changes. */
+        private inner class Layer(val b: Bitmap) {
+            private val pic = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            val shader: Shader = over(over(pic, shade), side)
+            private val m = Matrix()
+            fun place(w: Float, h: Float) {
+                m.setScale(w / b.width, h / b.height)
+                m.postScale(sc, sc, w / 2, h / 2)
+                m.postRotate(rot, w / 2, h / 2)
+                m.postTranslate(w * tx, h * ty)
+                pic.setLocalMatrix(m)
+            }
+        }
+        private fun over(under: Shader, top: Shader?): Shader = if (top == null) under else ComposeShader(under, top, PorterDuff.Mode.SRC_OVER)
+        private var shade: Shader? = null
+        private var side: Shader? = null
+        private var curL: Layer? = null
+        private var prevL: Layer? = null
+        private var hidden = ""
+
+        /** The cover's colour, faint towards the lyrics (full layout). */
+        var tint = intArrayOf(22, 24, 44)
+            set(v) { field = v; relight() }
+        /** Developer bench: without the shade or the tint. */
+        fun hide(layer: String) { hidden += layer; relight() }
+
+        private fun relight() {
+            val w = width.toFloat(); val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            shade = if ("shade" in hidden) null
+                else if (std) LinearGradient(0f, 0f, 0f, h, intArrayOf(Theme.black(.12f), 0, Theme.black(.05f), Theme.black(.2f)), floatArrayOf(0f, .3f, .7f, 1f), Shader.TileMode.CLAMP)
+                else LinearGradient(0f, 0f, 0f, h, intArrayOf(Theme.black(.16f), 0, 0, Theme.black(.2f)), floatArrayOf(0f, .22f, .78f, 1f), Shader.TileMode.CLAMP)
+            side = if (std || "side" in hidden) null
+                else LinearGradient(0f, 0f, w, 0f, intArrayOf(0, 0, Color.argb(31, tint[0], tint[1], tint[2])), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
+            curL = null; prevL = null
+            invalidate()
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = relight()
 
         fun set(b: Bitmap?) {
-            prev = cur
-            cur = b
+            prev = cur; prevL = curL
+            cur = b; curL = null
             anim?.cancel()
             k = 0f
             anim = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 1650
-                addUpdateListener { v -> k = 1 - (1 - v.animatedFraction).pow(3); invalidate() }
+                addUpdateListener { v ->
+                    k = 1 - (1 - v.animatedFraction).pow(3)
+                    if (v.animatedFraction >= 1f && cur != null) { k = 1f; prev = null; prevL = null }
+                    invalidate()
+                }
                 start()
             }
         }
 
-        fun clear() { anim?.cancel(); cur = null; prev = null; invalidate() }
+        fun clear() { anim?.cancel(); cur = null; prev = null; curL = null; prevL = null; invalidate() }
         /** At once, no cross-fade (the loading field). */
-        fun setNow(b: Bitmap) { anim?.cancel(); prev = null; cur = b; k = 1f; invalidate() }
+        fun setNow(b: Bitmap) { anim?.cancel(); prev = null; prevL = null; cur = b; curL = null; k = 1f; invalidate() }
 
         /** Held still (centred, 1.08). */
         var held = false
@@ -156,16 +208,18 @@ object NowPlaying {
         }
 
         override fun onDraw(cv: Canvas) {
-            cv.drawColor(0xFF1B1C21.toInt())
             val w = width.toFloat(); val h = height.toFloat()
-            cv.save()
-            cv.translate(w * tx, h * ty)
-            cv.rotate(rot, w / 2, h / 2)
-            cv.scale(sc, sc, w / 2, h / 2)
-            dst.set(0f, 0f, w, h)
-            prev?.let { p.alpha = 255; cv.drawBitmap(it, null, dst, p) }
-            cur?.let { p.alpha = (k * 255).roundToInt(); cv.drawBitmap(it, null, dst, p) }
-            cv.restore()
+            val under = prev
+            val top = cur
+            val a = (k * 255).roundToInt()
+            fun put(l: Layer, alpha: Int) { l.place(w, h); p.shader = l.shader; p.alpha = alpha; cv.drawRect(0f, 0f, w, h, p) }
+            if (under != null) put(prevL ?: Layer(under).also { prevL = it }, 255)
+            else if (top == null || a < 255) {
+                cv.drawColor(0xFF1B1C21.toInt())
+                p.alpha = 255
+                for (g in arrayOf(shade, side)) if (g != null) { p.shader = g; cv.drawRect(0f, 0f, w, h, p) }
+            }
+            if (top != null && a > 0) put(curL ?: Layer(top).also { curL = it }, a)
         }
     }
 
@@ -508,18 +562,10 @@ object NowPlaying {
         val H = Theme.screenH.toFloat()
         val cs = (W * .275f).roundToInt(); val cl = (W * .095f).roundToInt(); val ct = (H * .205f).roundToInt()
 
-        // layers, bottom to top: field, shade, cover panes (classic: the cover box), side tint, scrim, page
-        val field = Field(c)
+        // layers, bottom to top: field, cover panes (classic: the cover box), scrim, page
+        val field = Field(c, std)                               // with the shade and the side tint in it
+        s.opaque = true
         s.el.addView(field, 0, FrameLayout.LayoutParams(-1, -1))
-        val shadeP = Paint().apply { isDither = true }
-        val shadeV = object : View(c) {
-            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-                shadeP.shader = if (std) LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(Theme.black(.12f), 0, Theme.black(.05f), Theme.black(.2f)), floatArrayOf(0f, .3f, .7f, 1f), Shader.TileMode.CLAMP)
-                else LinearGradient(0f, 0f, 0f, h.toFloat(), intArrayOf(Theme.black(.16f), 0, 0, Theme.black(.2f)), floatArrayOf(0f, .22f, .78f, 1f), Shader.TileMode.CLAMP)
-            }
-            override fun onDraw(cv: Canvas) { cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shadeP) }
-        }
-        s.el.addView(shadeV, 1, FrameLayout.LayoutParams(-1, -1))
         fun rounded(v: View) {
             v.clipToOutline = true
             v.outlineProvider = object : android.view.ViewOutlineProvider() {
@@ -539,29 +585,20 @@ object NowPlaying {
                 override fun getOutline(view: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, view.width, view.height, u(16f)) }
             }
             coverBox.elevation = u(30f)
-            s.el.addView(coverBox, 2, FrameLayout.LayoutParams(cs, cs).apply { leftMargin = cl; topMargin = ct })
+            s.el.addView(coverBox, 1, FrameLayout.LayoutParams(cs, cs).apply { leftMargin = cl; topMargin = ct })
         } else {
-            s.el.addView(paneA, 2, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
-            s.el.addView(paneB, 3, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+            s.el.addView(paneA, 1, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+            s.el.addView(paneB, 2, FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
         }
-        val sideP = Paint().apply { isDither = true }           // a faint tint over half the screen: undithered, it fell into bands
         var tintRgb = intArrayOf(22, 24, 44)
         var accRgb = intArrayOf(255, 255, 255)
-        val side = object : View(c) {
-            override fun onDraw(cv: Canvas) {
-                sideP.shader = LinearGradient(0f, 0f, width.toFloat(), 0f, intArrayOf(0, 0, Color.argb(31, tintRgb[0], tintRgb[1], tintRgb[2])), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
-                cv.drawRect(0f, 0f, width.toFloat(), height.toFloat(), sideP)
-            }
-        }
-        if (std) side.visibility = View.GONE
-        debugHide = { n -> when (n) { "side" -> side.visibility = View.GONE; "shade" -> shadeV.visibility = View.GONE } }
-        s.el.addView(side, if (std) 3 else 4, FrameLayout.LayoutParams(-1, -1))
+        debugHide = { n -> field.hide(n) }
         // classic: a darker band at the bottom while the controls show
         val scrimB = View(c).apply {
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0, Theme.black(.4f)))
             visibility = if (std) View.VISIBLE else View.GONE
         }
-        s.el.addView(scrimB, if (std) 4 else 5, FrameLayout.LayoutParams(-1, (H * .36f).roundToInt(), Gravity.BOTTOM))
+        s.el.addView(scrimB, if (std) 2 else 3, FrameLayout.LayoutParams(-1, (H * .36f).roundToInt(), Gravity.BOTTOM))
 
         // head: title, artist, Dolby Atmos
         val ti = text(if (std) 36f else 39f, 700, Color.WHITE).apply { setShadowLayer(u(14f), 0f, 2f, Theme.black(.35f)); letterSpacing = -0.01f; Theme.lineBox(this, u(if (std) 44f else 46f), 2f, u(6f)) }
@@ -770,8 +807,11 @@ object NowPlaying {
         pr.onBlur = { bar.layoutParams = (bar.layoutParams as LinearLayout.LayoutParams).also { it.height = barH } }
 
         // ---- idle chrome: the controls fade after a while; the first key only brings them back
+        // (while they slide and fade, the glass under them keeps the picture it has: under its blur nothing is seen to
+        // stop, and the frames that move are spared the work)
         fun goIdle() {
             idle = true
+            com.megarohas.amtv.ui.Gpu.still(900)
             foot.animate().alpha(0f).translationY(u(26f)).setDuration(900).withEndAction { if (idle) foot.visibility = View.INVISIBLE }.start()
             clock.animate().alpha(0f).setDuration(900).start()
             scrimB.animate().alpha(0f).setDuration(900).start()
@@ -779,6 +819,7 @@ object NowPlaying {
             if (FocusPath.inside(s.el)) Tv.focus(bPlay)
         }
         fun wake() {
+            if (idle) com.megarohas.amtv.ui.Gpu.still(450)
             idle = false
             foot.visibility = View.VISIBLE
             foot.animate().alpha(1f).translationY(0f).setDuration(450).setInterpolator(android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f)).start()
@@ -940,9 +981,9 @@ object NowPlaying {
             "panes A=${paneA.alpha} B=${paneB.alpha} (z ${s.el.indexOfChild(paneA)},${s.el.indexOfChild(paneB)}) · video alpha=${mv?.alpha} visible=${mv?.isShown} z ${s.el.indexOfChild(motionPane)} · esperando=${ring.isShown}"
         }
         if (!std) {
-            // under the side tint and the page (lyrics, buttons): nothing of the cover may ever cover the text
-            s.el.addView(motionPane, s.el.indexOfChild(side), FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
-            s.el.addView(ring, s.el.indexOfChild(side), FrameLayout.LayoutParams(ui(84f), ui(84f)).apply { leftMargin = (W * .31f - u(42f)).roundToInt(); topMargin = (H * .5f - u(42f)).roundToInt() })
+            // under the page (lyrics, buttons): nothing of the cover may ever cover the text
+            s.el.addView(motionPane, s.el.indexOfChild(scrimB), FrameLayout.LayoutParams((W * PANE).roundToInt(), -1))
+            s.el.addView(ring, s.el.indexOfChild(scrimB), FrameLayout.LayoutParams(ui(84f), ui(84f)).apply { leftMargin = (W * .31f - u(42f)).roundToInt(); topMargin = (H * .5f - u(42f)).roundToInt() })
         }
         var waiting = false
         var waitTimer: Runnable? = null
@@ -951,7 +992,7 @@ object NowPlaying {
         var motionFor = ""
         fun front() {
             if (std) return
-            motionPane.bringToFront(); ring.bringToFront(); side.bringToFront(); scrimB.bringToFront(); s.page.bringToFront()
+            motionPane.bringToFront(); ring.bringToFront(); scrimB.bringToFront(); s.page.bringToFront()
         }
         fun showImg(img: Bitmap, ambient: Boolean = true) {
             val back = if (front === paneA) paneB else paneA
@@ -1041,7 +1082,7 @@ object NowPlaying {
             tintRgb = if (mx >= .52f) rgb else IntArray(3) { min(255, (rgb[it] * (.52f / max(mx, .1f))).roundToInt()) }
             accRgb = IntArray(3) { (tintRgb[it] + (255 - tintRgb[it]) * .6f).roundToInt() }
             lyr.acc = accRgb
-            side.invalidate(); footBg()
+            field.tint = tintRgb; footBg()
             val url = Res.art(art, 1080, 1080)
             if (url.isEmpty() || url == artFor) return
             artFor = url
@@ -1175,12 +1216,11 @@ object NowPlaying {
             cv.restore()
         }
         val backdrop: (Canvas) -> Unit = { cv ->
-            drawAt(cv, field); drawAt(cv, shadeV)
+            drawAt(cv, field)
             if (std) { drawAt(cv, paneA); drawAt(cv, paneB) }        // (a TextureView can't be drawn here)
             else {
                 for (i in 0 until s.el.childCount) { val v = s.el.getChildAt(i); if (v === paneA || v === paneB) drawAt(cv, v) }
                 motionView?.let { mv -> mv.frameShared(320)?.let { fr -> mv.getLocationInWindow(loc); mvDst.set(loc[0].toFloat(), loc[1].toFloat(), loc[0] + mv.width.toFloat(), loc[1] + mv.height.toFloat()); cv.drawBitmap(fr, null, mvDst, null) } }
-                drawAt(cv, side)
             }
             drawAt(cv, right, true)                                // the lyrics behind the panel
         }
