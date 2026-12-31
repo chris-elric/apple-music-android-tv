@@ -770,6 +770,8 @@ class GlassDrawable(
         set(v) { if (field != v) { field = v; host.invalidate() } }
     /** A 2 px edge lit from the top left and bottom right corners, instead of an even stroke. */
     var rim = 0f
+    /** Covered whole by its own opaque fill (a white button): no picture is drawn under it. */
+    var solid = false
     /** How far in from the edge the rim bends the picture, and by how much, in px (with the refraction on). */
     var lensBand = 0f
     var lensPush = 0f
@@ -792,8 +794,10 @@ class GlassDrawable(
     /** The fill as given; drawn with [Glass.clear] applied (how see-through glass is). */
     private var rawFill = 0
     override fun setColor(argb: Int) { rawFill = argb; super.setColor(Glass.clearer(argb)) }
+    /** An opaque fill, exactly as given. */
+    fun setSolid(argb: Int) { rawFill = argb; super.setColor(argb) }
     /** [Glass.clear] changed: the fill again. */
-    fun reclear() { super.setColor(Glass.clearer(rawFill)); invalidateSelf() }
+    fun reclear() { super.setColor(if (solid) rawFill else Glass.clearer(rawFill)); invalidateSelf() }
 
     /** Has the surface moved on screen since it last drew (its part of the picture moved with it)? */
     fun movedSinceDrawn(): Boolean {
@@ -813,6 +817,7 @@ class GlassDrawable(
         c.save()
         c.clipPath(clip)
         drawGen = Gpu.showGen
+        if (solid) { c.restore(); super.draw(c); return }
         // over a playing video the surface lets the video through, lightly whitened (the original's look: its
         // backdrop-filter could not reach the video plane either, so the bar simply lay over the moving picture)
         val overVideo = Tv.built && !Tv.backdropShown
@@ -908,3 +913,13 @@ fun glass(v: View, fill: Int, radiusPx: Float, stroke: Int = 0, sat: Float = 1.6
 /** [glass] with CSS sizes (the same arguments as [round]). */
 fun gl(v: View, color: Int, radiusDp: Float, stroke: Int = 0, strokeDp: Float = 0f, sat: Float = 1.6f, blur: Float = 28f, highlight: Int = 0): GlassDrawable =
     glass(v, color, Theme.dp(radiusDp), stroke, sat, if (stroke != 0) max(1, Math.round(Theme.dp(strokeDp))) else 1, blur, highlight)
+
+/**
+ * The regular glass of bars, menus, notices and buttons: a steady dark tint so white text reads over anything behind
+ * it, an edge lit from two corners; [floating] for what lies over the content (it shows the live picture).
+ */
+fun regularGlass(v: View, radiusPx: Float, floating: Boolean = false, dark: Float = .5f): GlassDrawable =
+    GlassDrawable(v, 1.5f, Theme.rgba(18, 18, 22, dark), Theme.dp(20f)).apply {
+        this.floating = floating; setColor(0); cornerRadius = radiusPx; rim = Theme.dp(1f)
+        if (floating) { lensBand = Theme.dp(13f); lensPush = Theme.dp(10f) }
+    }

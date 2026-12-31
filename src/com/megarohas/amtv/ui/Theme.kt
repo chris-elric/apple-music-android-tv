@@ -78,7 +78,9 @@ object Theme {
 
     const val TEXT = 0xFFF2F2F5.toInt()
     const val BASE = 0xFF0C0C0E.toInt()
-    const val FOCUS_ROW = 0xF5FFFAF2.toInt()        // rgba(255,250,242,.96)
+    const val FOCUS_ROW = 0xF7FFFFFF.toInt()        // white, .97
+    /** The space kept at the left and right of every page, in dp (80 px of a 1080p TV: its safe area). */
+    const val SIDE = 40
 
     /**
      * CSS `line-height: <mult>`: lines [mult] × the font size apart. Android's own multiplier scales the font's

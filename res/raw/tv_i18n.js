@@ -6,6 +6,8 @@
 window.__amtvI18n = {
 LANGS: [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français'], ['pt', 'Português'], ['ru', 'Русский'], ['hi', 'हिन्दी'], ['ja', '日本語'], ['zh', '简体中文']],
 en: {
+"Защита экрана OLED": "OLED screen protection",
+"Название и текст песни медленно смещаются, чтобы не выгорал экран": "Title and lyrics drift slowly so nothing burns in",
 "Преломление стекла": "Glass refraction",
 "Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите": "The edge of the glass bends what is behind it. Turn it off if the interface stutters",
 "Нужен Android 13 или новее (здесь %s)": "Needs Android 13 or later (this is %s)",
@@ -281,6 +283,8 @@ en: {
 "Язык": "Language"
 },
 de: {
+"Защита экрана OLED": "OLED-Schutz",
+"Название и текст песни медленно смещаются, чтобы не выгорал экран": "Titel und Songtext wandern langsam, damit nichts einbrennt",
 "Преломление стекла": "Glasbrechung",
 "Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите": "Der Glasrand bricht, was dahinter liegt. Bei Rucklern ausschalten",
 "Нужен Android 13 или новее (здесь %s)": "Benötigt Android 13 oder neuer (hier %s)",
@@ -525,6 +529,8 @@ de: {
 "Язык": "Sprache"
 },
 es: {
+"Защита экрана OLED": "Protección para pantallas OLED",
+"Название и текст песни медленно смещаются, чтобы не выгорал экран": "El título y la letra se desplazan muy despacio para no dejar marcas",
 "Преломление стекла": "Refracción del cristal",
 "Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите": "El borde del cristal dobla lo que hay detrás. Si la interfaz va a tirones, apágala",
 "Нужен Android 13 или новее (здесь %s)": "Necesita Android 13 o superior (aquí hay %s)",
@@ -800,6 +806,8 @@ es: {
 "Язык": "Idioma"
 },
 fr: {
+"Защита экрана OLED": "Protection écran OLED",
+"Название и текст песни медленно смещаются, чтобы не выгорал экран": "Le titre et les paroles se déplacent lentement pour éviter le marquage",
 "Преломление стекла": "Réfraction du verre",
 "Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите": "Le bord du verre courbe ce qui est derrière. À désactiver en cas de saccades",
 "Нужен Android 13 или новее (здесь %s)": "Nécessite Android 13 ou version ultérieure (ici %s)",
@@ -1044,6 +1052,8 @@ fr: {
 "Язык": "Langue"
 },
 pt: {
+"Защита экрана OLED": "Proteção de tela OLED",
+"Название и текст песни медленно смещаются, чтобы не выгорал экран": "O título e a letra se movem devagar para não marcar a tela",
 "Преломление стекла": "Refração do vidro",
 "Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите": "A borda do vidro curva o que está atrás. Desative se a interface engasgar",
 "Нужен Android 13 или новее (здесь %s)": "Requer Android 13 ou superior (aqui: %s)",
@@ -1288,6 +1298,8 @@ pt: {
 "Язык": "Idioma"
 },
 hi: {
+"Защита экрана OLED": "OLED स्क्रीन सुरक्षा",
+"Название и текст песни медленно смещаются, чтобы не выгорал экран": "शीर्षक और बोल धीरे-धीरे खिसकते हैं ताकि स्क्रीन पर निशान न बनें",
 "Преломление стекла": "काँच का अपवर्तन",
 "Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите": "काँच का किनारा पीछे की चीज़ों को मोड़ता है। इंटरफ़ेस अटके तो बंद करें",
 "Нужен Android 13 или новее (здесь %s)": "Android 13 या नया चाहिए (यहाँ %s है)",
@@ -1492,6 +1504,8 @@ hi: {
 "Язык": "भाषा"
 },
 ja: {
+"Защита экрана OLED": "OLED画面の保護",
+"Название и текст песни медленно смещаются, чтобы не выгорал экран": "焼き付きを防ぐため、曲名と歌詞がゆっくり動きます",
 "Преломление стекла": "ガラスの屈折",
 "Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите": "ガラスの縁が背後の映像を曲げます。動作が重い場合はオフにしてください",
 "Нужен Android 13 или новее (здесь %s)": "Android 13以降が必要です（現在 %s）",
@@ -1696,6 +1710,8 @@ ja: {
 "Язык": "言語"
 },
 zh: {
+"Защита экрана OLED": "OLED 屏幕保护",
+"Название и текст песни медленно смещаются, чтобы не выгорал экран": "歌名和歌词缓慢移动，防止烧屏",
 "Преломление стекла": "玻璃折射",
 "Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите": "玻璃边缘会弯曲其后的画面。若界面卡顿，请关闭",
 "Нужен Android 13 или новее (здесь %s)": "需要 Android 13 或更高版本（当前为 %s）",

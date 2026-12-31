@@ -27,6 +27,9 @@ object Api {
 
     fun init(c: Context) { dir = File(c.filesDir, "api").apply { mkdirs() } }
 
+    /** Developer bench only: answers instead of Apple (path → JSON). */
+    internal var debug: ((String) -> JSONObject?)? = null
+
     fun sf(): String = Session.storefront
 
     /** T.api: GET [path] ({sf} = storefront) with [params]; [ttl] ms; [persist] keeps it between launches. */
@@ -92,6 +95,7 @@ object Api {
 
     /** One request (background thread); a 401/403 refreshes the session once and tries again. */
     fun request(method: String, path: String, params: Map<String, Any?>, again: Boolean = true): JSONObject? {
+        debug?.let { return it(path) }
         val b = Uri.parse(if (path.startsWith("http")) path else HOST + path).buildUpon()
         if (!path.contains("offset=")) for ((k, v) in params) if (v != null) b.appendQueryParameter(k, v.toString())
         val c = URL(b.build().toString()).openConnection() as HttpURLConnection

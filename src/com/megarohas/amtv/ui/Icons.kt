@@ -16,42 +16,69 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-/** The interface's own glyph set (tv_core.js OWN), drawn from the same 24×24 SVG paths. */
+/** The interface's own glyph set, from 24×24 SVG paths. */
 object Icons {
+    /**
+     * Each glyph is one or more parts: "f" a filled shape, "s<w>" a line w units thick with round ends, "g<w>" a filled
+     * shape with its corners rounded by a line w thick. Drawn for this app: one weight throughout.
+     */
     private val PATHS = mapOf(
-        "play" to "M8 5v14l11-7z",
-        "pause" to "M6 5h4v14H6zm8 0h4v14h-4z",
-        "next" to "M16 6h2v12h-2zM6 18l8.5-6L6 6z",
-        "prev" to "M6 6h2v12H6zm3.5 6 8.5 6V6z",
-        "shuffle" to "M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 17.9 7.5l2.1 2.1V4zm.3 9.4-1.4 1.4 3.1 3.1L14.5 20H20v-5.5l-2.1 2.1z",
-        "repeat" to "M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z",
-        "repeat1" to "M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2zm-4-2V9h-1.2L9.6 10.1v1.3h1.7V15z",
-        "favorite0" to "M22 9.2l-7.2-.6L12 2 9.2 8.6 2 9.2 7.5 14l-1.6 7L12 17.3 18.2 21l-1.6-7zM12 15.4l-3.8 2.3 1-4.3-3.3-2.9 4.4-.4L12 6.1l1.7 4 4.4.4-3.3 2.9 1 4.3z",
-        "favorite" to "M12 17.3 18.2 21l-1.6-7L22 9.2l-7.2-.6L12 2 9.2 8.6 2 9.2 7.5 14l-1.6 7z",
-        "queue" to "M4 6h2v2H4zm4 0h12v2H8zM4 11h2v2H4zm4 0h12v2H8zM4 16h2v2H4zm4 0h12v2H8z",
-        "lyrics" to "M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-4 4V5a1 1 0 0 1 1-1zm3 4v2h10V8zm0 4v2h7v-2z",
-        "more" to "M6 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z",
-        "plus" to "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z",
-        "info" to "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 8h2v7h-2zm0-3h2v2h-2z",
-        "person" to "M12 12.2a4.1 4.1 0 1 0 0-8.2 4.1 4.1 0 0 0 0 8.2zm0 1.9c-4.6 0-8 2.3-8 5.2V20h16v-.7c0-2.9-3.4-5.2-8-5.2z",
-        "video" to "M3 6.5A1.5 1.5 0 0 1 4.5 5h10A1.5 1.5 0 0 1 16 6.5v2.2l5-3.2v13l-5-3.2v2.2a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 3 17.5z",
-        "search" to "M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 9.5 16a6.5 6.5 0 0 0 4.2-1.6l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z",
-        "home" to "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
-        "new" to "M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z",
-        "radio" to "M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6.3 6.3l1.5 1.5a6 6 0 0 0 0 8.4l-1.5 1.5a8 8 0 0 1 0-11.4zm11.4 0a8 8 0 0 1 0 11.4l-1.5-1.5a6 6 0 0 0 0-8.4z",
-        "albums" to "M6 2h12v2H6zM4 5h16v2H4zm-1 3h18v14H3z",
-        "playlists" to "M3 6h12v2H3zm0 5h12v2H3zm0 5h8v2H3zm14-5v8l5-4z",
-        "recent" to "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 10.4 3.5 2.1-.8 1.3L11 13V7h2z",
-        "songs" to "M12 3v10.6A4 4 0 1 0 14 17V7h4V3z",
-        "artists" to "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z",
-        "explicit" to "M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm5 4v10h6v-2h-4v-2h4v-2h-4V9h4V7z",
-        "chevron" to "m9 6 6 6-6 6-1.4-1.4 4.6-4.6-4.6-4.6z",
-        "settings" to "M10.25 3.51L10.48 2.61Q10.67 1.89 11.42 1.82A10.2 10.2 0 0 1 12.58 1.82Q13.33 1.89 13.52 2.61L13.75 3.51Q13.94 4.24 14.65 4.45A8 8 0 0 1 15.46 4.79Q16.12 5.14 16.77 4.76L17.56 4.29Q18.21 3.91 18.79 4.39A10.2 10.2 0 0 1 19.61 5.21Q20.09 5.79 19.71 6.44L19.24 7.23Q18.86 7.88 19.21 8.54A8 8 0 0 1 19.55 9.35Q19.76 10.06 20.49 10.25L21.39 10.48Q22.11 10.67 22.18 11.42A10.2 10.2 0 0 1 22.18 12.58Q22.11 13.33 21.39 13.52L20.49 13.75Q19.76 13.94 19.55 14.65A8 8 0 0 1 19.21 15.46Q18.86 16.12 19.24 16.77L19.71 17.56Q20.09 18.21 19.61 18.79A10.2 10.2 0 0 1 18.79 19.61Q18.21 20.09 17.56 19.71L16.77 19.24Q16.12 18.86 15.46 19.21A8 8 0 0 1 14.65 19.55Q13.94 19.76 13.75 20.49L13.52 21.39Q13.33 22.11 12.58 22.18A10.2 10.2 0 0 1 11.42 22.18Q10.67 22.11 10.48 21.39L10.25 20.49Q10.06 19.76 9.35 19.55A8 8 0 0 1 8.54 19.21Q7.88 18.86 7.23 19.24L6.44 19.71Q5.79 20.09 5.21 19.61A10.2 10.2 0 0 1 4.39 18.79Q3.91 18.21 4.29 17.56L4.76 16.77Q5.14 16.12 4.79 15.46A8 8 0 0 1 4.45 14.65Q4.24 13.94 3.51 13.75L2.61 13.52Q1.89 13.33 1.82 12.58A10.2 10.2 0 0 1 1.82 11.42Q1.89 10.67 2.61 10.48L3.51 10.25Q4.24 10.06 4.45 9.35A8 8 0 0 1 4.79 8.54Q5.14 7.88 4.76 7.23L4.29 6.44Q3.91 5.79 4.39 5.21A10.2 10.2 0 0 1 5.21 4.39Q5.79 3.91 6.44 4.29L7.23 4.76Q7.88 5.14 8.54 4.79A8 8 0 0 1 9.35 4.45Q10.06 4.24 10.25 3.51ZM12 8.4a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0 -7.2Z",
+        "play" to "g1.4 M8 5.5v13l10.5-6.5z",
+        "pause" to "s4 M8.3 6v12M15.7 6v12",
+        "next" to "g1.4 M5.5 7v10l7-5zM13 7v10l7-5z",
+        "prev" to "g1.4 M18.5 7v10l-7-5zM11 7v10l-7-5z",
+        "shuffle" to "s1.9 M3.5 7.5h2.6c4.6 0 5.2 9 9.8 9h4M3.5 16.5h2.6c1.5 0 2.6-1 3.5-2.4M12.4 9.9c.9-1.4 2-2.4 3.5-2.4h4M17.6 5l2.7 2.5-2.7 2.5M17.6 14l2.7 2.5-2.7 2.5",
+        "repeat" to "s1.9 M4 11.5V10a3 3 0 0 1 3-3h12M16.6 4.4L19.3 7l-2.7 2.6M20 12.5V14a3 3 0 0 1-3 3H5M7.4 14.4L4.7 17l2.7 2.6",
+        "repeat1" to "s1.9 M4 11.5V10a3 3 0 0 1 3-3h12M16.6 4.4L19.3 7l-2.7 2.6M20 12.5V14a3 3 0 0 1-3 3H5M7.4 14.4L4.7 17l2.7 2.6|s1.7 M10.9 10.7L12.3 9.900V14.100",
+        "favorite0" to "s1.8 M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z",
+        "favorite" to "g1.4 M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z",
+        "queue" to "s1.9 M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01M8.500 6.500h11M8.500 12h11M8.500 17.500h11",
+        "lyrics" to "f M6.500 3.800h11a3.700 3.700 0 0 1 3.700 3.700v6.500a3.700 3.700 0 0 1-3.700 3.700h-6.100l-4 3.300c-.500.400-1.200 0-1.200-.600v-2.700a3.700 3.700 0 0 1-3.400-3.700V7.500a3.700 3.700 0 0 1 3.700-3.700zM8 8.300a.95.95 0 0 0 0 1.900h8a.95.95 0 0 0 0-1.900zM8 11.700a.95.95 0 0 0 0 1.900h5a.95.95 0 0 0 0-1.900z",
+        "more" to "s3.4 M5.500 12h.01M12 12h.01M18.500 12h.01",
+        "plus" to "s1.9 M12 5.500v13M5.500 12h13",
+        "info" to "s1.9 M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM12 11.200v5|s2.2 M12 8h.01",
+        "person" to "f M7.9 8.1a4.1 4.1 0 1 0 8.2 0a4.1 4.1 0 1 0 -8.2 0zM4.300 19.300c.3-3.900 3.500-5.700 7.700-5.700s7.400 1.800 7.700 5.700c0 .5-.3.800-.8.800H5.100c-.5 0-.8-.3-.8-.800z",
+        "video" to "f M5.4 6h7.3999999999999995a2.6 2.6 0 0 1 2.6 2.6v6.8a2.6 2.6 0 0 1 -2.6 2.6h-7.3999999999999995a2.6 2.6 0 0 1 -2.6 -2.6v-6.8a2.6 2.6 0 0 1 2.6 -2.6z|g1.4 M17.300 11l3.300-2.300v6.600L17.300 13z",
+        "search" to "s1.9 M10.700 4.500a6.200 6.200 0 1 1 0 12.400 6.200 6.200 0 0 1 0-12.400zM15.300 15.300l4.400 4.400",
+        "home" to "g1.6 M4.600 11.300L12 5l7.400 6.300M6.400 11v7a1 1 0 0 0 1 1h2.700v-4.200h3.800V19h2.700a1 1 0 0 0 1-1v-7L12 6.200z",
+        "new" to "f M6.3 4.3h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM6.3 12.7h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM14.7 4.3h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM14.7 12.7h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z",
+        "radio" to "s4 M12 12h.01|s1.9 M8.500 15.500a5 5 0 0 1 0-7M15.500 8.500a5 5 0 0 1 0 7M5.700 18.300a9 9 0 0 1 0-12.600M18.300 5.700a9 9 0 0 1 0 12.600",
+        "albums" to "f M6.6 9.2h10.8a2.6 2.6 0 0 1 2.6 2.6v5.3999999999999995a2.6 2.6 0 0 1 -2.6 2.6h-10.8a2.6 2.6 0 0 1 -2.6 -2.6v-5.3999999999999995a2.6 2.6 0 0 1 2.6 -2.6z|s1.9 M6.500 6.500h11M8.500 3.900h7",
+        "playlists" to "s1.9 M4.500 6.500h11M4.500 11.200h7.500M4.500 15.900h5M17.300 17.300V9.500l3-.900|f M12.7 17.3a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0 -5.4 0z",
+        "recent" to "s1.9 M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM12 7.500V12l3 2",
+        "songs" to "s1.9 M10.300 17V6.300l8-1.800V15|f M5.2 17a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0zM13.2 15a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0 -5.6 0z",
+        "settings" to "s1.9 M4 7.500h9M17.500 7.500H20M4 16.500h2.500M11 16.500h9|s1.9 M15.300 5.300a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400zM8.800 14.300a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400z",
+        "chevron" to "s2.2 M9.500 6l6 6-6 6",
+        "check" to "s2.2 M5.500 12.500l4.300 4.300 8.700-9.300",
+        "station" to "s4 M12 12h.01|s1.9 M8.500 15.500a5 5 0 0 1 0-7M15.500 8.500a5 5 0 0 1 0 7M5.700 18.300a9 9 0 0 1 0-12.600M18.300 5.700a9 9 0 0 1 0 12.600",
+        "playnext" to "s1.9 M4.500 6.500h15M12.500 12h7M12.500 17.500h7|g1.4 M5 10.700v7.600l5.200-3.800z",
+        "artists" to "f M7.9 8.1a4.1 4.1 0 1 0 8.2 0a4.1 4.1 0 1 0 -8.2 0zM4.300 19.300c.3-3.900 3.500-5.700 7.700-5.700s7.400 1.800 7.700 5.700c0 .5-.3.800-.8.800H5.100c-.5 0-.8-.3-.8-.800z",
+        "explicit" to "f M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm5 4v10h6v-2h-4v-2h4v-2h-4V9h4V7z",
     )
 
     private val cache = HashMap<String, Path>()
 
-    fun path(name: String): Path? = PATHS[name]?.let { d -> cache.getOrPut(name) { Svg.parse(d).apply { fillType = Path.FillType.EVEN_ODD } } }
+    fun path(name: String): Path? = PATHS[name]?.let { d -> cache.getOrPut(name) { made(d) } }
+
+    /** The parts joined into one outline (worked out 20 times larger, where the round ends come out round). */
+    private fun made(spec: String): Path {
+        val big = Matrix().apply { setScale(20f, 20f) }
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        val out = Path()
+        for (part in spec.split('|')) {
+            val kind = part[0]; val cut = part.indexOf(' ')
+            val shape = Svg.parse(part.substring(cut + 1)).apply { fillType = Path.FillType.EVEN_ODD; transform(big) }
+            if (kind != 's') out.op(shape, Path.Op.UNION)
+            if (kind != 'f') {
+                val line = Path()
+                pen.strokeWidth = part.substring(1, cut).toFloat() * 20f
+                pen.getFillPath(shape, line)
+                out.op(line, Path.Op.UNION)
+            }
+        }
+        out.transform(Matrix().apply { setScale(.05f, .05f) })
+        return out
+    }
 
     /** A drawable of glyph [name], [sizePx] square, in [color]; mirrored when [flip]. */
     fun drawable(name: String, sizePx: Int, color: Int, flip: Boolean = false): Drawable = IconDrawable(path(name), sizePx, color, flip)

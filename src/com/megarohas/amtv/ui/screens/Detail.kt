@@ -64,7 +64,7 @@ object Detail {
             if (!by.isNullOrEmpty()) col.addView(byView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             col.addView(meta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             col.addView(notes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-            s.el.addView(col, 0, FrameLayout.LayoutParams(dp(300), -2).apply { leftMargin = dp(56); topMargin = dp(22) })
+            s.el.addView(col, 0, FrameLayout.LayoutParams(dp(300), -2).apply { leftMargin = dp(Theme.SIDE); topMargin = dp(22) })
             (s.page.layoutParams as FrameLayout.LayoutParams).leftMargin = dp(430)
             // the page's own left edge cuts what slides out of a shelf (the web page's column had overflow hidden):
             // a card scrolled past it no longer lands on the cover
@@ -80,7 +80,7 @@ object Detail {
                 }
                 override fun onChildViewRemoved(parent: View?, child: View?) {}
             })
-            s.page.setPadding(0, s.page.paddingTop, dp(48), s.page.paddingBottom)
+            s.page.setPadding(0, s.page.paddingTop, dp(Theme.SIDE), s.page.paddingBottom)
             setNotes(x, x.a)
         }
 

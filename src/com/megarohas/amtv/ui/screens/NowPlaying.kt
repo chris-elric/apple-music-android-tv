@@ -324,19 +324,20 @@ object NowPlaying {
     // ---------------------------------------------------------------- pieces
 
     /**
-     * A control. Classic layout: round discs (the big one white). Full layout: plain glyphs on the glass card, and
-     * only the focused one stands on a white disc; what is switched on carries a dot under it (a glyph of its own,
-     * [onIcon], where there is one).
+     * A control: a plain glyph, and only the focused one stands on a white disc; what is switched on carries a dot
+     * under it (a glyph of its own, [onIcon], where there is one).
      */
-    class Tb(c: Context, private var iconName: String, val size: String, private val std: Boolean = false, private val onIcon: String? = null) : FItem(c) {
+    class Tb(c: Context, private var iconName: String, val size: String, private val onIcon: String? = null) : FItem(c) {
         private val toggles = size == "top"
-        private val px = ui(if (std) (if (size == "big") 84f else 68f) else if (size == "big") 96f else if (toggles) 54f else 80f)
-        private val ip = ui(if (std) (if (size == "big") 44f else 34f) else if (size == "big") 58f else if (toggles) 32f else if (size == "sm") 38f else 44f)
+        private val px = ui(if (size == "big") 96f else if (toggles) 54f else 80f)
+        private val ip = ui(if (size == "big") 58f else if (toggles) 32f else if (size == "sm") 38f else 44f)
         private val iv = ImageView(c)
-        private val base = if (std) (if (size == "big") 0xFF17131F.toInt() else Theme.white(.92f)) else if (toggles) Theme.white(.74f) else Theme.white(.94f)
+        private val base = if (toggles) Theme.white(.74f) else Theme.white(.94f)
         private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0) }
+        private val shade = com.megarohas.amtv.ui.shaded(this, disc, -1f, null, com.megarohas.amtv.ui.ShadowSpec(u(10f), u(28f), .3f))
         var on = false
-            set(v) { if (field == v) return; field = v; if (onIcon != null && !std) glyph(); paint() }
+            set(v) { if (field == v) return; field = v; if (onIcon != null) glyph(); paint() }
 
         init {
             glyph()
@@ -346,7 +347,7 @@ object NowPlaying {
             paint()
         }
 
-        private fun glyph() { iv.setImageDrawable(Icons.drawable(if (on && onIcon != null && !std) onIcon else iconName, ip, base)) }
+        private fun glyph() { iv.setImageDrawable(Icons.drawable(if (on && onIcon != null) onIcon else iconName, ip, base)) }
 
         /** A new glyph (pause ↔ play) in the colour the button has now (dark on the white focused disc). */
         fun setIcon(name: String) {
@@ -355,31 +356,21 @@ object NowPlaying {
         }
 
         private fun paint() {
-            if (std) {
-                // the classic layout: flat discs, the big one white
-                val bg = when { focused -> Theme.white(.98f); size == "big" -> Theme.white(.96f); on -> Theme.white(.34f); else -> Theme.white(.16f) }
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg) }
-                outlineProvider = null
-                (iv.drawable as? IconDrawable)?.color = if (focused || size == "big") 0xFF17131F.toInt() else if (on) Color.WHITE else base
-                iv.invalidate()
-                return
-            }
-            com.megarohas.amtv.ui.shaded(this, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (focused) Theme.white(.97f) else 0) },
-                -1f, null, com.megarohas.amtv.ui.ShadowSpec(u(10f), u(28f), .3f)).set(focused, 180)
+            disc.setColor(if (focused) Theme.white(.97f) else 0)
+            shade.set(focused, 180)
             (iv.drawable as? IconDrawable)?.color = if (focused) 0xFF0B0C10.toInt() else if (on) Color.WHITE else base
             iv.invalidate(); invalidate()
         }
 
         override fun onDraw(cv: Canvas) {
             super.onDraw(cv)
-            if (std || !toggles || !on) return
+            if (!toggles || !on) return
             dot.color = if (focused) 0xFF0B0C10.toInt() else Color.WHITE
             cv.drawCircle(width / 2f, height / 2f + u(if (focused) 20.5f else 23.5f), u(2.8f), dot)
         }
 
         override fun focusChanged(on: Boolean) {
-            val k = if (std) 1.14f else 1.12f
-            animate().scaleX(if (on) k else 1f).scaleY(if (on) k else 1f).setDuration(180).start()
+            animate().scaleX(if (on) 1.12f else 1f).scaleY(if (on) 1.12f else 1f).setDuration(180).start()
             elevation = if (on) u(14f) else 0f
             paint()
         }
@@ -457,60 +448,40 @@ object NowPlaying {
     }
 
     /**
-     * The "Обложка | Видео" switch (`.npsw`): a glass pill with a white knob under the side shown; OK slides the knob
-     * to Video (.32 s, overshoot) and the video opens. Focus: scale 1.08 and a white ring.
-     * In the controls' card ([card], full layout) it is words alone on a light track: the card is the glass, and glass
-     * is never laid on glass; it is one of the card's top row, not a row of its own.
+     * The "Обложка | Видео" switch (`.npsw`): two words on a light track with a white knob under the side shown (the
+     * controls' card is the glass, and glass is never laid on glass); OK slides the knob to Video (.32 s, overshoot)
+     * and the video opens. Focus: larger, a lighter track and a white edge. [inRow]: one of a row's items, not a row.
      */
-    class Switch(c: Context, private val card: Boolean = false) : FRow(c) {
-        override val isRow: Boolean get() = !card
-        private val a = seg(c, "songs", t("Обложка"))
-        private val b = seg(c, "video", t("Видео"))
+    class Switch(c: Context, private val inRow: Boolean) : FRow(c) {
+        override val isRow: Boolean get() = !inRow
+        private val a = seg(c, t("Обложка"))
+        private val b = seg(c, t("Видео"))
         private val row = LinearLayout(c)
         private var vid = false
         /** The knob's left edge from the row's (0: Cover, half the row: Video), drawn under the words. */
         private var knobX = 0f
         private val knobP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.white(.95f) }
         private var knobAnim: android.animation.ValueAnimator? = null
-        private var glassBg: com.megarohas.amtv.ui.GlassDrawable? = null
         private val groove = GradientDrawable().apply { cornerRadius = 999f; setColor(Theme.white(.14f)) }
-        private lateinit var shade: com.megarohas.amtv.ui.Shade
+        private val shade = com.megarohas.amtv.ui.shaded(this, groove, 999f, null, com.megarohas.amtv.ui.ShadowSpec(u(10f), u(28f), .3f))
         private val knobBox = Rect()
         private val knobShadow = com.megarohas.amtv.ui.ShadowSpec(u(4f), u(14f), .25f)
 
-        private fun seg(c: Context, ic: String, word: String): LinearLayout = LinearLayout(c).apply {
-            gravity = Gravity.CENTER
-            if (card) setPadding(ui(20f), 0, ui(20f), 0) else setPadding(ui(26f), ui(11f), ui(26f), ui(11f))
-            if (!card) {
-                val iv = ImageView(c).apply { setImageDrawable(Icons.drawable(ic, ui(26f), Theme.white(.78f))) }
-                addView(iv, LinearLayout.LayoutParams(ui(26f), ui(26f)).apply { marginEnd = ui(10f) })
-            }
-            addView(text(24f, if (card) 500 else 650, Theme.white(.78f)).apply { text = word })
+        private fun seg(c: Context, word: String): TextView = text(24f, 500, Theme.white(.92f)).apply {
+            text = word; gravity = Gravity.CENTER; setPadding(ui(20f), 0, ui(20f), 0)
         }
 
         init {
             setWillNotDraw(false)
-            val pad = ui(if (card) 5f else 6f)
+            val pad = ui(5f)
             setPadding(pad, pad, pad, pad)
-            if (card) shade = com.megarohas.amtv.ui.shaded(this, groove, 999f, null, com.megarohas.amtv.ui.ShadowSpec(u(10f), u(28f), .3f))
-            // blur(30u) saturate(1.6); 0 14u 40u rgba(0,0,0,.28) (focused 0 16u 44u .36); inset 0 1px 0 rgba(255,255,255,.22)
-            else {
-                val g = com.megarohas.amtv.ui.GlassDrawable(this, 1.6f, 0, u(30f), Theme.white(.22f)).apply { floating = true;
-                    orientation = GradientDrawable.Orientation.TOP_BOTTOM; colors = intArrayOf(Theme.white(.16f), Theme.white(.07f))
-                    cornerRadius = 999f; setStroke(1, Theme.white(.18f))
-                }
-                glassBg = g
-                shade = com.megarohas.amtv.ui.shaded(this, g, 999f, com.megarohas.amtv.ui.ShadowSpec(u(14f), u(40f), .28f), com.megarohas.amtv.ui.ShadowSpec(u(16f), u(44f), .36f))
-                elevation = u(14f)
-            }
             clipChildren = false
-            // both halves as wide as the wider of the two (a word is never cut), at least 150
+            // both halves as wide as the wider of the two (a word is never cut), at least 133
             val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             a.measure(free, free); b.measure(free, free)
-            val half = maxOf(ui(if (card) 133f else 150f), a.measuredWidth, b.measuredWidth)
-            val hgt = if (card) ui(42f) else -2
-            row.addView(a, LinearLayout.LayoutParams(half, hgt))
-            row.addView(b, LinearLayout.LayoutParams(half, hgt))
+            val half = maxOf(ui(133f), a.measuredWidth, b.measuredWidth)
+            row.addView(a, LinearLayout.LayoutParams(half, ui(42f)))
+            row.addView(b, LinearLayout.LayoutParams(half, ui(42f)))
             addView(row, FrameLayout.LayoutParams(-2, -2))
             paintSegs()
         }
@@ -538,12 +509,8 @@ object NowPlaying {
         }
 
         private fun paintSegs() {
-            for ((seg, on) in listOf(a to !vid, b to vid)) {
-                val col = if (on) 0xFF17131F.toInt() else Theme.white(.78f)
-                ((seg.getChildAt(0) as? ImageView)?.drawable as? IconDrawable)?.color = col
-                (seg.getChildAt(seg.childCount - 1) as TextView).setTextColor(if (card && !on) Theme.white(.92f) else col)
-                seg.getChildAt(0).invalidate()
-            }
+            a.setTextColor(if (!vid) 0xFF17131F.toInt() else Theme.white(.92f))
+            b.setTextColor(if (vid) 0xFF17131F.toInt() else Theme.white(.92f))
         }
 
         fun setVideo(on: Boolean, animate: Boolean) {
@@ -563,13 +530,10 @@ object NowPlaying {
             invalidate()
         }
 
-        /** The cover's tint under the switch's glass (rgba(--tint, .28)). */
-        fun tint(rgb: IntArray) { glassBg?.under = Color.argb(71, rgb[0], rgb[1], rgb[2]); invalidate() }
-
         override fun focusChanged(on: Boolean) {
             animate().scaleX(if (on) 1.08f else 1f).scaleY(if (on) 1.08f else 1f).setDuration(180).start()
-            glassBg?.setStroke(if (on) ui(3f) else 1, if (on) Theme.white(.55f) else Theme.white(.18f))
-            if (card) { groove.setColor(Theme.white(if (on) .34f else .14f)); groove.setStroke(if (on) ui(2.5f) else 0, Theme.white(.8f)); elevation = if (on) u(14f) else 0f }
+            groove.setColor(Theme.white(if (on) .34f else .14f)); groove.setStroke(if (on) ui(2.5f) else 0, Theme.white(.8f))
+            elevation = if (on) u(14f) else 0f
             shade.set(on, 180)
         }
     }
@@ -709,22 +673,22 @@ object NowPlaying {
         // the lyrics' soft edges)
 
         // controls
-        val bFav = Tb(c, if (std) "favorite" else "favorite0", "sm", std, "favorite")
-        val bShuffle = Tb(c, "shuffle", if (std) "sm" else "top", std)
-        val bPrev = Tb(c, "prev", "", std)
-        val bPlay = Tb(c, "pause", "big", std)
-        val bNext = Tb(c, "next", "", std)
-        val bRepeat = Tb(c, "repeat", if (std) "sm" else "top", std)
-        val bLyr = Tb(c, "lyrics", if (std) "sm" else "top", std)
-        val bQueue = Tb(c, "queue", "sm", std)
-        val bMore = Tb(c, "more", "sm", std)
+        val bFav = Tb(c, "favorite0", "sm", "favorite")
+        val bShuffle = Tb(c, "shuffle", "top")
+        val bPrev = Tb(c, "prev", "")
+        val bPlay = Tb(c, "pause", "big")
+        val bNext = Tb(c, "next", "")
+        val bRepeat = Tb(c, "repeat", "top")
+        val bLyr = Tb(c, "lyrics", "top")
+        val bQueue = Tb(c, "queue", "top")
+        val bMore = Tb(c, "more", "sm")
         for ((b, name) in listOf(bFav to "Избранное", bShuffle to "Перемешать", bPrev to "Предыдущая песня", bPlay to "Пауза", bNext to "Следующая песня",
             bRepeat to "Повтор", bLyr to "Текст песни", bQueue to "Далее", bMore to "Ещё")) b.contentDescription = t(name)
         val tr = RowLayout(c).apply { gravity = (if (std) Gravity.END else Gravity.CENTER_HORIZONTAL) or Gravity.CENTER_VERTICAL }
         val tr2 = RowLayout(c).apply { gravity = (if (std) Gravity.END else Gravity.START) or Gravity.CENTER_VERTICAL }
         fun put(row: RowLayout, b: Tb) {
             val lp = b.layoutParams as LinearLayout.LayoutParams
-            if (std && row.childCount > 0) lp.marginStart = ui(28f)
+            if (std && row.childCount > 0) lp.marginStart = ui(24f)
             row.addView(b, lp)
         }
         if (std) {
@@ -748,7 +712,7 @@ object NowPlaying {
             if (!std) elevation = u(26f)
         }
         // the "Cover | Video" switch, when the song has a music video
-        val sw = Switch(c, !std)
+        val sw = Switch(c, inRow = !std)
         sw.visibility = if (std) View.INVISIBLE else View.GONE
         sw.contentDescription = t("Видео")
         // the card's glass, and how much it darkens over a bright cover
@@ -788,9 +752,9 @@ object NowPlaying {
             padR.visibility = if (on) View.GONE else View.VISIBLE
         }
         if (std) {
-            foot.addView(tr, LinearLayout.LayoutParams(-1, ui(84f)))
+            foot.addView(tr, LinearLayout.LayoutParams(-1, ui(96f)))
             foot.addView(pr, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(14f) })
-            foot.addView(tr2, LinearLayout.LayoutParams(-1, ui(68f)).apply { topMargin = ui(10f) })
+            foot.addView(tr2, LinearLayout.LayoutParams(-1, ui(80f)))
         } else {
             tr2.addView(sw, LinearLayout.LayoutParams(-2, -2))
             tr2.addView(padL, LinearLayout.LayoutParams(0, 1, 1f))
@@ -1359,8 +1323,10 @@ object NowPlaying {
             Async.cancel(driftTimer)
             if (s.closed || s.el.visibility != View.VISIBLE) return
             val tt = (SystemClock.uptimeMillis() - floatFrom) / 1000.0
-            val x = (12 * sin(2 * PI * tt / 97)).toFloat() * Theme.density
-            val y = (8 * sin(2 * PI * tt / 131 + 1.3)).toFloat() * Theme.density
+            // (only if asked for: a slow wander that spares an OLED screen still text; on any other it just looked loose)
+            val guard = com.megarohas.amtv.data.Prefs.bool("driftGuard")
+            val x = if (guard) (12 * sin(2 * PI * tt / 97)).toFloat() * Theme.density else 0f
+            val y = if (guard) (8 * sin(2 * PI * tt / 131 + 1.3)).toFloat() * Theme.density else 0f
             // every tick, in fractions of a pixel: moved only by whole steps the text visibly hopped
             for (v in drifting) { v.translationX = x; v.translationY = y }
             if (col.visibility == View.VISIBLE) { col.translationX = x; col.translationY = colY + y }   // in line with the title

@@ -22,7 +22,7 @@ object Notice {
         val v = view ?: LinearLayout(Tv.act).apply {
             gravity = Gravity.CENTER_VERTICAL
             // `.notice`: blur(34px) saturate(1.7), 0 18px 50px rgba(0,0,0,.35); at most 64% of the screen wide
-            shaded(this, gl(this, Theme.rgba(44, 44, 50, .62f), 20f, Theme.white(.12f), 1f, sat = 1.7f, blur = 34f).apply { floating = true }, Theme.dp(20f), ShadowSpec.css(18f, 50f, .35f), null)
+            shaded(this, regularGlass(this, Theme.dp(22f), true, .72f), Theme.dp(22f), ShadowSpec.css(18f, 50f, .35f), null)
             setPadding(Theme.dp(16), Theme.dp(14), Theme.dp(22), Theme.dp(14))
             elevation = Theme.dp(18f)
             root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Theme.dp(28) })

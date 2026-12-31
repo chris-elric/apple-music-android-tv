@@ -58,7 +58,7 @@ class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
 
     init {
         el.clipChildren = true                                // `.screen { overflow: hidden }`: the page runs on under it
-        page.setPadding(0, Theme.dp(24), 0, Theme.dp(100))
+        page.setPadding(0, Theme.dp(18), 0, Theme.dp(100))
         el.addView(page, FrameLayout.LayoutParams(-1, -2))
     }
 
@@ -149,6 +149,11 @@ object Tv {
     private var bootFocus = true
     var lastKey = SystemClock.uptimeMillis()
         private set
+    /** Which way the last key pointed (a card leans the way focus came). */
+    var dirX = 0
+        private set
+    var dirY = 0
+        private set
     /** Lifted once the first real screen has drawn (MainActivity). */
     var onFirstScreen: (() -> Unit)? = null
     var splashUp = true
@@ -167,11 +172,11 @@ object Tv {
         root.addView(tintView, FrameLayout.LayoutParams(-1, -1))
         root.addView(stage, FrameLayout.LayoutParams(-1, -1))
         topFade = TopFade(act).apply { visibility = View.INVISIBLE }
-        root.addView(topFade, FrameLayout.LayoutParams(-1, Theme.dp(104)))
-        root.addView(nav, FrameLayout.LayoutParams(-1, Theme.dp(64)))
+        root.addView(topFade, FrameLayout.LayoutParams(-1, Theme.dp(92)))
+        root.addView(nav, FrameLayout.LayoutParams(-1, Theme.dp(80)))
         // toast (bottom 36, centred)
-        Theme.text(toastView, 15f, 400, Theme.TEXT)
-        toastView.background = gl(toastView, Theme.rgba(60, 60, 66, .72f), 16f, sat = 1f, blur = 24f).apply { floating = true }
+        Theme.text(toastView, 15f, 500, Theme.TEXT)
+        shaded(toastView, regularGlass(toastView, 999f, true, .72f), 999f, ShadowSpec.css(10f, 34f, .3f), null)
         toastView.setPadding(Theme.dp(22), Theme.dp(12), Theme.dp(22), Theme.dp(12))
         toastView.maxWidth = (Theme.screenW * 0.7f).toInt()
         toastView.alpha = 0f
@@ -237,7 +242,7 @@ object Tv {
     var unfocus: (() -> Unit)? = null
     var unfocusEl: FItem? = null
 
-    /** Shelves slide sideways: the focused card stays inside with the next one peeking (pad 48, peek 70). */
+    /** Shelves slide sideways: the focused card stays inside with the next one peeking (the page's side margin, peek 70). */
     private fun ensureX(row: View, el: FItem) {
         val tr = (row as Row).track ?: return
         if (!FocusTree.contains(tr, el)) return
@@ -270,8 +275,8 @@ object Tv {
             val snapRow = target is Row && target.snap
             val parent = target.parent as? View
             if (snapRow && target !is ShelfRow && parent != null && parent !== page && target is TrackRow) {
-                y = FocusTree.topIn(parent, page) - Theme.dp(12f)          // a titled block: its heading stays in view
-            } else if (snapRow) y = top - Theme.dp(12f)
+                y = FocusTree.topIn(parent, page) - Theme.dp(28f)          // a titled block: its heading stays in view
+            } else if (snapRow) y = top - Theme.dp(28f)
             else if (top - y < Theme.dp(70f)) y = top - Theme.dp(70f)
             else if (top + hgt - y > H - Theme.dp(70f)) y = top + hgt - H + Theme.dp(70f)
             val f0 = FocusTree.firstItem(page)
@@ -620,6 +625,8 @@ object Tv {
     /** __tv.key: up, down, left, right, ok, hold, back → true when handled. */
     fun key(k: String): Boolean {
         lastKey = SystemClock.uptimeMillis()
+        dirX = if (k == "right") 1 else if (k == "left") -1 else 0
+        dirY = if (k == "down") 1 else if (k == "up") -1 else 0
         Eq.step()
         if (!visible) return false
         try {
@@ -772,6 +779,9 @@ object Tv {
         tab = null
         tab("home", true)
     }
+
+    /** Developer bench: the sign-in page over the interface. */
+    internal fun debugSignin() = signin()
 
     val signingIn: Boolean get() = signinScreen != null
 }

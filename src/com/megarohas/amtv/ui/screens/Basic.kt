@@ -161,6 +161,7 @@ object Basic {
                 listOf("360", "480", "720", "960", "1080", "1440", "2160").map { it to it + "p · " + t("принудительно") })
         }
         toggle(t("Полноэкранная обложка"), "full") { Tv.rebuildTab("now") }
+        toggle(t("Защита экрана OLED"), "driftGuard", t("Название и текст песни медленно смещаются, чтобы не выгорал экран"))
         val refr = com.megarohas.amtv.ui.Refraction
         if (refr.supported) toggle(t("Преломление стекла"), "refract", t("Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите")) { com.megarohas.amtv.ui.Glass.eachHost { it.invalidate() } }
         else item(t("Преломление стекла"), t("Нужен Android 13 или новее (здесь %s)", android.os.Build.VERSION.RELEASE)) {}

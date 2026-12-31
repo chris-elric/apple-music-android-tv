@@ -69,7 +69,7 @@ open class FRow(c: Context) : FItem(c), Row {
 }
 
 /** The strip of a shelf: cards side by side, slid with translationX (.22 s ease-out) so the focused one shows. */
-class Track(c: Context, val padDp: Int = 48, val gapDp: Int = 14) : LinearLayout(c) {
+class Track(c: Context, val padDp: Int = Theme.SIDE, val gapDp: Int = 20) : LinearLayout(c) {
     var pos = 0f
         private set
 

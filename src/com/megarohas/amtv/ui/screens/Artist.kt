@@ -181,15 +181,15 @@ object Artist {
                 Theme.lineHeight(this, 1.5f)
                 ellipsize = TextUtils.TruncateAt.END
                 maxWidth = dp(760)
-                setPadding(dp(48), 0, dp(48), dp(16))
+                setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), dp(16))
             })
             if (bio.length > 160) views.add(RowLayout(Tv.act).apply {
-                setPadding(dp(48), 0, dp(48), dp(12))
+                setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), dp(12))
                 addView(Pill(t("Об артисте")).apply { onOk = { SheetView.open(name, facts, bio, a.optJSONObject("artwork")) } })
             })
             if (d.top.isNotEmpty()) views.add(RowLayout(Tv.act).apply {
                 clipChildren = false
-                setPadding(dp(48), 0, dp(48), dp(8))
+                setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), dp(8))
                 addView(Btn(Tv.act, "play", t("Популярное"), true).apply { onOk = { Playback.shuffle = 0; Actions.playSongs(d.top, 0) } })
                 addView(Btn(Tv.act, "shuffle", t("Перемешать"), false).apply { onOk = { Playback.shuffle = 1; Actions.playSongs(d.top.shuffled(), 0) } },
                     LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
@@ -303,7 +303,7 @@ object Artist {
                 setShadowLayer(Theme.dp(10f), 0f, Theme.dp(1f), Theme.black(.4f))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             // the name (or logo) and the facts line up with the bio, its pill and the buttons under them (48)
-            addView(tx, LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(48); rightMargin = dp(48); bottomMargin = dp(22) })
+            addView(tx, LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(Theme.SIDE); rightMargin = dp(Theme.SIDE); bottomMargin = dp(22) })
             layoutParams = LinearLayout.LayoutParams(-1, dp(400))
         }
 

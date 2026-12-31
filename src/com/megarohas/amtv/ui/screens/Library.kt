@@ -68,7 +68,7 @@ object Library {
                 all.isEmpty() -> listOf(Common.msg(t("Пусто")))
                 items.isEmpty() -> listOf(Common.msg(t("Ничего не найдено")))
                 section == "songs" -> listOf(songColumns(items) { i -> Actions.playSongs(items, i) })
-                else -> Shelves.grid(items, 5, 146)
+                else -> Shelves.grid(items, 6, 130)
             }
             swapBody(body, views, find)
             SongRow.markNow(s)
@@ -79,7 +79,7 @@ object Library {
             val sec = secs[i]
             section = sec.id
             chipViews.forEachIndexed { k, c -> c.chosen = k == i }
-            swapBody(body, Common.skeleton(1, 5), chipViews[i])
+            swapBody(body, Common.skeleton(1, 6), chipViews[i])
             Busy.on(chipViews[i], true)
             Task.run {
                 val r = Api.get(sec.path, sec.params, 60_000L).await()
@@ -193,9 +193,12 @@ object Library {
         }
     }
 
+    /** Developer bench: a search as if typed. */
+    internal var debugSearch: (String) -> Unit = {}
+
     fun search(s: Screen) {
         val box = SearchBox()
-        val boxRow = FrameLayout(Tv.act).apply { setPadding(dp(48), 0, dp(48), dp(6)); clipChildren = false }
+        val boxRow = FrameLayout(Tv.act).apply { setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), dp(6)); clipChildren = false }
         boxRow.addView(box, FrameLayout.LayoutParams(-2, -2))
         val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         var seq = 0                                       // only the latest search's answer is shown
@@ -205,7 +208,7 @@ object Library {
             val list = History.get()
             val views = ArrayList<View?>()
             if (list.isNotEmpty()) {
-                views.add(Common.h2(t("Недавние")).apply { setPadding(dp(48), dp(10), dp(48), dp(2)) })
+                views.add(Common.h2(t("Недавние")).apply { setPadding(dp(Theme.SIDE), dp(10), dp(Theme.SIDE), dp(2)) })
                 val chips = FlowRow(Tv.act)
                 for (term in list) chips.addView(Chip(Tv.act, term).apply {
                     onOk = { box.showTerm(term); run(term) }
@@ -213,7 +216,7 @@ object Library {
                 })
                 views.add(chips)
             }
-            views.add(Common.msg(t("Удерживайте OK на чём угодно — появится меню.")).apply { setPadding(dp(48), dp(24), dp(48), dp(24)) })
+            views.add(Common.msg(t("Удерживайте OK на чём угодно — появится меню.")).apply { setPadding(dp(Theme.SIDE), dp(24), dp(Theme.SIDE), dp(24)) })
             swapBody(body, views, box)
         }
 
@@ -228,7 +231,7 @@ object Library {
                     val songs = of("songs")
                     val views = listOfNotNull(
                         Common.shelf(t("Артисты"), of("artists"), 110, round = true, centred = true),
-                        if (songs.isNotEmpty()) Common.h2(t("Песни")).apply { setPadding(dp(48), dp(8), dp(48), dp(2)) } else null,
+                        if (songs.isNotEmpty()) Common.h2(t("Песни")).apply { setPadding(dp(Theme.SIDE), dp(8), dp(Theme.SIDE), dp(2)) } else null,
                         if (songs.isNotEmpty()) songColumns(songs.take(10)) { i -> Actions.playSongs(songs, i) } else null,
                         Common.shelf(t("Клипы"), of("music-videos"), 220, 124),
                         Common.shelf(t("Альбомы"), of("albums")),
@@ -243,6 +246,7 @@ object Library {
                 }
         }
 
+        debugSearch = { term -> box.showTerm(term); run(term) }
         box.onOk = { box.begin() }
         box.onKey = { k ->
             when {

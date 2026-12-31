@@ -172,24 +172,29 @@ fun textOf(v: View): String {
 /** `.chip`: pill, optional icon; selected brighter and semibold; focus white with black text, scale 1.06. */
 class Chip(c: Context, text: String, iconName: String? = null) : FItem(c) {
     private val ic = iconName?.let { icon(it, 15f, Theme.TEXT) }
-    val tv = label(text, 13f, 400, Theme.TEXT)
+    val tv = label(text, 13f, 500, Theme.TEXT)
     var chosen = false
         set(v) { field = v; paint() }
+    private val bg = round(0, 999f)
+    private val shade = shaded(this, bg, 999f, null, ShadowSpec.css(6f, 18f, .3f))
 
     init {
-        val l = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(9), dp(18), dp(9)) }
+        val l = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0) }
         ic?.let { l.addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(7) }) }
         l.addView(tv)
-        addView(l, FrameLayout.LayoutParams(-2, -2))
+        addView(l, FrameLayout.LayoutParams(-2, dp(32)))
         paint()
     }
 
-    private fun paint() {
-        background = gl(this, if (focused) Color.WHITE else if (chosen) Theme.white(.34f) else Theme.white(.16f), 999f, sat = 1f, blur = 18f)
-        outlineProvider = null
-        val fg = if (focused) Color.BLACK else Theme.TEXT
+    /** The chosen one is white, unless focus is on its row: then only the focused one is. */
+    internal fun paint() {
+        val inRow = (parent as? ViewGroup)?.let { g -> (0 until g.childCount).any { (g.getChildAt(it) as? FItem)?.focused == true } } == true
+        val white = focused || (chosen && !inRow)
+        bg.setColor(if (focused) Color.WHITE else if (white) Theme.white(.97f) else if (chosen) Theme.white(.30f) else Theme.white(.12f))
+        shade.set(focused)
+        val fg = if (white) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)
-        tv.typeface = if (chosen) Theme.bold else Theme.regular
+        tv.typeface = if (chosen) Theme.bold else Theme.medium
         ic?.let { setIconColor(it, fg) }
     }
 
@@ -197,17 +202,18 @@ class Chip(c: Context, text: String, iconName: String? = null) : FItem(c) {
         scaleOn(this, on, 1.06f)
         elevation = if (on) Theme.dp(6f) else 0f
         paint()
+        (parent as? ViewGroup)?.let { g -> for (i in 0 until g.childCount) (g.getChildAt(i) as? Chip)?.takeIf { it !== this }?.paint() }
     }
 }
 
-/** `.chips.row`: items side by side, wrapping onto more lines (gap 10, side padding 48); one focus row. */
+/** `.chips.row`: items side by side, wrapping onto more lines (gap 10, the page's side padding); one focus row. */
 class FlowRow(c: Context, private val gapDp: Int = 10) : ViewGroup(c), Row {
     override var mem: FItem? = null
 
     init {
         clipChildren = false
         clipToPadding = false
-        setPadding(dp(48), dp(6), dp(48), dp(6))
+        setPadding(dp(Theme.SIDE), dp(6), dp(Theme.SIDE), dp(6))
     }
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
@@ -270,7 +276,7 @@ fun twoColumns(songs: List<Res>, play: (Int) -> Unit): List<View> = songs.chunke
 fun songColumns(songs: List<Res>, play: (Int) -> Unit): LinearLayout = LinearLayout(Tv.act).apply {
     orientation = LinearLayout.VERTICAL
     clipChildren = false
-    setPadding(dp(36), dp(6), dp(36), dp(6))
+    setPadding(dp(Theme.SIDE - 14), dp(6), dp(Theme.SIDE - 14), dp(6))
     for (r in twoColumns(songs, play)) addView(r, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
 }
 

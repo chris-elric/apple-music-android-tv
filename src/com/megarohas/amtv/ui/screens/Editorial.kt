@@ -170,7 +170,7 @@ object Editorial {
             is Shelf.Songs -> listOf(Shelves.songs(sh.title, sh.items))
             is Shelf.Cards -> listOf(Common.shelf(sh.title, sh.items, sh.w, sh.h, subs = sh.subs))
             is Shelf.Children -> Shelves.editorial(sh.kids)
-            is Shelf.Grid -> Shelves.grid(sh.items, 5, 146)
+            is Shelf.Grid -> Shelves.grid(sh.items, 6, 130)
             is Shelf.Title -> listOf(Common.h1(sh.text))
         }
     }
