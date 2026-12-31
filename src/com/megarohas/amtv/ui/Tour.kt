@@ -101,10 +101,10 @@ object Tour {
         fun keys(vararg ks: Int) { for (k in ks) at(350) { key(k) } }
         fun shot(n: String, wait: Long = 1200) = at(wait) { snap(n) }
         Lift.always = true
-        at(500) { Tv.tab("home", true) }
-        shot("01-inicio", 9000); keys(D); shot("01b-inicio-foco", 2500); at(700) { key(R) }; shot("02-inicio-inclina", 90); shot("02b-inicio-inclina", 160); shot("02c-inicio-inclina", 300); keys(D, D); shot("03-inicio-abajo"); keys(D, D); shot("04-inicio-canciones")
+        at(500) { Tv.rebuildTab("home") }
+        shot("01-inicio", 7000); keys(D); shot("01b-inicio-foco", 2500); at(700) { key(R) }; shot("02-inicio-inclina", 90); shot("02b-inicio-inclina", 160); shot("02c-inicio-inclina", 300); keys(D, D); shot("03-inicio-abajo"); keys(D, D); shot("04-inicio-canciones")
         at(400) { Tv.toast("Agregado a favoritos") }; shot("05-aviso", 500)
-        at(300) { Actions.itemMenu(Res(item(1, "songs"))) }; shot("06-menu", 900); keys(D); at(300) { Tv.back() }
+        at(300) { Actions.itemMenu(Res(item(1, "songs"))) }; shot("06-menu", 900); keys(D); at(200) { Tv.back() }; keys(R, D, D); shot("06b-inicio-columnas"); at(300) { Tv.back() }
         at(300) { Tv.tab("browse", true) }; shot("07-explorar", 4000); keys(D); keys(R); shot("08-explorar-foco"); keys(D, D); shot("09-explorar-abajo")
         at(300) { Tv.tab("radio", true) }; shot("10-radio", 3000)
         at(300) { Tv.tab("library", true) }; shot("11-biblioteca", 3000); keys(D, R); shot("12-biblioteca-foco"); keys(U); at(300) { key(R); key(R); key(R) }; at(300) { key(OK) }; shot("13-biblioteca-canciones", 2500); keys(D, D); shot("14-biblioteca-fila")

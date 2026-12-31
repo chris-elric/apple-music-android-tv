@@ -149,6 +149,9 @@ internal object FocusTree {
         return null
     }
 
+    /** Whether [v] holds any item, shown or not (a screen still on its way in is hidden). */
+    fun holdsItem(v: View): Boolean = v is FItem || (v is ViewGroup && (0 until v.childCount).any { holdsItem(v.getChildAt(it)) })
+
     /** Every visible row in [scope] that is an item or holds one, in document order. */
     fun rows(scope: View): List<View> {
         val out = ArrayList<View>()

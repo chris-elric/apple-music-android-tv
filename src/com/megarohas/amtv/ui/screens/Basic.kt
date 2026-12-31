@@ -330,7 +330,7 @@ object Basic {
         col.addView(FrameLayout(Tv.act).apply { background = com.megarohas.amtv.ui.round(Theme.white(.10f), 28f); addView(com.megarohas.amtv.ui.icon("songs", 56f, Theme.white(.96f)), FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER)) },
             LinearLayout.LayoutParams(dp(112), dp(112)).apply { topMargin = dp(118) })
         col.addView(label("Apple Music", 29f, 700, Theme.TEXT).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
-        col.addView(Common.msg(t("Откроется вход Apple: ↑ ↓ — выбрать поле или кнопку, OK — ввести или нажать.")).apply { gravity = Gravity.CENTER; setTextColor(Theme.white(.74f)); setPadding(dp(180), dp(10), dp(180), dp(26)) })
+        col.addView(Common.msg(t("Откроется вход Apple: ↑ ↓ — выбрать поле или кнопку, OK — ввести или нажать.")).apply { gravity = Gravity.CENTER; setTextColor(Theme.white(.74f)); setPadding(dp(120), dp(10), dp(120), dp(26)) })
         val row = RowLayout(Tv.act).apply { gravity = Gravity.CENTER }
         row.addView(Btn(Tv.act, null, t("Войти"), true).apply { onOk = { authorize?.invoke() } })
         col.addView(row, LinearLayout.LayoutParams(-1, -2))

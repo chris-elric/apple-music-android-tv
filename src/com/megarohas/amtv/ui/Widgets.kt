@@ -588,7 +588,7 @@ object Common {
                 if (s.closed) return@then
                 try {
                     s.setContent(render(d).filterNotNull())
-                    if (FocusTree.firstItem(s.page) == null) s.page.addView(msg(t("Здесь пока пусто")))
+                    if (!FocusTree.holdsItem(s.page)) s.page.addView(msg(t("Здесь пока пусто")))
                     Tv.ready(s)
                 } catch (e: Throwable) {
                     fail(s, e) { s.setContent(skeleton()); run() }

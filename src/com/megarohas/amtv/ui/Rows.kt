@@ -37,9 +37,13 @@ class SongTile(c: Context, x: Res) : FItem(c) {
         bg.setColor(if (on) Theme.FOCUS_ROW else Theme.white(.10f)); shade.set(on)
         title.setTextColor(if (on) Color.BLACK else Theme.TEXT)
         sub.setTextColor(if (on) Theme.black(.6f) else Theme.white(.70f))
+        markExplicit(this, on)
         elevation = if (on) Theme.dp(10f) else 0f
     }
 }
+
+/** The explicit mark inside [v] in the colour of its panel's text. */
+private fun markExplicit(v: View, on: Boolean) { v.findViewWithTag<android.widget.ImageView>("explicit")?.let { setIconColor(it, if (on) Theme.black(.55f) else Theme.white(.6f)) } }
 
 /** A title with the explicit mark after it when the song is explicit. */
 fun titleLine(tv: android.widget.TextView, x: Res, sizeDp: Float = 11f, mark: View? = null): View {
@@ -49,7 +53,7 @@ fun titleLine(tv: android.widget.TextView, x: Res, sizeDp: Float = 11f, mark: Vi
     l.addView(tv, LinearLayout.LayoutParams(-2, -2, 1f).apply { width = 0; weight = 0f })
     (tv.layoutParams as LinearLayout.LayoutParams).width = -2
     if (mark != null) l.addView(mark, LinearLayout.LayoutParams(Theme.dp(sizeDp).toInt(), Theme.dp(sizeDp).toInt()).apply { leftMargin = Theme.dp(6) })
-    if (explicit) l.addView(icon("explicit", sizeDp, Theme.white(.6f)), LinearLayout.LayoutParams(Theme.dp(sizeDp).toInt(), Theme.dp(sizeDp).toInt()).apply { leftMargin = Theme.dp(5) })
+    if (explicit) l.addView(icon("explicit", sizeDp, Theme.white(.6f)).apply { tag = "explicit" }, LinearLayout.LayoutParams(Theme.dp(sizeDp).toInt(), Theme.dp(sizeDp).toInt()).apply { leftMargin = Theme.dp(5) })
     return l
 }
 
@@ -269,6 +273,7 @@ class SongRow(c: Context, val item: Res, i: Int, private val num: Boolean = fals
         title.setTextColor(fg)
         eq.color = fg
         sub.setTextColor(dim); d.setTextColor(dim); n.setTextColor(if (on) Theme.black(.55f) else Theme.white(.5f))
+        markExplicit(this, on)
         star?.let { setIconColor(it, if (on) Theme.black(.7f) else Theme.white(.75f)) }
         invalidate()
     }

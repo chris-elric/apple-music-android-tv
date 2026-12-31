@@ -459,7 +459,7 @@ object Artist {
             val rx = max(1f, w * .68f); val ry = max(1f, h * .62f)
             // an ellipse: a circle of radius rx, squashed vertically about its centre; eased stops (no rings)
             val n = 12
-            val cols = IntArray(n + 1) { i -> val f = i / n.toFloat(); val e = (1 - f) * (1 - f) * (3 - 2 * (1 - f)); Theme.black(.46f * e) }
+            val cols = IntArray(n + 1) { i -> val f = i / n.toFloat(); val e = (1 - f) * (1 - f) * (3 - 2 * (1 - f)); Theme.black(.54f * e) }
             val pos = FloatArray(n + 1) { it / n.toFloat() }
             p.shader = RadialGradient(cx, cy, rx, cols, pos, Shader.TileMode.CLAMP).apply {
                 setLocalMatrix(android.graphics.Matrix().apply { setScale(1f, ry / rx, cx, cy) })

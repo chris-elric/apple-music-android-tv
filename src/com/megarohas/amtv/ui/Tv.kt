@@ -252,7 +252,7 @@ object Tv {
             val vp = tr.parent as View
             val W = vp.width.toFloat()
             val pad = tr.paddingLeft.toFloat()                      // 48 dp, none on album / playlist pages
-            val peek = Theme.dp(70f)
+            val peek = Theme.dp(if (row is TrackRow) 40f else 70f)
             val last = tr.getChildAt(tr.childCount - 1)
             val mx = max(0f, last.right + pad - W)
             val left = FocusTree.leftIn(el, tr)
@@ -260,6 +260,11 @@ object Tv {
             if (left - x < pad) x = left - pad
             else if (left + el.width - x > W - pad - peek) x = left + el.width - (W - pad - peek)
             tr.slideTo(x.coerceIn(0f, mx))
+            // the rows of one block of songs slide together: their columns stay in line
+            if (row is TrackRow) (row.parent as? ViewGroup)?.let { g -> for (i in 0 until g.childCount) (g.getChildAt(i) as? TrackRow)?.takeIf { it !== row }?.track?.let { o ->
+                val end = o.getChildAt(o.childCount - 1)?.let { it.right + o.paddingRight - W } ?: 0f
+                o.slideTo(tr.pos.coerceIn(0f, max(0f, end)))
+            } }
         }
         if (tr.width == 0) tr.post(run) else run()
     }
@@ -294,7 +299,9 @@ object Tv {
     private fun pickIn(row: View, from: View?): FItem? {
         val r = row as Row
         val m = r.mem
-        if (r.isShelf && m != null && FocusTree.visible(m) && FocusTree.contains(row, m)) return m
+        // (between the rows of one block of songs: straight up or down, not back to the row's last one)
+        val sameBlock = row is TrackRow && FocusTree.rowOf(from).let { it is TrackRow && it.parent === row.parent }
+        if (r.isShelf && !sameBlock && m != null && FocusTree.visible(m) && FocusTree.contains(row, m)) return m
         val list = FocusTree.focusables(row)
         if (list.size <= 1) return list.firstOrNull()
         val fx = from?.let { FocusTree.centreX(it) } ?: 0f
