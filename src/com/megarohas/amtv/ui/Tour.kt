@@ -101,7 +101,7 @@ object Tour {
         fun keys(vararg ks: Int) { for (k in ks) at(350) { key(k) } }
         fun shot(n: String, wait: Long = 1200) = at(wait) { snap(n) }
         Lift.always = true
-        at(500) { Tv.rebuildTab("home") }
+        at(500) { Tv.reader = true; Tv.rebuildTab("home") }
         shot("01-inicio", 7000); keys(D); shot("01b-inicio-foco", 2500); at(700) { key(R) }; shot("02-inicio-inclina", 90); shot("02b-inicio-inclina", 160); shot("02c-inicio-inclina", 300); keys(D, D); shot("03-inicio-abajo"); keys(D, D); shot("04-inicio-canciones")
         at(400) { Tv.toast("Agregado a favoritos") }; shot("05-aviso", 500)
         at(300) { Actions.itemMenu(Res(item(1, "songs"))) }; shot("06-menu", 900); keys(D); at(200) { Tv.back() }; keys(R, D, D); shot("06b-inicio-columnas"); at(300) { Tv.back() }
@@ -128,8 +128,8 @@ object Tour {
         at(1500) { log("fin") }
         com.megarohas.amtv.data.Task.run {
             try {
-                val r = JSONObject(NativeCache.text("https://itunes.apple.com/search?term=garden&entity=album&limit=12&country=mx")).getJSONArray("results")
-                (0 until r.length()).map { r.getJSONObject(it).optString("artworkUrl100").replace("100x100bb", "{w}x{h}bb") }.filter { it.isNotEmpty() }
+                // free pictures of this repository (tools/tour), so the tour's own pictures can be shown to anyone
+                (1..6).map { "https://raw.githubusercontent.com/chris-elric/apple-music-android-tv/native-ui/tools/tour/$it.jpg" }.also { NativeCache.get(it[0], 4L shl 20) }
             } catch (e: Throwable) { emptyList() }
         }.then { u -> if (u.isNotEmpty()) arts = u; for ((ms, f) in steps) main.postDelayed({ try { f() } catch (e: Throwable) { log("paso falló: $e ${e.stackTrace.take(3)}") } }, ms) }
     }

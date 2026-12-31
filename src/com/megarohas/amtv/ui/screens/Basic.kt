@@ -42,7 +42,7 @@ object Basic {
         /** Its section's glyph. */
         var icon = "settings"
         // ("Not set — what it is for": the first words are the value, the rest is told at the left)
-        val about: String get() = hint ?: value().replace("  ‹ ›", "").let { v -> if (" — " in v) v.substringAfter(" — ") else v }
+        val about: String get() = hint ?: value().replace("  ‹ ›", "").let { v -> split(v)?.second ?: v }
 
         init {
             row.addView(a, LinearLayout.LayoutParams(0, -2, 1f))
@@ -50,6 +50,12 @@ object Basic {
             addView(row, FrameLayout.LayoutParams(-1, dp(41)))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
             sync()
+        }
+
+        /** "Not set — for example…" (or "Not set: for example «…»", as some languages have it): the value and the rest. */
+        private fun split(v: String): Pair<String, String>? {
+            val cut = listOf(" — ", " – ", "——").find { it in v } ?: if (": " in v && "«" in v) ": " else return null
+            return v.substringBefore(cut) to v.substringAfter(cut)
         }
 
         private var editV: View? = null
@@ -63,8 +69,8 @@ object Basic {
 
         fun sync() {
             if (editV != null) return
-            b.text = value().let { v -> if (hint == null && " — " in v) v.substringBefore(" — ") else v }
-            if (focused) seen?.invoke(this)
+            b.text = value().let { v -> if (hint == null) split(v)?.first ?: v else v }
+            if (focused) { seen?.invoke(this); Tv.say(this) }
         }
 
         override fun focusChanged(on: Boolean) {

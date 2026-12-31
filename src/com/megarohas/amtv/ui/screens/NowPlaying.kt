@@ -348,7 +348,7 @@ object NowPlaying {
         private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0) }
         private val shade = com.megarohas.amtv.ui.shaded(this, disc, -1f, null, com.megarohas.amtv.ui.ShadowSpec(u(10f), u(28f), .3f))
         var on = false
-            set(v) { if (field == v) return; field = v; if (onIcon != null) glyph(); paint() }
+            set(v) { if (field == v) return; field = v; if (onIcon != null) glyph(); paint(); if (focused) com.megarohas.amtv.ui.Tv.say(this) }
 
         init {
             glyph()
@@ -379,6 +379,8 @@ object NowPlaying {
             dot.color = if (focused) 0xFF0B0C10.toInt() else Color.WHITE
             cv.drawCircle(width / 2f, height / 2f + u(if (focused) 20.5f else 23.5f), u(2.8f), dot)
         }
+
+        override fun spokenState(): String? = if (on) t("Вкл") else if (onIcon != null) t("Выкл") else null
 
         override fun focusChanged(on: Boolean) {
             animate().scaleX(if (on) 1.12f else 1f).scaleY(if (on) 1.12f else 1f).setDuration(180).start()
@@ -469,6 +471,7 @@ object NowPlaying {
         private val b = seg(c, t("Видео"))
         private val row = LinearLayout(c)
         private var vid = false
+        override fun spokenState(): String? = t(if (vid) "Видео" else "Обложка")
         /** The knob's left edge from the row's (0: Cover, half the row: Video), drawn under the words. */
         private var knobX = 0f
         private val knobP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.white(.95f) }
@@ -725,7 +728,8 @@ object NowPlaying {
         // the "Cover | Video" switch, when the song has a music video
         val sw = Switch(c, inRow = !std)
         sw.visibility = if (std) View.INVISIBLE else View.GONE
-        sw.contentDescription = t("Видео")
+        sw.contentDescription = t("Обложка") + " / " + t("Видео")
+        pr.contentDescription = t("Перемотка")
         // the card's glass, and how much it darkens over a bright cover
         var footGlass: com.megarohas.amtv.ui.GlassDrawable? = null
         var footDark = .06f

@@ -224,7 +224,20 @@ object Tv {
         el.tint?.let { tint(it) }
         unfocus?.let { u -> if (unfocusEl !== el) { unfocus = null; unfocusEl = null; try { u() } catch (ignored: Exception) {} } }
         el.onFocusIn?.invoke()
+        if (reader && el !== old) say(el)
         Eq.step()
+    }
+
+    /**
+     * A screen reader is on (MainActivity). Focus here is the interface's own, not Android's, so the reader never hears
+     * of it: what is focused is told to it, by its name for controls that are only a glyph, else by the words on it.
+     */
+    var reader = false
+    fun say(el: FItem) {
+        if (!reader) return
+        val name = el.contentDescription?.toString()?.ifEmpty { null } ?: textOf(el).replace(Regex("\\s+"), " ").trim()
+        val words = listOfNotNull(name.ifEmpty { null }, el.spokenState()).joinToString(", ")
+        if (words.isNotEmpty()) el.announceForAccessibility(words)
     }
 
     /**

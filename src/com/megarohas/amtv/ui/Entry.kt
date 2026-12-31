@@ -163,6 +163,7 @@ fun filterRows(list: ViewGroup, q: String) {
 fun textOf(v: View): String {
     val sb = StringBuilder()
     fun walk(x: View) {
+        if (x !== v && x.visibility != View.VISIBLE) return      // (the item itself may be filtered out for now)
         if (x is android.widget.TextView) sb.append(x.text).append(' ')
         if (x is ViewGroup) for (i in 0 until x.childCount) walk(x.getChildAt(i))
     }

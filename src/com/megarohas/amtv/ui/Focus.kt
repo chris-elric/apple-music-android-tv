@@ -24,6 +24,9 @@ open class FItem(c: Context) : FrameLayout(c) {
     var songId: String = ""
     var songCatalogId: String = ""
 
+    /** What a screen reader adds after the item's name (on, off). */
+    open fun spokenState(): String? = null
+
     var focused = false
         private set
 

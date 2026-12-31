@@ -6,6 +6,7 @@
 window.__amtvI18n = {
 LANGS: [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français'], ['pt', 'Português'], ['ru', 'Русский'], ['hi', 'हिन्दी'], ['ja', '日本語'], ['zh', '简体中文']],
 en: {
+"Перемотка": "Playback position",
 "Если у песни есть версия без цензуры, играет она": "When a song has an uncensored version, that one plays",
 "Обложка занимает весь экран и растворяется в тексте песни": "The cover fills the screen and melts into the lyrics",
 "Небольшая карточка за несколько секунд до конца песни": "A small card a few seconds before the song ends",
@@ -297,6 +298,7 @@ en: {
 "Язык": "Language"
 },
 de: {
+"Перемотка": "Wiedergabeposition",
 "Если у песни есть версия без цензуры, играет она": "Gibt es eine unzensierte Version, wird sie gespielt",
 "Обложка занимает весь экран и растворяется в тексте песни": "Das Cover füllt den Bildschirm und geht in den Songtext über",
 "Небольшая карточка за несколько секунд до конца песни": "Eine kleine Karte kurz vor dem Ende des Titels",
@@ -557,6 +559,7 @@ de: {
 "Язык": "Sprache"
 },
 es: {
+"Перемотка": "Posición de la canción",
 "Если у песни есть версия без цензуры, играет она": "Si la canción tiene versión sin censura, suena esa",
 "Обложка занимает весь экран и растворяется в тексте песни": "La portada llena la pantalla y se funde con la letra",
 "Небольшая карточка за несколько секунд до конца песни": "Una tarjeta pequeña unos segundos antes de que termine la canción",
@@ -848,6 +851,7 @@ es: {
 "Язык": "Idioma"
 },
 fr: {
+"Перемотка": "Position de lecture",
 "Если у песни есть версия без цензуры, играет она": "Si une version non censurée existe, c’est elle qui est lue",
 "Обложка занимает весь экран и растворяется в тексте песни": "La pochette remplit l’écran et se fond dans les paroles",
 "Небольшая карточка за несколько секунд до конца песни": "Une petite carte quelques secondes avant la fin du titre",
@@ -1108,6 +1112,7 @@ fr: {
 "Язык": "Langue"
 },
 pt: {
+"Перемотка": "Posição da música",
 "Если у песни есть версия без цензуры, играет она": "Se houver uma versão sem censura, ela toca",
 "Обложка занимает весь экран и растворяется в тексте песни": "A capa ocupa a tela e se funde com a letra",
 "Небольшая карточка за несколько секунд до конца песни": "Um cartão pequeno segundos antes de a música acabar",
@@ -1368,6 +1373,7 @@ pt: {
 "Язык": "Idioma"
 },
 hi: {
+"Перемотка": "प्लेबैक स्थिति",
 "Если у песни есть версия без цензуры, играет она": "बिना सेंसर वाला संस्करण हो तो वही चलता है",
 "Обложка занимает весь экран и растворяется в тексте песни": "कवर पूरी स्क्रीन भरकर बोलों में घुल जाता है",
 "Небольшая карточка за несколько секунд до конца песни": "गाना ख़त्म होने से कुछ सेकंड पहले एक छोटा कार्ड",
@@ -1588,6 +1594,7 @@ hi: {
 "Язык": "भाषा"
 },
 ja: {
+"Перемотка": "再生位置",
 "Если у песни есть версия без цензуры, играет она": "規制なしのバージョンがあればそちらを再生します",
 "Обложка занимает весь экран и растворяется в тексте песни": "カバーが画面いっぱいに広がり、歌詞に溶け込みます",
 "Небольшая карточка за несколько секунд до конца песни": "曲が終わる数秒前に小さなカードを表示します",
@@ -1808,6 +1815,7 @@ ja: {
 "Язык": "言語"
 },
 zh: {
+"Перемотка": "播放进度",
 "Если у песни есть версия без цензуры, играет она": "歌曲有未删减版本时播放该版本",
 "Обложка занимает весь экран и растворяется в тексте песни": "封面铺满屏幕并与歌词融合",
 "Небольшая карточка за несколько секунд до конца песни": "歌曲结束前几秒显示小卡片",

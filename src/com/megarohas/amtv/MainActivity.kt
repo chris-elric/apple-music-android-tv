@@ -690,6 +690,7 @@ class MainActivity : Activity() {
         screenReader = am.isTouchExplorationEnabled || am.getEnabledAccessibilityServiceList(
             AccessibilityServiceInfo.FEEDBACK_SPOKEN or AccessibilityServiceInfo.FEEDBACK_BRAILLE,
         ).isNotEmpty()
+        com.megarohas.amtv.ui.Tv.reader = screenReader
     }
 
     private fun str(name: String, vararg args: Any): String = localized().getString(res(name, "string"), *args)

@@ -374,6 +374,7 @@ object Video {
         tm.addView(tCur, LinearLayout.LayoutParams(0, -2, 1f)); tm.addView(tTot.apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, -2, 1f))
         pc.addView(tm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(1) })
         prog.addView(pc, FrameLayout.LayoutParams(-1, -2))
+        prog.contentDescription = t("Перемотка")
         prog.onOk = { player.toggle() }
         prog.onKey = { k -> if (k == "left" || k == "right") { player.seekDeltaSec(if (k == "right") 10 else -10); true } else false }
         prog.onFocusIn = { bar.focus(true) }
