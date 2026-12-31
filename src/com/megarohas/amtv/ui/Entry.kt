@@ -113,7 +113,8 @@ class FindBtn(c: Context, private val onQuery: (String) -> Unit) : IcoBtn(c, "se
         Keyboard.watch(edit, 250, { onQuery(fold(it)) }) { onQuery(fold(it)); stop() }
     }
 
-    private fun start() {
+    /** Straight into typing (chosen in the ••• menu). */
+    fun start() {
         if (!editing) {
             editing = true
             (parent as? ViewGroup)?.let { row ->

@@ -179,11 +179,16 @@ jobs:
           cp build/amtv.apk "$RUNNER_TEMP/Encore-debug.apk"
           TAG=debug-latest
           [ "$GITHUB_REF_NAME" = "now-playing-airplay-style" ] || TAG="debug-$GITHUB_REF_NAME"
-          gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create "$TAG" "$RUNNER_TEMP/Encore-debug.apk" -R "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease \
-            --title "encore debug (latest build of $GITHUB_REF_NAME)" \
-            --notes "Debug build of commit $GITHUB_SHA. Install with adb or a file manager."
+          # (GitHub's release service now and then answers 500 or 403: tried again)
+          for n in 1 2 3 4; do
+            gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+            gh release create "$TAG" "$RUNNER_TEMP/Encore-debug.apk" -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --prerelease \
+              --title "encore debug (latest build of $GITHUB_REF_NAME)" \
+              --notes "Debug build of commit $GITHUB_SHA. Install with adb or a file manager." && break
+            sleep 20
+          done
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -q Encore-debug.apk
 
   # The glass test bench on an Android 13 emulator (1920×1080, density 1.5 like a TV): screenshots of the same
   # scene the page's CSS draws, published next to the APK so the two can be compared.

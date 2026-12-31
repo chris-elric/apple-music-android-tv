@@ -1415,12 +1415,12 @@ object NowPlaying {
             if (secs.isEmpty()) { Tv.toast(t("Нет сведений об авторах")); return@then }
             val body = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
             secs.forEachIndexed { i, (name, rows) ->
-                body.addView(TextView(Tv.act).apply { Theme.text(this, 11f, 700, Theme.white(.5f)); letterSpacing = .12f; isAllCaps = true; text = name },
+                body.addView(TextView(Tv.act).apply { Theme.text(this, 13f, 600, Theme.white(.62f)); text = name },
                     LinearLayout.LayoutParams(-1, -2).apply { topMargin = Theme.dp(if (i == 0) 2 else 18); bottomMargin = Theme.dp(6) })
                 rows.forEachIndexed { k, (n, r) ->
                     val rr = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL; setPadding(0, Theme.dp(8), 0, Theme.dp(8)) }
                     rr.addView(TextView(Tv.act).apply { Theme.text(this, 15f, 600, Theme.white(.94f)); text = n })
-                    if (r.isNotEmpty()) rr.addView(TextView(Tv.act).apply { Theme.text(this, 12.5f, 400, Theme.white(.58f)); text = r }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Theme.dp(2) })
+                    if (r.isNotEmpty()) rr.addView(TextView(Tv.act).apply { Theme.text(this, 12.5f, 500, Theme.white(.66f)); text = r }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = Theme.dp(2) })
                     body.addView(rr)
                     if (k < rows.size - 1) body.addView(View(Tv.act).apply { setBackgroundColor(Theme.white(.07f)) }, LinearLayout.LayoutParams(-1, 1))
                 }

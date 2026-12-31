@@ -36,6 +36,8 @@ class Screen(val name: String, val params: Map<String, Any?>, c: Activity) {
     var opaque = false
     var full = false
         set(v) { field = v; (el.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = if (v) 0 else Theme.dp(64); el.layoutParams = it } }
+    /** What ends above this (px from the page's top) is seen without sliding: focus on it keeps the page at its top. */
+    var stay = 0f
     /** A screen laid out to the screen's size (Now Playing, video): it never slides up or down. */
     var fixed = false
     var onShow: (() -> Unit)? = null
@@ -264,7 +266,8 @@ object Tv {
 
     /** Pages slide up: shelves snap to the top, lists just stay in view; the first row brings back the very top. */
     private fun ensureY(s: Screen, target: View) {
-        if (s.fixed) return
+        // (what stands beside the page — an album's cover and buttons — doesn't move it)
+        if (s.fixed || !FocusTree.contains(s.page, target)) return
         val run = run@{
             val page = s.page
             val H = s.el.height.toFloat()
@@ -281,6 +284,7 @@ object Tv {
             else if (top + hgt - y > H - Theme.dp(70f)) y = top + hgt - H + Theme.dp(70f)
             val f0 = FocusTree.firstItem(page)
             if (f0 != null && (target === f0 || FocusTree.contains(target, f0)) && top + hgt <= H - Theme.dp(20f)) y = 0f
+            if (s.stay > 0f && top + hgt <= s.stay) y = 0f
             y = max(0f, min(y, page.height - H))
             s.slideY(y)
         }
@@ -307,6 +311,15 @@ object Tv {
     }
 
     fun first(s: Screen): FItem? = FocusTree.rows(s.el).firstOrNull()?.let { pickIn(it, null) }
+
+    /** Up or down from [row] (as if focus were on it): blocks standing side by side are stepped over as one. */
+    fun moveFrom(row: View, dir: Int) { focus(rowFrom(row, dir) ?: return) }
+    private fun rowFrom(row: View, dir: Int): FItem? {
+        val rows = FocusTree.rows(active()?.el ?: return null)
+        var j = rows.indexOf(row) + dir
+        while (j in rows.indices) { pickIn(rows[j], cur)?.let { return it }; j += dir }
+        return if (dir < 0) nav.tabEl(tab ?: "home") else null
+    }
 
     private fun moveV(dir: Int) {
         val s = active()

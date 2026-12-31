@@ -608,6 +608,12 @@ object Common {
         Tv.ready(s)
     }
 
+    /** The glyph of a menu's action, by its words (null: options, qualities, languages…). */
+    private fun menuIcon(label: String): String? = MENU_ICONS.firstOrNull { t(it.first) == label }?.second
+    private val MENU_ICONS = listOf("Слушать" to "play", "Перемешать" to "shuffle", "Сыграть следующим" to "playnext", "В конец очереди" to "queue",
+        "Добавить в медиатеку" to "plus", "Станция по песне" to "radio", "Создать станцию" to "radio", "Перейти к альбому" to "albums", "Перейти к артисту" to "person",
+        "Показать авторов" to "info", "Описание" to "info", "Об артисте" to "info", "Найти в списке" to "search")
+
     /** The menu box (`.menu`): optional header, items (current one ticked). */
     fun menuBox(title: String?, items: List<Tv.MenuItem>, pick: (Tv.MenuItem) -> Unit): View {
         val box = LinearLayout(Tv.act).apply {
@@ -622,7 +628,9 @@ object Common {
             box.addView(View(Tv.act).apply { setBackgroundColor(Theme.white(.14f)) }, LinearLayout.LayoutParams(-1, 1).apply { bottomMargin = dp(6) })
         }
         val list = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
-        for (it in items) list.addView(MenuRow(Tv.act, it.label, it.on).apply { onOk = { pick(it) } }, LinearLayout.LayoutParams(-1, -2))
+        val icons = items.map { menuIcon(it.label) }
+        val indent = icons.any { it != null }
+        for ((k, it) in items.withIndex()) list.addView(MenuRow(Tv.act, it.label, it.on, icons[k], indent).apply { onOk = { pick(it) } }, LinearLayout.LayoutParams(-1, -2))
         val sc = ClipScroll(Tv.act, dp(440 - 80))
         sc.addView(list, FrameLayout.LayoutParams(-1, -2))
         box.addView(sc, LinearLayout.LayoutParams(-1, -2))
@@ -643,22 +651,25 @@ class ClipScroll(c: Context, maxH: Int) : Viewport(c, maxH) {
 }
 
 /** A menu item (`.mi`): 15 px, rounded; focused white; the current option ticked. */
-class MenuRow(c: Context, text: String, val on: Boolean) : FRow(c) {
-    private val tv = label(text, 15f, 400, Theme.TEXT)
+class MenuRow(c: Context, text: String, val on: Boolean, iconName: String? = null, indent: Boolean = false) : FRow(c) {
+    private val tv = label(text, 15f, 500, Theme.TEXT)
+    private val ic = iconName?.let { icon(it, 18f, Theme.TEXT) }
     private val tick = TickView(c)
 
     init {
         val l = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+        if (indent) l.addView(ic ?: View(c), LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(13) })
         l.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
         if (on) l.addView(tick, LinearLayout.LayoutParams(dp(18), dp(18)))
-        l.setPadding(dp(16), dp(12), dp(16), dp(12))
+        l.setPadding(dp(14), dp(12), dp(14), dp(12))
         addView(l, FrameLayout.LayoutParams(-1, -2))
-        background = round(0, 12f)
+        background = round(0, 16f)
     }
 
     override fun focusChanged(on: Boolean) {
-        (background as GradientDrawable).setColor(if (on) Theme.white(.94f) else 0)
+        (background as GradientDrawable).setColor(if (on) Theme.white(.97f) else 0)
         tv.setTextColor(if (on) Color.BLACK else Theme.TEXT)
+        ic?.let { setIconColor(it, if (on) Color.BLACK else Theme.TEXT) }
         tick.color = if (on) Color.BLACK else Color.WHITE
         if (on) (parent?.parent as? ClipScroll)?.reveal(this)
     }
@@ -694,7 +705,7 @@ internal fun btnLook(bg: GlassDrawable, on: Boolean, primary: Boolean) {
 val BTN_FOCUS_SHADOW get() = ShadowSpec.css(8f, 22f, .4f)
 
 /** `.btn` (white "red" variant for the main action): icon + word, pill; focus white, scale 1.08. */
-open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean) : FRow(c) {
+open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean, compact: Boolean = false) : FRow(c) {
     /** Buttons sit side by side in a row of their own (`.btns.row`). */
     override val isRow: Boolean get() = false
     protected val box = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -704,10 +715,12 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
     private val shade = shaded(this, bg, 999f, null, BTN_FOCUS_SHADOW)
 
     init {
-        ic?.let { box.addView(it); (it.layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8) }
-        box.addView(tv)
-        box.setPadding(dp(22), dp(10), dp(22), dp(10))
-        addView(box, FrameLayout.LayoutParams(-2, -2))
+        // (no words: a round button with its glyph; compact: 38 tall, for a narrow column)
+        val h = if (compact) 38 else 40
+        ic?.let { box.addView(it); (it.layoutParams as LinearLayout.LayoutParams).marginEnd = if (text.isEmpty()) 0 else dp(if (compact) 6 else 8) }
+        if (text.isNotEmpty()) box.addView(tv)
+        if (text.isEmpty()) box.gravity = Gravity.CENTER else box.setPadding(dp(if (compact) 14 else 20), 0, dp(if (compact) 15 else 21), 0)
+        addView(box, FrameLayout.LayoutParams(if (text.isEmpty()) dp(h) else -2, dp(h)))
     }
 
     /** A new word (and icon) in place: Pause ↔ Play. */
@@ -720,7 +733,7 @@ open class Btn(c: Context, iconName: String?, text: String, val primary: Boolean
     }
 
     override fun focusChanged(on: Boolean) {
-        scaleOn(this, on, 1.08f)
+        scaleOn(this, on, 1.07f, 180)
         btnLook(bg, on, primary); shade.set(on)
         val fg = if (on || primary) Color.BLACK else Theme.TEXT
         tv.setTextColor(fg)

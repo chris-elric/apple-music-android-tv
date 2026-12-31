@@ -97,7 +97,7 @@ object Actions {
     }
 
     /** A held OK on anything playable. */
-    fun itemMenu(x: Res) {
+    fun itemMenu(x: Res, extra: List<Tv.MenuItem> = emptyList()) {
         val items = ArrayList<Tv.MenuItem>()
         items.add(Tv.MenuItem(t("Слушать")) { play(x) })
         if (Regex("albums|playlists").containsMatchIn(x.type)) items.add(Tv.MenuItem(t("Перемешать")) { play(x, shuffle = true) })
@@ -107,6 +107,7 @@ object Actions {
         }
         if (x.type in setOf("songs", "albums", "playlists", "music-videos")) items.add(Tv.MenuItem(t("Добавить в медиатеку")) { addToLibrary(x) })
         if (x.type == "songs") items.add(Tv.MenuItem(t("Станция по песне")) { play(Res(org.json.JSONObject().put("type", "stations").put("id", "ra." + x.id))) })
+        items.addAll(extra)
         Tv.menu(x.title, items)
     }
 
@@ -120,10 +121,10 @@ object Actions {
     }
 
     /** Favourites as Apple's site keeps them: personalRating 1. */
-    fun isFavorite(id: String): Task<Boolean> = Api.send("GET", "/v1/catalog/{sf}/songs", mapOf("ids" to id, "fields[songs]" to "personalRating"))
-        .map { j -> j?.optJSONArray("data")?.optJSONObject(0)?.optJSONObject("attributes")?.optInt("personalRating") == 1 }
+    fun isFavorite(id: String, type: String = "songs"): Task<Boolean> = Api.send("GET", "/v1/catalog/{sf}/$type", mapOf("ids" to id, "fields[$type]" to "personalRating,inFavorites", "extend" to if (type == "songs") null else "inFavorites"))
+        .map { j -> j?.optJSONArray("data")?.optJSONObject(0)?.optJSONObject("attributes")?.let { it.optInt("personalRating") == 1 || it.optBoolean("inFavorites") } == true }
 
-    fun setFavorite(id: String, on: Boolean): Task<org.json.JSONObject?> = Api.send(if (on) "POST" else "DELETE", "/v1/me/favorites", mapOf("ids[songs]" to id))
+    fun setFavorite(id: String, on: Boolean, type: String = "songs"): Task<org.json.JSONObject?> = Api.send(if (on) "POST" else "DELETE", "/v1/me/favorites", mapOf("ids[$type]" to id))
 
     // ---- resting on a card: its page is fetched ahead (350 ms); animated thumbnails come in a later stage
     private var dwellT: Runnable? = null

@@ -78,6 +78,17 @@ object Shelves {
         return section
     }
 
+    /** Songs in [rows] sliding rows with no side margin (they stand beside another block); the rows, top to bottom. */
+    fun songRows(list: List<Res>, rows: Int): List<TrackRow> {
+        val lines = List(rows) { ArrayList<View>() }
+        list.take(24).forEachIndexed { i, x -> lines[i % rows].add(SongTile(Tv.act, x).apply { onOk = { Actions.playSongs(list, i) }; onHold = { Actions.itemMenu(x) } }) }
+        return lines.filter { it.isNotEmpty() }.map { l ->
+            val track = Track(Tv.act, padDp = 0, gapDp = 12)
+            for (t in l) track.addItem(t, LinearLayout.LayoutParams(-2, -2))
+            TrackRow(Tv.act, track, false).apply { setPadding(0, dp(3), 0, dp(3)); addView(track, FrameLayout.LayoutParams(-2, -2)) }
+        }
+    }
+
     /** A wide editorial card (`.spot`): a label block over a 16:9 picture with an optional blurb. */
     fun spotCard(el: Res): FItem? {
         val ct = el.rel("contents").firstOrNull() ?: return null
@@ -195,7 +206,7 @@ class SpotCard(c: Context) : FItem(c) {
  * bars in place of its number and a bold title.
  */
 class SongRow(c: Context, val item: Res, i: Int, private val num: Boolean = false, art: Boolean = false, subLine: Boolean = true,
-              album: Boolean = false, pop: Boolean? = null, private val ownRow: Boolean = true, keepSub: Boolean = false) : FRow(c) {
+              album: Boolean = false, pop: Boolean? = null, private val ownRow: Boolean = true, keepSub: Boolean = false, compact: Boolean = false) : FRow(c) {
     override val isRow: Boolean get() = ownRow
     private val title = label(item.title, 15f, 500, Theme.TEXT)
     private val sub = label(listOfNotNull(item.s("artistName").ifEmpty { null }, if (album) item.s("albumName").ifEmpty { null } else null).joinToString(" · "), 12f, 500, Theme.white(.68f))
@@ -204,7 +215,7 @@ class SongRow(c: Context, val item: Res, i: Int, private val num: Boolean = fals
     private val eq = EqBars(c)
     private val star = if (pop == true) icon("favorite", 10f, Theme.white(.75f)) else null
     /** Where the hairline under the row starts (under the title). */
-    private val textAt = dp(14) + (if (num) dp(24 + 14) else 0) + (if (art) dp(44 + 14) else 0)
+    private val textAt = dp(14) + (if (num) dp(24 + 14) else 0) + (if (art) dp((if (compact) 38 else 44) + 14) else 0)
     private val line = Paint().apply { color = Theme.white(.13f) }
     /** The hairline (not under the last of a list). */
     var ruled = true
@@ -222,7 +233,7 @@ class SongRow(c: Context, val item: Res, i: Int, private val num: Boolean = fals
             nb.addView(eq, FrameLayout.LayoutParams(dp(12), dp(11), Gravity.END or Gravity.CENTER_VERTICAL))
             row.addView(nb, LinearLayout.LayoutParams(dp(24), -2).apply { marginEnd = dp(14) })
         }
-        if (art) row.addView(ArtView(c, 8f).apply { set(this@SongRow.item.artwork, 80, 80) }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
+        if (art) row.addView(ArtView(c, 8f).apply { set(this@SongRow.item.artwork, 80, 80) }, LinearLayout.LayoutParams(dp(if (compact) 38 else 44), dp(if (compact) 38 else 44)).apply { marginEnd = dp(14) })
         val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         val tl = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
         eq.visibility = View.GONE
@@ -233,7 +244,7 @@ class SongRow(c: Context, val item: Res, i: Int, private val num: Boolean = fals
         if (subLine && (sub.text.isNotEmpty() || keepSub)) { if (sub.text.isEmpty()) sub.text = " "; tx.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }) }
         row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(14) })
         row.addView(d)
-        addView(row, FrameLayout.LayoutParams(-1, dp(if (art || (subLine && sub.text.isNotBlank())) 60 else 42)))
+        addView(row, FrameLayout.LayoutParams(-1, dp(if (compact) 48 else if (art || (subLine && sub.text.isNotBlank())) 60 else 42)))
         songId = item.id; songCatalogId = item.catalogId
     }
 

@@ -144,13 +144,14 @@ object Artist {
         s.full = true
         s.ghostNav = true
         s.page.setPadding(0, 0, 0, dp(100))                     // `.artist .page { padding-top: 0 }`: the photo from the top
-        s.page.clipChildren = false                              // the hero's scrim runs on under the bio
+        s.page.clipChildren = false                              // the photo and its scrim run on under the first rows
+        s.stay = Theme.screenH.toFloat()                         // what is in view on arrival is reached without sliding
         Common.load(s, { fetch(x0) }) { d ->
             val a = d.a
             val name = a.optString("name").ifEmpty { x0.title }
             a.optJSONObject("artwork")?.let { art -> Res.color(art)?.let { s.tint = it; Tv.tint(it) } }
-            val facts = listOfNotNull(a.optString("origin").ifEmpty { null }, a.optString("bornOrFormed").ifEmpty { null },
-                a.optJSONArray("genreNames")?.optString(0)?.ifEmpty { null }).joinToString(" · ")
+            val facts = listOfNotNull(a.optJSONArray("genreNames")?.optString(0)?.ifEmpty { null }, a.optString("origin").ifEmpty { null }).joinToString(" · ")
+            val factsFull = listOfNotNull(facts.ifEmpty { null }, a.optString("bornOrFormed").ifEmpty { null }).joinToString(" · ")
             val ea = a.optJSONObject("editorialArtwork") ?: JSONObject()
             val heroArt = ea.optJSONObject("superHeroWide") ?: ea.optJSONObject("storeFlowcase") ?: ea.optJSONObject("bannerUber") ?: a.optJSONObject("artwork")
             val hero = Hero(Tv.act, name, facts)
@@ -177,29 +178,39 @@ object Artist {
             val bio = Res.plain(a.optString("artistBio").ifEmpty { Res.fullNotes(a) }).trim()
             val views = ArrayList<View?>()
             views.add(hero)
-            if (bio.isNotEmpty()) views.add(label(bio, 12.5f, 400, Theme.white(.7f), 2).apply {
-                Theme.lineHeight(this, 1.5f)
-                ellipsize = TextUtils.TruncateAt.END
-                maxWidth = dp(760)
-                setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), dp(16))
-            })
-            if (bio.length > 160) views.add(RowLayout(Tv.act).apply {
-                setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), dp(12))
-                addView(Pill(t("Об артисте")).apply { onOk = { SheetView.open(name, facts, bio, a.optJSONObject("artwork")) } })
-            })
-            if (d.top.isNotEmpty()) views.add(RowLayout(Tv.act).apply {
-                clipChildren = false
-                setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), dp(8))
-                addView(Btn(Tv.act, "play", t("Популярное"), true).apply { onOk = { Playback.shuffle = 0; Actions.playSongs(d.top, 0) } })
-                addView(Btn(Tv.act, "shuffle", t("Перемешать"), false).apply { onOk = { Playback.shuffle = 1; Actions.playSongs(d.top.shuffled(), 0) } },
-                    LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
-            })
-            views.add(Shelves.songs(t("Популярные песни"), d.top))
+            val openBio = { SheetView.open(name, factsFull, bio, a.optJSONObject("artwork")) }
+            val acts = RowLayout(Tv.act).apply { clipChildren = false; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), dp(22)) }
+            fun act(b: Btn, run: () -> Unit) { b.onOk = run; acts.addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (acts.childCount > 0) marginStart = dp(11) }) }
+            if (d.top.isNotEmpty()) {
+                act(Btn(Tv.act, "play", t("Слушать"), true)) { Playback.shuffle = 0; Actions.playSongs(d.top, 0) }
+                act(Btn(Tv.act, "shuffle", t("Перемешать"), false)) { Playback.shuffle = 1; Actions.playSongs(d.top.shuffled(), 0) }
+            }
+            if (d.x.id.matches(Regex("\\d+"))) {
+                var liked = false
+                val fav = Btn(Tv.act, "favorite0", "", false).apply { contentDescription = t("Избранное") }
+                act(fav) {
+                    val on = !liked
+                    Actions.setFavorite(d.x.id, on, "artists").then { liked = on; fav.setLabel("", if (on) "favorite" else "favorite0"); Tv.toast(if (on) t("Добавлено в избранное") else t("Убрано из избранного")) }
+                        .catch { e -> Tv.toast(t("Не получилось: ") + Res.plain(e.toString())) }
+                }
+                Actions.isFavorite(d.x.id, "artists").then { on -> liked = on; if (on) fav.setLabel("", "favorite") }
+            }
+            act(Btn(Tv.act, "more", "", false).apply { contentDescription = t("Ещё") }) {
+                Tv.menu(name, listOfNotNull(
+                    Tv.MenuItem(t("Создать станцию")) { Actions.play(Res(JSONObject().put("type", "stations").put("id", "ra." + d.x.id))) },
+                    if (bio.isNotEmpty()) Tv.MenuItem(t("Об артисте")) { openBio() } else null,
+                ))
+            }
+            views.add(acts)
+            val latest = d.latest.firstOrNull()
+            if (latest != null && d.top.isNotEmpty()) views.add(first(latest, d.top)) else {
+                views.add(Common.shelf(t("Последний релиз"), d.latest, 160))
+                views.add(Shelves.songs(t("Популярные песни"), d.top))
+            }
             // the discography's rows sit in holders: once the whole of it is in, each takes its holder's place
             fun holder(v: View?) = FrameLayout(Tv.act).apply { clipChildren = false; clipToPadding = false; if (v != null) addView(v, FrameLayout.LayoutParams(-1, -2)) }
             val hVid = holder(Common.shelf(t("Клипы"), d.videos, 220, 124))
             views.add(hVid)
-            views.add(Common.shelf(t("Последний релиз"), d.latest, 160))
             val hFull = holder(Common.shelf(t("Альбомы"), d.full))
             val hSing = holder(Common.shelf(t("Синглы и EP"), d.singles))
             val hComp = holder(Common.shelf(t("Сборники"), d.comps))
@@ -222,34 +233,89 @@ object Artist {
                 Timeline.add("artista $name: discografía completa en ${android.os.SystemClock.uptimeMillis() - t0} ms (${all.full.size} álbumes, ${all.singles.size} sencillos, ${all.videos.size} videos)")
             }
             views.add(Common.shelf(t("Плейлисты"), d.playlists))
-            views.add(Common.shelf(t("Похожие артисты"), d.similar, 110, round = true))
+            views.add(Common.shelf(t("Похожие артисты"), d.similar, 110, round = true, centred = true))
+            if (bio.isNotEmpty()) {
+                views.add(Common.h2(t("Об артисте")).apply { setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), dp(12)) })
+                views.add(FrameLayout(Tv.act).apply { clipChildren = false; setPadding(dp(Theme.SIDE), 0, dp(Theme.SIDE), 0); addView(Panel(bio).apply { onOk = openBio }, FrameLayout.LayoutParams(-1, -2)) })
+            }
             views
         }
     }
 
-    /** `.more` pill (the bio's "Об артисте"): 13 px, white 16%; focused white, black, scale 1.06. */
-    private class Pill(text: String) : FRow(Tv.act) {
-        private val tv = label(text, 13f, 600, Theme.TEXT)
-        init {
-            tv.setPadding(dp(16), dp(7), dp(16), dp(7))
-            addView(tv, FrameLayout.LayoutParams(-2, -2))
-            focusChanged(false)
+    /** The newest release beside the most played songs: two blocks, stepped over as one with ↑ and ↓. */
+    private fun first(latest: Res, top: List<Res>): View {
+        val row = LinearLayout(Tv.act).apply { clipChildren = false; setPadding(dp(Theme.SIDE), 0, 0, dp(28)) }
+        val left = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        val card = LatestCard(latest)
+        left.addView(Common.h2(t("Последний релиз")), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(11) })
+        left.addView(card, LinearLayout.LayoutParams(-1, dp(116)).apply { topMargin = dp(3) })
+        row.addView(left, LinearLayout.LayoutParams(dp(260), -2))
+        val right = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        right.addView(Common.h2(t("Популярные песни")), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(11) })
+        val rows = Shelves.songRows(top, 2)
+        for (r in rows) right.addView(r, LinearLayout.LayoutParams(-1, -2))
+        // a song slid past the block's own left edge is gone, not over the release
+        right.clipBounds = android.graphics.Rect(-dp(10), -100_000, 100_000, 100_000)
+        row.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(30) })
+        fun tiles(k: Int) = FocusTree.focusables(rows[k])
+        var last = tiles(0).first()
+        card.onKey = { k -> when (k) { "right" -> { Tv.focus(last); true }; "down" -> { Tv.moveFrom(rows.last(), 1); true }; else -> false } }
+        for (i in rows.indices) for ((j, x) in tiles(i).withIndex()) {
+            x.onFocusIn = { last = x }
+            x.onKey = { k -> if (k == "left" && j == 0) { Tv.focus(card); true } else if (k == "up" && i == 0) { Tv.moveFrom(card, -1); true } else false }
         }
-        override val isRow: Boolean get() = false
+        return row
+    }
+
+    /** The newest release: cover, name, kind and year, how many songs, on a light panel. Focus: white. */
+    private class LatestCard(x: Res) : FRow(Tv.act) {
+        private val bg = round(Theme.white(.12f), 18f)
+        private val shade = com.megarohas.amtv.ui.shaded(this, bg, Theme.dp(18f), null, com.megarohas.amtv.ui.ShadowSpec.css(12f, 32f, .4f))
+        private val name = label(x.title, 16.5f, 700, Theme.TEXT, 2).apply { ellipsize = TextUtils.TruncateAt.END }
+        private val sub = label(listOf(when { single(x) && x.title.endsWith("EP", true) -> "EP"; single(x) -> t("Сингл"); else -> t("Альбом") }, x.s("releaseDate").take(4)).filter { it.isNotEmpty() }.joinToString(" · "), 12.5f, 500, Theme.white(.72f))
+        private val n = x.a.optInt("trackCount").let { c -> label(if (c > 1) c.toString() + t(" песен") else "", 12.5f, 500, Theme.white(.72f)) }
+        init {
+            val row = LinearLayout(Tv.act).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(14), 0) }
+            row.addView(com.megarohas.amtv.ui.ArtView(Tv.act, 12f).apply { set(x.artwork, 184, 184) }, LinearLayout.LayoutParams(dp(92), dp(92)).apply { marginEnd = dp(14) })
+            val tx = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
+            tx.addView(name); tx.addView(sub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            if (n.text.isNotEmpty()) tx.addView(n, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(row, FrameLayout.LayoutParams(-1, -1))
+            tint = Res.color(x.artwork)
+            onOk = { Actions.activate(x) }
+            onHold = { Actions.itemMenu(x) }
+        }
         override fun focusChanged(on: Boolean) {
-            scaleOn(this, on, 1.06f)
-            background = round(if (on) Color.WHITE else Theme.white(.16f), 999f)
-            tv.setTextColor(if (on) Color.BLACK else Theme.TEXT)
+            scaleOn(this, on, 1.04f, 180)
+            bg.setColor(if (on) Theme.FOCUS_ROW else Theme.white(.12f)); shade.set(on)
+            name.setTextColor(if (on) Color.BLACK else Theme.TEXT)
+            for (v in arrayOf(sub, n)) v.setTextColor(if (on) Theme.black(.6f) else Theme.white(.72f))
+            elevation = if (on) Theme.dp(8f) else 0f
+        }
+    }
+
+    /** A few lines of the biography on a light panel; OK opens it whole. */
+    private class Panel(text: String) : FRow(Tv.act) {
+        private val bg = round(Theme.white(.10f), 18f)
+        private val shade = com.megarohas.amtv.ui.shaded(this, bg, Theme.dp(18f), null, com.megarohas.amtv.ui.ShadowSpec.css(12f, 32f, .4f))
+        private val tv = label(text.replace(Regex("\\s+"), " "), 14f, 500, Theme.white(.86f), 4).apply { Theme.lineHeight(this, 1.45f); ellipsize = TextUtils.TruncateAt.END; setPadding(dp(20), dp(16), dp(20), dp(16)) }
+        init { addView(tv, FrameLayout.LayoutParams(-1, -2)) }
+        override fun focusChanged(on: Boolean) {
+            scaleOn(this, on, 1.015f, 180)
+            bg.setColor(if (on) Theme.FOCUS_ROW else Theme.white(.10f)); shade.set(on)
+            tv.setTextColor(if (on) Color.BLACK else Theme.white(.86f))
         }
     }
 
     // ---------------------------------------------------------------- the hero
 
     /**
-     * `.hero.big` (400 tall): the photo covers it (positioned 30%, square portraits 22%) and melts into the page
-     * (opaque to 46%, .5 at 70%, .12 at 86%, gone at 96%); a scrim at the bottom left keeps the name readable; the
-     * name (54, heavy, −1 tracking) or the logo (≤ 56% wide, ≤ 120 tall) and the facts line sit at the bottom left.
+     * The photo fills the screen and melts into the page from the middle down (its box here is [TALL] tall: the first
+     * rows stand on the photo's lower part); a scrim at the lower left keeps the name readable; the name (58, heavy) or
+     * the artist's own logo (≤ 56% wide, ≤ 120 tall) and the facts line sit at the box's bottom left.
      */
+    private const val TALL = 306
     private class Hero(c: Context, name: String, facts: String) : FrameLayout(c) {
         val image = HeroImage(c)
         /** The photo (and the motion portrait over it), melting into the page. */
@@ -258,10 +324,10 @@ object Artist {
             override fun glassMask(c: Canvas, w: Int, h: Int) { c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), mask) }
             init { setLayerType(LAYER_TYPE_HARDWARE, null) }
             override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-                // the page's stops (opaque to 46%, .5 at 70%, .12 at 86%, gone at 96%), with eased points between
-                // them so the photo melts into the page without visible steps
-                val key = floatArrayOf(0f, .46f, .70f, .86f, .96f)
-                val av = floatArrayOf(1f, 1f, .5f, .12f, 0f)
+                // whole to 42%, .72 at 58%, .3 at 72%, .06 at 86%, gone at 98%, with eased points between them so the
+                // photo melts into the page without visible steps
+                val key = floatArrayOf(0f, .42f, .58f, .72f, .86f, .98f)
+                val av = floatArrayOf(1f, 1f, .72f, .30f, .06f, 0f)
                 val ps = ArrayList<Float>(); val cs = ArrayList<Int>()
                 for (k in 0 until key.size - 1) {
                     val steps = if (k == 0) 1 else 8
@@ -272,7 +338,7 @@ object Artist {
                         cs.add(Color.argb((255 * (av[k] + (av[k + 1] - av[k]) * e)).roundToInt(), 0, 0, 0))
                     }
                 }
-                ps.add(.96f); cs.add(Color.TRANSPARENT); ps.add(1f); cs.add(Color.TRANSPARENT)
+                ps.add(.98f); cs.add(Color.TRANSPARENT); ps.add(1f); cs.add(Color.TRANSPARENT)
                 mask.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), cs.toIntArray(), ps.toFloatArray(), Shader.TileMode.CLAMP)
             }
             override fun dispatchDraw(cv: Canvas) {
@@ -281,8 +347,8 @@ object Artist {
             }
         }
         val nameBox = FrameLayout(c)
-        val nameView = label(name, 54f, 700, Color.WHITE, 2).apply {
-            letterSpacing = -1f / 54f
+        val nameView = label(name, 58f, 700, Color.WHITE, 2).apply {
+            letterSpacing = -1f / 58f
             Theme.lineHeight(this, 1.04f)
             ellipsize = TextUtils.TruncateAt.END
             setShadowLayer(Theme.dp(18f), 0f, Theme.dp(2f), Theme.black(.45f))
@@ -291,23 +357,23 @@ object Artist {
         init {
             clipChildren = false
             media.addView(image, LayoutParams(-1, -1))
-            addView(media, LayoutParams(-1, -1))
+            addView(media, LayoutParams(-1, Theme.screenH))
             val scrim = Scrim(c)
-            addView(scrim, LayoutParams(-1, -1))
+            addView(scrim, LayoutParams(-1, Theme.screenH))
             // the photo and its darkening are what the buttons' glass shows (the scene), not a second drawing of all
             com.megarohas.amtv.ui.Glass.scene(media); com.megarohas.amtv.ui.Glass.scene(scrim)
             val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
             nameBox.addView(nameView, LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
             tx.addView(nameBox, LinearLayout.LayoutParams(-1, -2))
-            if (facts.isNotEmpty()) tx.addView(label(facts, 14f, 400, Theme.white(.82f)).apply {
+            if (facts.isNotEmpty()) tx.addView(label(facts, 14.5f, 500, Theme.white(.92f)).apply {
                 setShadowLayer(Theme.dp(10f), 0f, Theme.dp(1f), Theme.black(.4f))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             // the name (or logo) and the facts line up with the bio, its pill and the buttons under them (48)
-            addView(tx, LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(Theme.SIDE); rightMargin = dp(Theme.SIDE); bottomMargin = dp(22) })
-            layoutParams = LinearLayout.LayoutParams(-1, dp(400))
+            addView(tx, LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(Theme.SIDE); rightMargin = dp(Theme.SIDE); bottomMargin = dp(16) })
+            layoutParams = LinearLayout.LayoutParams(-1, dp(TALL))
         }
 
-        override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(dp(400), MeasureSpec.EXACTLY))
+        override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, MeasureSpec.makeMeasureSpec(dp(TALL), MeasureSpec.EXACTLY))
 
         /** The artist's lettering instead of the name: fades in over .5 s. */
         fun showLogo(b: Bitmap) {
@@ -381,25 +447,18 @@ object Artist {
         }
     }
 
-    /** The scrim behind the name: a radial shade from the bottom left. */
-    /**
-     * `.hero.big .scrim`: a box 75% wide and 110% tall hanging 45% below the hero, filled with
-     * radial-gradient(ellipse 70% 60% at 8% 55%, rgba(0,0,0,.34), transparent). It runs on under the bio and the
-     * buttons, so the photo's darkening carries on into the page instead of stopping at the hero's edge.
-     */
+    /** The shade behind the name, the buttons and the first rows: an ellipse from the lower left, over the photo only. */
     private class Scrim(c: Context) : View(c) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
         private val box = RectF()
         init { setWillNotDraw(false) }
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-            val bw = w * .75f; val bh = h * 1.1f
-            val top = h * 1.45f - bh
-            box.set(0f, top, bw, top + bh)
-            val cx = bw * .08f; val cy = top + bh * .55f
-            val rx = max(1f, bw * .7f); val ry = max(1f, bh * .6f)
+            box.set(0f, 0f, w.toFloat(), h.toFloat())
+            val cx = w * .06f; val cy = h * .62f
+            val rx = max(1f, w * .68f); val ry = max(1f, h * .62f)
             // an ellipse: a circle of radius rx, squashed vertically about its centre; eased stops (no rings)
             val n = 12
-            val cols = IntArray(n + 1) { i -> val f = i / n.toFloat(); val e = (1 - f) * (1 - f) * (3 - 2 * (1 - f)); Theme.black(.34f * e) }
+            val cols = IntArray(n + 1) { i -> val f = i / n.toFloat(); val e = (1 - f) * (1 - f) * (3 - 2 * (1 - f)); Theme.black(.46f * e) }
             val pos = FloatArray(n + 1) { it / n.toFloat() }
             p.shader = RadialGradient(cx, cy, rx, cols, pos, Shader.TileMode.CLAMP).apply {
                 setLocalMatrix(android.graphics.Matrix().apply { setScale(1f, ry / rx, cx, cy) })

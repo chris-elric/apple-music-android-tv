@@ -116,7 +116,7 @@ class SheetView(title: String, sub: String?, art: JSONObject?, body: View) : FRo
     init {
         val col = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
         // `.sheet`: blur(40px) saturate(1.6), 0 30px 80px rgba(0,0,0,.5)
-        shaded(this, gl(this, Theme.rgba(46, 46, 52, .74f), 26f, Theme.white(.12f), 1f, sat = 1.6f, blur = 40f).apply { floating = true }, Theme.dp(26f), ShadowSpec.css(30f, 80f, .5f), null)
+        shaded(this, regularGlass(this, Theme.dp(28f), true, .86f), Theme.dp(28f), ShadowSpec.css(30f, 80f, .5f), null)
         elevation = Theme.dp(30f)
         post { (parent as? android.view.ViewGroup)?.clipChildren = false }
         col.setPadding(Theme.dp(26), Theme.dp(22), Theme.dp(26), Theme.dp(8))
@@ -124,7 +124,7 @@ class SheetView(title: String, sub: String?, art: JSONObject?, body: View) : FRo
         if (art != null) hd.addView(ArtView(Tv.act, 10f).apply { set(art, 160, 160) }, LinearLayout.LayoutParams(Theme.dp(56), Theme.dp(56)).apply { marginEnd = Theme.dp(14) })
         val tx = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
         tx.addView(label(title, 19f, 700, Theme.TEXT).apply { letterSpacing = -0.3f / 19f })
-        if (!sub.isNullOrEmpty()) tx.addView(label(sub, 13f, 400, Theme.white(.6f)), LinearLayout.LayoutParams(-2, -2).apply { topMargin = Theme.dp(2) })
+        if (!sub.isNullOrEmpty()) tx.addView(label(sub, 13f, 500, Theme.white(.68f)), LinearLayout.LayoutParams(-2, -2).apply { topMargin = Theme.dp(2) })
         hd.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(hd)
         col.addView(View(Tv.act).apply { setBackgroundColor(Theme.white(.1f)) }, LinearLayout.LayoutParams(-1, 1))

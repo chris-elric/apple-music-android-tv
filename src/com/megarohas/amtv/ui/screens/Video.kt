@@ -311,17 +311,14 @@ object Video {
         // the controls (OSD): title and artist at the top, buttons and progress at the bottom, over a shade
         val osd = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(56), dp(36), dp(56), dp(42))
+            setPadding(dp(Theme.SIDE), dp(30), dp(Theme.SIDE), dp(26))
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Theme.black(.72f), 0, 0, Theme.black(.85f)))
         }
         val top = LinearLayout(c)
         val tt = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         tt.addView(label(item.title, 28f, 700, Color.WHITE).apply { ellipsize = TextUtils.TruncateAt.END })
-        tt.addView(label(item.s("artistName"), 16f, 400, Theme.white(.72f)), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+        tt.addView(label(item.s("artistName"), 16f, 500, Theme.white(.80f)), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
         top.addView(tt, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(label(t("Встроенный").uppercase(), 11f, 600, Theme.white(.7f)).apply {
-            letterSpacing = .08f; setPadding(dp(11), dp(5), dp(11), dp(5)); background = round(Theme.white(.12f), 999f)
-        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(24) })
         osd.addView(top, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val player = Playback.player
@@ -364,25 +361,23 @@ object Video {
             Tv.menu(t("Субтитры"), items)
         }
         val ctrls = RowLayout(c).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
-        for (b in listOf(bPlay, bQual, bScale, bSub)) ctrls.addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (ctrls.childCount > 0) marginStart = dp(14) })
+        for (b in listOf(bPlay, bQual, bScale, bSub)) ctrls.addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (ctrls.childCount > 0) marginStart = dp(11) })
         osd.addView(ctrls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-        val fill = View(c).apply { setBackgroundColor(Color.WHITE); pivotX = 0f; scaleX = 0f }
-        val bar = FrameLayout(c).apply { background = round(Theme.white(.28f), 999f); clipToOutline = true }
-        bar.addView(fill, FrameLayout.LayoutParams(-1, -1))
-        val tCur = label("0:00", 13f, 400, Theme.white(.75f))
-        val tTot = label(a.optLong("durationInMillis").let { if (it > 0) Res.dur(it) else "0:00" }, 13f, 400, Theme.white(.75f))
+        val bar = NowPlaying.Progress(c, false)
+        val tCur = label("0:00", 13f, 500, Theme.white(.88f)).apply { fontFeatureSettings = "tnum" }
+        val tTot = label(a.optLong("durationInMillis").let { if (it > 0) Res.dur(it) else "0:00" }, 13f, 500, Theme.white(.88f)).apply { fontFeatureSettings = "tnum" }
         val prog = FRow(c)
         val pc = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
-        pc.addView(bar, LinearLayout.LayoutParams(-1, dp(6)))
+        pc.addView(bar, LinearLayout.LayoutParams(-1, bar.need))
         val tm = LinearLayout(c)
         tm.addView(tCur, LinearLayout.LayoutParams(0, -2, 1f)); tm.addView(tTot.apply { gravity = Gravity.END }, LinearLayout.LayoutParams(0, -2, 1f))
-        pc.addView(tm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        pc.addView(tm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(1) })
         prog.addView(pc, FrameLayout.LayoutParams(-1, -2))
         prog.onOk = { player.toggle() }
         prog.onKey = { k -> if (k == "left" || k == "right") { player.seekDeltaSec(if (k == "right") 10 else -10); true } else false }
-        prog.onFocusIn = { bar.layoutParams = (bar.layoutParams as LinearLayout.LayoutParams).also { it.height = dp(8) } }
-        prog.onBlur = { bar.layoutParams = (bar.layoutParams as LinearLayout.LayoutParams).also { it.height = dp(6) } }
+        prog.onFocusIn = { bar.focus(true) }
+        prog.onBlur = { bar.focus(false) }
         osd.addView(prog, LinearLayout.LayoutParams(-1, -2))
         s.page.addView(osd, LinearLayout.LayoutParams(-1, Theme.screenH))
 
@@ -434,7 +429,7 @@ object Video {
                 }
                 "progress" -> {
                     val pos = ev.optLong("pos"); val dur = ev.optLong("dur")
-                    fill.scaleX = if (dur > 0) minOf(1f, pos.toFloat() / dur) else 0f
+                    bar.jump(if (dur > 0) minOf(1f, pos.toFloat() / dur) else 0f)
                     tCur.text = Res.dur(pos)
                     if (dur > 0) tTot.text = Res.dur(dur)
                 }
