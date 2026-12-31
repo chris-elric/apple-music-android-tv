@@ -161,6 +161,9 @@ object Basic {
                 listOf("360", "480", "720", "960", "1080", "1440", "2160").map { it to it + "p · " + t("принудительно") })
         }
         toggle(t("Полноэкранная обложка"), "full") { Tv.rebuildTab("now") }
+        val refr = com.megarohas.amtv.ui.Refraction
+        if (refr.supported) toggle(t("Преломление стекла"), "refract", t("Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите")) { com.megarohas.amtv.ui.Glass.eachHost { it.invalidate() } }
+        else item(t("Преломление стекла"), t("Нужен Android 13 или новее (здесь %s)", android.os.Build.VERSION.RELEASE)) {}
         toggle("Dolby Atmos", "atmos", t("Пространственное аудио (E-AC-3 JOC)"))
         cycle(t("Качество звука"), "audioQuality", listOf("aac_64" to "HE-AAC 64 kbps", "aac_256" to t("AAC 256 кбит/с (Стандарт)"),
             "alac_lossless" to "Lossless (ALAC 24-bit / 48 kHz)", "alac_hires" to "Hi-Res Lossless (ALAC 24-bit / 192 kHz)", "highest" to t("Максимальное (Авто Hi-Res)")))

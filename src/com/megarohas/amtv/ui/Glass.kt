@@ -37,6 +37,8 @@ object Glass {
     /** The two strengths, in CSS px: a surface takes the one nearest its own blur. */
     const val LIGHT_CSS = 20f
     const val HEAVY_CSS = 38f
+    /** The clear glass over a cover (the player's controls): what is behind stays recognisable. */
+    const val CLEAR_CSS = 8.5f
     /** How much of each glass fill and tint is kept (1 = as designed; lower = more see-through). */
     var clear = .8f                                             // a little more see-through than designed, as asked
         set(v) { field = v; eachHost { h -> (h.background as? GlassDrawable)?.reclear(); h.invalidate() } }
@@ -252,6 +254,8 @@ internal object Gpu {
         private set
     var heavy: android.graphics.RenderNode? = null
         private set
+    var clear: android.graphics.RenderNode? = null
+        private set
     private var scene: android.graphics.RenderNode? = null
     var sceneLight: android.graphics.RenderNode? = null
         private set
@@ -306,12 +310,13 @@ internal object Gpu {
      * every video, and now and then out of nowhere. Every frame: any of them that lost its drawing records it again.
      */
     private fun keepDrawings() {
-        for (n in arrayOf(light, lightSat, heavy, sceneLight, sceneLightSat, sceneHeavy)) {
+        for (n in arrayOf(light, lightSat, heavy, clear, sceneLight, sceneLightSat, sceneHeavy)) {
             if (n == null || n.hasDisplayList()) continue
             val src = blurSrc[n] ?: continue
             val rc = n.beginRecording(); rc.drawRenderNode(src); n.endRecording()
             lostDrawings++
         }
+        if (Refraction.on) Glass.floats.each { v -> if (glassOf(v)?.lensLost == true && v.isAttachedToWindow) v.invalidate() }
         if (content?.hasDisplayList() == false && liveFull) { liveFull = false; lostDrawings++ }
         if (scene?.hasDisplayList() == false) { sceneSig = -1; lostDrawings++ }
     }
@@ -354,6 +359,7 @@ internal object Gpu {
         light = blurNode("glassLight", Glass.LIGHT_CSS, 1f, c)
         lightSat = blurNode("glassLightSat", Glass.LIGHT_CSS, 1.6f, c)
         heavy = blurNode("glassHeavy", Glass.HEAVY_CSS, 1.65f, c)
+        clear = blurNode("glassClear", Glass.CLEAR_CSS, 1.5f, c)
         sceneLight = blurNode("sceneLight", Glass.LIGHT_CSS, 1f, sc)
         sceneLightSat = blurNode("sceneLightSat", Glass.LIGHT_CSS, 1.6f, sc)
         sceneHeavy = blurNode("sceneHeavy", Glass.HEAVY_CSS, 1.65f, sc)
@@ -757,6 +763,21 @@ class GlassDrawable(
     /** Over the content (tab bar, player controls, menus, sheets): shows the live picture, not just the scene. */
     var floating = false
         set(v) { field = v; if (v) Glass.floats.add(host) }
+    /** The clear variant: a light blur, for a surface over a cover. */
+    var sharp = false
+    /** Black laid over what shows through (0–1): only as much as white text needs over a bright cover. */
+    var dark = 0f
+        set(v) { if (field != v) { field = v; host.invalidate() } }
+    /** A 2 px edge lit from the top left and bottom right corners, instead of an even stroke. */
+    var rim = 0f
+    /** How far in from the edge the rim bends the picture, and by how much, in px (with the refraction on). */
+    var lensBand = 0f
+    var lensPush = 0f
+    private var lens: Any? = null
+    val lensLost: Boolean get() = android.os.Build.VERSION.SDK_INT >= 33 && (lens as? Lens)?.lost == true
+    private val rimP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val rimR = RectF()
+    private var rimW = -1; private var rimH = -1
     /** Its blur in CSS px (how far around it the live picture must reach). */
     val blurCss: Float get() = blurPx / Theme.density
     /** [Gpu.showGen] when it last drew. */
@@ -797,7 +818,7 @@ class GlassDrawable(
         val overVideo = Tv.built && !Tv.backdropShown
         val plainVideo = overVideo && Glass.underlay == null
         val node = if (plainVideo || !Gpu.ok || c !is android.graphics.RecordingCanvas) null
-            else if (floating) { if (Gpu.recording) null else (if (heavy) Gpu.heavy else if (sat != 1f) Gpu.lightSat else Gpu.light) ?: Gpu.light }
+            else if (floating) { if (Gpu.recording) null else (if (sharp) Gpu.clear else if (heavy) Gpu.heavy else if (sat != 1f) Gpu.lightSat else Gpu.light) ?: Gpu.light }
             else { if (Gpu.recordingScene) null else (if (heavy) Gpu.sceneHeavy else if (sat != 1f) Gpu.sceneLightSat else Gpu.sceneLight) ?: Gpu.sceneLight }
         // drawn while a picture was being taken (it can't show that picture then) or before the pictures exist: drawn
         // again next frame, so it never stays without its glass
@@ -814,11 +835,15 @@ class GlassDrawable(
             lastGlobal.set(toGlobal); drawnOnce = true
             if (toGlobal.invert(inv)) {
 
-                c.save()
-                c.concat(inv)
-                c.scale(Gpu.K, Gpu.K)
-                (c as android.graphics.RecordingCanvas).drawRenderNode(node)
-                c.restore()
+                val pic = { rc: android.graphics.RecordingCanvas ->
+                    rc.save()
+                    rc.concat(inv)
+                    rc.scale(Gpu.K, Gpu.K)
+                    rc.drawRenderNode(node)
+                    rc.restore()
+                }
+                val rc = c as android.graphics.RecordingCanvas
+                if (!bent(rc, b.width(), b.height(), r, pic)) pic(rc)
             }
         }
         val snap = if (node != null || plainVideo) null else (if (heavy) Glass.heavy else Glass.light) ?: Glass.light
@@ -834,6 +859,7 @@ class GlassDrawable(
             c.drawBitmap(snap, srcI, dst, p)
         }
         if (under != 0 && !plainVideo) { underP.color = Glass.clearer(under); c.drawRect(dst, underP) }
+        if (dark > 0f && !plainVideo) { underP.color = Theme.black(dark); c.drawRect(dst, underP) }
         c.restore()
         super.draw(c)
         if (highlight != 0) {
@@ -847,6 +873,30 @@ class GlassDrawable(
             }
             hiP.color = highlight
             c.drawPath(hi, hiP)
+        }
+        if (rim > 0f) {
+            if (rimW != b.width() || rimH != b.height()) {
+                rimW = b.width(); rimH = b.height()
+                rimP.shader = android.graphics.LinearGradient(dst.left, dst.top, dst.right, dst.bottom,
+                    intArrayOf(Theme.white(.58f), Theme.white(.12f), Theme.white(.10f), Theme.white(.48f)), floatArrayOf(0f, .3f, .7f, 1f), android.graphics.Shader.TileMode.CLAMP)
+            }
+            rimP.strokeWidth = rim
+            rimR.set(dst); rimR.inset(rim / 2, rim / 2)
+            c.drawRoundRect(rimR, r - rim / 2, r - rim / 2, rimP)
+        }
+    }
+
+    /** The picture drawn through the lens; false when there is none (off, not Android 13, refused by the graphics). */
+    private fun bent(c: android.graphics.RecordingCanvas, w: Int, h: Int, r: Float, picture: (android.graphics.RecordingCanvas) -> Unit): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 33 || lensPush <= 0f || w <= 0 || h <= 0 || !Refraction.on) return false
+        return try {
+            val l = lens as? Lens ?: Lens().also { lens = it }
+            l.draw(c, w, h, r, lensBand, lensPush, picture)
+            true
+        } catch (e: Throwable) {
+            Refraction.error = (e.javaClass.simpleName + ": " + (e.message ?: "")).take(70)
+            Timeline.add("cristal: refracción no disponible: " + Refraction.error)
+            false
         }
     }
 }

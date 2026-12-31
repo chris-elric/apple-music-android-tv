@@ -11,6 +11,7 @@ import android.view.View
 import com.megarohas.amtv.data.Prefs
 import com.megarohas.amtv.data.Res
 import com.megarohas.amtv.player.NativePlayer
+import com.megarohas.amtv.ui.screens.NowPlaying
 import org.json.JSONObject
 import java.io.File
 
@@ -348,8 +349,32 @@ object TestBench {
         at(5000) { snap("sn-2"); state("speak-2 " + com.megarohas.amtv.ui.screens.NowPlaying.debugState()) }
         at(500) {
             File(dir, "log.txt").appendText("— reproductor —\n" + Timeline.list.filter { it.contains("portada (player)") || it.contains("reproductor") }.takeLast(16).joinToString("\n") + "\n")
-            Tv.tab("home", true)
         }
+        // the player's card with its video switch, the list of songs to come, the next song's notice, the refraction
+        // (invented songs; the covers are colours)
+        fun fake(k: Int) = Res(JSONObject().put("id", "bench.q$k").put("type", "songs").put("attributes", JSONObject()
+            .put("name", listOf("Canción de prueba con un título bastante largo", "Segunda prueba", "Tercera", "Cuarta prueba", "Quinta", "Sexta prueba", "Séptima")[k % 7])
+            .put("artistName", "Artista de prueba").put("albumName", "Disco de prueba")
+            .put("artwork", JSONObject().put("url", speak?.second ?: "").put("width", 3000).put("height", 3000).put("bgColor", "6a3f86"))))
+        fun press(k: Int) { a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, k)); a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, k)) }
+        val up = android.view.KeyEvent.KEYCODE_DPAD_UP; val dn = android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        val rt = android.view.KeyEvent.KEYCODE_DPAD_RIGHT; val lt = android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        fun who() = "foco=${Tv.cur?.javaClass?.simpleName} ${Tv.cur?.contentDescription ?: ""}"
+        at(300) { NowPlaying.debugVideo = true; Playback.debugQueue(List(7) { fake(it) }); Tv.tab("now", true) }
+        at(6000) { press(up); snap("p1-card"); state("p1 " + who()) }
+        at(700) { press(up); state("p2 " + who()) }
+        at(400) { snap("p2-bar"); press(up) }
+        at(700) { snap("p3-top"); state("p3 " + who()); press(lt) }
+        at(400) { state("p3b " + who()); press(lt); press(lt) }
+        at(700) { snap("p4-switch"); state("p4 " + who()); NextUp.debugShow(fake(1)) }
+        at(1500) { press(rt); snap("p5-notice"); state("p5 " + who()) }
+        at(400) { Prefs.set("refract", true); Glass.eachHost { it.invalidate() }; press(dn) }
+        at(1500) { snap("p6-refraction"); state("p6 refracción: ${Refraction.state} · " + who()) }
+        at(5500) { state("p7 escondidos") ; snap("p7-hidden") }
+        at(500) { press(up) }
+        at(1500) { snap("p8-again"); state("p8 " + who()); Tv.tab("home", true) }
+        at(2500) { NextUp.debugShow(fake(3)) }
+        at(1500) { snap("p9-notice-home"); state("p9"); NextUp.debugShow(null); Prefs.set("refract", false) }
         for ((ms, f) in steps) main.postDelayed({ try { f() } catch (e: Throwable) { state("paso falló: $e") } }, ms)
     }
 }

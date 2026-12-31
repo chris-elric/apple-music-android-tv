@@ -108,6 +108,7 @@ object Playback {
 
     /** Developer bench only: a song shown as playing, without sound. */
     internal fun debugItem(r: Res) { item = r; emit(Ev.ITEM) }
+    internal fun debugQueue(l: List<Res>) { items = l; position = 0; repeat = 1; item = l.first(); emit(Ev.ITEM); emit(Ev.QUEUE) }
     private fun emit(ev: Ev) { listeners[ev]?.toList()?.forEach { try { it() } catch (e: Exception) { android.util.Log.w("amtv.ui", "listener", e) } } }
 
     var shuffle: Int
