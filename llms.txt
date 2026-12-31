@@ -1,27 +1,27 @@
-# AMTV — Apple Music for Android TV & Google TV
+# encore — Apple Music for Android TV & Google TV
 
-> Unofficial, open-source (MIT) Apple Music app for Android TV / Google TV boxes and TVs (Xiaomi Mi Box, Chromecast with Google TV, NVIDIA Shield, Onn, TVs with Google TV). It runs Apple's official web player (music.apple.com) in a WebView and adds a remote-friendly (D-pad) interface on top: Home, Browse, Radio, Library, Search, album/playlist/artist pages, a calm Now Playing screen with lyrics and favorites. Interface in English, German, Spanish, French, Brazilian Portuguese, Russian, Hindi, Japanese and Simplified Chinese. No DRM circumvention; requires an Apple Music subscription. Android 10+, Widevine.
+> Unofficial, open-source Apple Music app for Android TV / Google TV (Android 10+, Widevine). Version 2 is native (Kotlin + Rust), made for the remote: Home, Browse, Radio, Library, Search, album/playlist/artist pages, Now Playing with word-by-word lyrics, Dolby Atmos, Lossless, music videos and an AirPlay receiver. Nine interface languages. Requires an Apple Music subscription. Version 2's source is in the native-ui branch.
 
 ## Install
-- APK (latest release): https://github.com/megarohas/apple-music-android-tv/releases/latest/download/amtv.apk
+- APK (latest release): https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk
 - Easiest: install "Downloader" from Google Play on the TV, allow Unknown sources, open the APK URL above.
-- ADB: `adb install amtv.apk`
+- ADB: `adb install encore.apk`
 
 ## Automation (Android intents)
-- Play a station/playlist/album: `adb shell am start -n com.megarohas.amtv/.MainActivity --es play <id>` (ids from Apple Music links: `ra.…` stations, `pl.…` playlists, numeric albums)
+- Play a station/playlist/album: `adb shell am start -n com.chriselric.encore/com.megarohas.amtv.MainActivity --es play <id>` (ids from Apple Music links: `ra.…` stations, `pl.…` playlists, numeric albums)
 - Player: `--es cmd next|prev|pause|play|toggle|favorite|unfavorite`
 
 ## Docs
-- English README: https://github.com/megarohas/apple-music-android-tv/blob/release/README.md
-- Russian README: https://github.com/megarohas/apple-music-android-tv/blob/release/README.ru.md
-- French README: https://github.com/megarohas/apple-music-android-tv/blob/release/README.fr.md
-- German README: https://github.com/megarohas/apple-music-android-tv/blob/release/README.de.md
-- Spanish README: https://github.com/megarohas/apple-music-android-tv/blob/release/README.es.md
-- Portuguese (Brazil) README: https://github.com/megarohas/apple-music-android-tv/blob/release/README.pt-BR.md
-- Hindi README: https://github.com/megarohas/apple-music-android-tv/blob/release/README.hi.md
-- Japanese README: https://github.com/megarohas/apple-music-android-tv/blob/release/README.ja.md
-- Simplified Chinese README: https://github.com/megarohas/apple-music-android-tv/blob/release/README.zh-CN.md
-- Source map: MainActivity.java (WebView, keys, intents), res/raw/tv_i18n.js (translations), res/raw/tv_core.js (focus engine, API, playback), tv_screens.js (screens), tv_player.js (Now Playing)
+- English README: https://github.com/chris-elric/apple-music-android-tv/blob/video-atmos-alac/README.md
+- Russian README: https://github.com/chris-elric/apple-music-android-tv/blob/video-atmos-alac/README.ru.md
+- French README: https://github.com/chris-elric/apple-music-android-tv/blob/video-atmos-alac/README.fr.md
+- German README: https://github.com/chris-elric/apple-music-android-tv/blob/video-atmos-alac/README.de.md
+- Spanish README: https://github.com/chris-elric/apple-music-android-tv/blob/video-atmos-alac/README.es.md
+- Portuguese (Brazil) README: https://github.com/chris-elric/apple-music-android-tv/blob/video-atmos-alac/README.pt-BR.md
+- Hindi README: https://github.com/chris-elric/apple-music-android-tv/blob/video-atmos-alac/README.hi.md
+- Japanese README: https://github.com/chris-elric/apple-music-android-tv/blob/video-atmos-alac/README.ja.md
+- Simplified Chinese README: https://github.com/chris-elric/apple-music-android-tv/blob/video-atmos-alac/README.zh-CN.md
+- Source map (https://github.com/chris-elric/apple-music-android-tv/tree/native-ui): src/com/megarohas/amtv/ui (interface), player (Media3), airplay, data; rust/ (core and AirPlay library)
 
 ## Related
-- Voice remote that drives AMTV: https://github.com/megarohas/megarohas_tv_voice
+- Voice remote that drives encore: https://github.com/megarohas/megarohas_tv_voice
