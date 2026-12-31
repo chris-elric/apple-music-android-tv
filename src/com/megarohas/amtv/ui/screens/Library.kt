@@ -213,7 +213,7 @@ object Library {
 
         init {
             val row = LinearLayout(Tv.act).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(18), 0) }
-            row.addView(com.megarohas.amtv.ui.ArtView(Tv.act, 14f, round).apply { set(x.artwork, 220, 220) }, LinearLayout.LayoutParams(dp(110), dp(110)).apply { marginEnd = dp(18) })
+            row.addView(com.megarohas.amtv.ui.ArtView(Tv.act, 14f, round).apply { set(this@TopCard.x.artwork, 220, 220) }, LinearLayout.LayoutParams(dp(110), dp(110)).apply { marginEnd = dp(18) })
             val tx = LinearLayout(Tv.act).apply { orientation = LinearLayout.VERTICAL }
             tx.addView(name); tx.addView(kind, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             row.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
