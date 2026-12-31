@@ -100,18 +100,19 @@ object Tour {
         fun at(dt: Long, f: () -> Unit) { t += dt; steps.add(t to f) }
         fun keys(vararg ks: Int) { for (k in ks) at(350) { key(k) } }
         fun shot(n: String, wait: Long = 1200) = at(wait) { snap(n) }
+        Lift.always = true
         at(500) { Tv.tab("home", true) }
-        shot("01-inicio", 6000); keys(R, R); shot("02-inicio-foco", 700); keys(D, D); shot("03-inicio-abajo"); keys(D, D); shot("04-inicio-canciones")
+        shot("01-inicio", 9000); keys(D); shot("01b-inicio-foco", 2500); at(700) { key(R) }; shot("02-inicio-inclina", 90); shot("02b-inicio-inclina", 160); shot("02c-inicio-inclina", 300); keys(D, D); shot("03-inicio-abajo"); keys(D, D); shot("04-inicio-canciones")
         at(400) { Tv.toast("Agregado a favoritos") }; shot("05-aviso", 500)
         at(300) { Actions.itemMenu(Res(item(1, "songs"))) }; shot("06-menu", 900); keys(D); at(300) { Tv.back() }
-        at(300) { Tv.tab("browse", true) }; shot("07-explorar", 4000); keys(R); shot("08-explorar-foco"); keys(D, D); shot("09-explorar-abajo")
+        at(300) { Tv.tab("browse", true) }; shot("07-explorar", 4000); keys(D); keys(R); shot("08-explorar-foco"); keys(D, D); shot("09-explorar-abajo")
         at(300) { Tv.tab("radio", true) }; shot("10-radio", 3000)
         at(300) { Tv.tab("library", true) }; shot("11-biblioteca", 3000); keys(D, R); shot("12-biblioteca-foco"); keys(U); at(300) { key(R); key(R); key(R) }; at(300) { key(OK) }; shot("13-biblioteca-canciones", 2500); keys(D, D); shot("14-biblioteca-fila")
-        at(300) { Tv.tab("search", true) }; shot("15-buscar", 2000)
-        at(200) { com.megarohas.amtv.ui.screens.Library.debugSearch("jardín") }; shot("16-buscar-resultados", 3000); keys(D); shot("17-buscar-foco"); keys(R); shot("17b-buscar-cancion", 600); keys(D, D, D, D); shot("18-buscar-abajo"); at(200) { Tv.open("genre", mapOf("id" to "2", "name" to "Alternativa")) }; shot("18b-genero", 2500); at(200) { Tv.back() }
+        at(300) { Tv.tab("search", true) }; shot("15-buscar", 3000)
+        at(200) { com.megarohas.amtv.ui.screens.Library.debugSearch("jardín") }; shot("16-buscar-resultados", 3000); keys(D, D); shot("17-buscar-foco"); keys(R); shot("17b-buscar-cancion", 600); keys(D, D, D, D); shot("18-buscar-abajo"); at(200) { Tv.open("genre", mapOf("id" to "2", "name" to "Alternativa")) }; shot("18b-genero", 2500); at(200) { Tv.back() }
         at(300) { Tv.open("artist", mapOf("item" to Res(item(0, "artists")))) }; shot("19-artista", 5000); shot("19b-artista-foco", 200); keys(D, R, R); shot("20-artista-canciones"); keys(D, D); shot("21-artista-abajo"); keys(D, D, D, D, D, D); shot("22-artista-final"); at(300) { Tv.back() }
         at(1200) { Tv.open("album", mapOf("item" to Res(item(0, "albums")))) }; shot("23-album", 4500); keys(D, D, D); shot("24-album-fila"); keys(L); shot("24b-album-izquierda", 600); keys(R); shot("24c-album-derecha", 600); keys(D, D, D, D, D, D, D, D, D, D, D, D, D); shot("25-album-abajo"); at(300) { Tv.back() }
-        at(1200) { Tv.open("playlist", mapOf("item" to Res(item(2, "playlists")))) }; shot("26-playlist", 4000); at(300) { Tv.back() }
+        at(1200) { Tv.open("playlist", mapOf("item" to Res(item(2, "playlists")))) }; shot("26-playlist", 4000); keys(D, D); at(200) { Playback.debugItem(Res(item(3, "songs"))) }; shot("26b-playlist-sonando"); at(300) { Tv.back() }
         at(1200) { SheetView.open("Los Bigotes", "León, México · 2019", attrs(0, "artists").optString("artistBio").repeat(5), attrs(0, "artists").optJSONObject("artwork")) }; shot("27-hoja"); at(300) { Tv.back() }
         at(400) { Notice.show(null, "Dolby Atmos no está disponible", "Seguimos en AAC desde el mismo punto", 3000) }; shot("28-noticia", 900)
         at(300) { Tv.tab("settings", true) }; shot("29-ajustes", 2000); keys(D, D, D, D, D, D, D, D, D, D); shot("30-ajustes-abajo")

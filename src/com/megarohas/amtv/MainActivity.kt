@@ -191,6 +191,7 @@ class MainActivity : Activity() {
             // the real interface without a session (developer builds): screens show their errors, tabs work
             splash.hide()
             uiLab = true
+            if (intent?.getBooleanExtra("tour", false) == true) com.megarohas.amtv.data.I18n.setLang("es")
             startUi()
             if (intent?.getBooleanExtra("tour", false) == true) com.megarohas.amtv.ui.Tour.run(this)
             if (intent?.getBooleanExtra("videotest", false) == true) com.megarohas.amtv.ui.TestBench.run(this, player, videoSurface)

@@ -390,7 +390,7 @@ class Lift(private val box: View, private val art: ArtView, private val shade: S
         val from = k; val to = if (on) 1f else 0f
         val rx0 = box.rotationX; val ry0 = box.rotationY
         if (!box.isAttachedToWindow) { put(to, 0f, 0f); return }
-        val calm = !on || Perf.lateRatio > .34f || !ValueAnimator.areAnimatorsEnabled()
+        val calm = !on || (Perf.lateRatio > .34f && !always) || !ValueAnimator.areAnimatorsEnabled()
         val dirX = Tv.dirX; val dirY = Tv.dirY
         val total = if (!on) 260L else if (calm) 380L else 2400L
         anim = ValueAnimator.ofFloat(0f, total / 1000f).apply {
@@ -412,6 +412,8 @@ class Lift(private val box: View, private val art: ArtView, private val shade: S
             start()
         }
     }
+
+    companion object { /** Developer bench: the full movement however slow the machine. */ internal var always = false }
 
     private fun put(v: Float, rx: Float, ry: Float) {
         k = v
@@ -752,7 +754,7 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
     var maxLabel = Int.MAX_VALUE
     /** The label stays open without focus (a Find button holding a query). */
     var pinned = false
-    private val ic = icon(iconName, if (primary) 16f else 17f, if (primary) Color.BLACK else Theme.TEXT)
+    private val ic = icon(iconName, 16f, if (primary) Color.BLACK else Theme.TEXT)
     val tv = label(text, 14f, 600, if (primary) Color.BLACK else Theme.TEXT)
     private var anim: ValueAnimator? = null
     private val bg = regularGlass(this, 999f).also { btnLook(it, false, primary) }
@@ -762,8 +764,8 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
         box.addView(ic)
         box.addView(tv, LinearLayout.LayoutParams(if (primary) -2 else 0, -2).apply { marginStart = if (primary) dp(8) else 0 })
         if (!primary) tv.alpha = 0f
-        box.setPadding(if (primary) dp(16) else dp(13), 0, if (primary) dp(16) else dp(13), 0)
-        addView(box, FrameLayout.LayoutParams(-2, dp(42), Gravity.CENTER_VERTICAL))
+        box.setPadding(if (primary) dp(16) else dp(9), 0, if (primary) dp(16) else dp(9), 0)
+        addView(box, FrameLayout.LayoutParams(-2, dp(34), Gravity.CENTER_VERTICAL))
     }
 
     fun setText(s: String) { tv.text = s; if (!primary) open(focused || pinned, false) }
@@ -775,10 +777,10 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
         val fromM = lp.marginStart
         val toM = if (on) dp(8) else 0
         val hFrom = box.layoutParams.height
-        val hTo = if (on) dp(48) else dp(42)
+        val hTo = if (on) dp(38) else dp(34)
         val padFrom = box.paddingLeft
-        val padL = if (on) dp(16) else dp(13)
-        val padR = if (on) dp(20) else dp(13)
+        val padL = if (on) dp(14) else dp(9)
+        val padR = if (on) dp(17) else dp(9)
         val padRFrom = box.paddingRight
         anim?.cancel()
         val step = { f: Float ->
@@ -801,7 +803,7 @@ open class IcoBtn(c: Context, iconName: String, text: String, val primary: Boole
     override fun focusChanged(on: Boolean) {
         if (primary) {
             val lpB = box.layoutParams as FrameLayout.LayoutParams
-            ValueAnimator.ofInt(lpB.height, if (on) dp(48) else dp(42)).apply {
+            ValueAnimator.ofInt(lpB.height, if (on) dp(38) else dp(34)).apply {
                 duration = 260
                 addUpdateListener { lpB.height = it.animatedValue as Int; box.layoutParams = lpB }
                 start()

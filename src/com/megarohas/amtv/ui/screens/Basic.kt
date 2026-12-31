@@ -41,7 +41,8 @@ object Basic {
         private val shade = com.megarohas.amtv.ui.shaded(this, bg, Theme.dp(14f), null, com.megarohas.amtv.ui.ShadowSpec.css(8f, 24f, .35f))
         /** Its section's glyph. */
         var icon = "settings"
-        val about: String get() = hint ?: value().replace("  ‹ ›", "")
+        // ("Not set — what it is for": the first words are the value, the rest is told at the left)
+        val about: String get() = hint ?: value().replace("  ‹ ›", "").let { v -> if (" — " in v) v.substringAfter(" — ") else v }
 
         init {
             row.addView(a, LinearLayout.LayoutParams(0, -2, 1f))
@@ -62,7 +63,7 @@ object Basic {
 
         fun sync() {
             if (editV != null) return
-            b.text = value()
+            b.text = value().let { v -> if (hint == null && " — " in v) v.substringBefore(" — ") else v }
             if (focused) seen?.invoke(this)
         }
 
@@ -169,15 +170,15 @@ object Basic {
         }
 
         icon = "settings"
-        item(t("Язык"), I18n.langs.joinToString(" · ") { it.second }) {
+        put(SetRow(t("Язык"), { I18n.langs.firstOrNull { it.first == I18n.lang }?.second.orEmpty() }, I18n.langs.joinToString(" · ") { it.second }).apply { onOk = {
             Tv.menu(t("Язык"), I18n.langs.map { (id, name) -> Tv.MenuItem(name, id == I18n.lang) { if (id != I18n.lang) { I18n.setLang(id); restart?.invoke() } } })
-        }
-        toggle(t("Предпочитать версии Explicit"), "explicit") { com.megarohas.amtv.data.Lyrics.forget() }
+        } })
+        toggle(t("Предпочитать версии Explicit"), "explicit", t("Если у песни есть версия без цензуры, играет она")) { com.megarohas.amtv.data.Lyrics.forget() }
         item(t("Режим сайта"), t("Сайт Apple Music с курсором. «Назад» вернёт сюда.")) { site?.invoke() }
         section(t("Плеер"), "play")
-        toggle(t("Полноэкранная обложка"), "full") { Tv.rebuildTab("now") }
-        toggle(t("Показывать следующую песню"), "nextUp")
-        toggle(t("Анимированные обложки"), "anim")
+        toggle(t("Полноэкранная обложка"), "full", t("Обложка занимает весь экран и растворяется в тексте песни")) { Tv.rebuildTab("now") }
+        toggle(t("Показывать следующую песню"), "nextUp", t("Небольшая карточка за несколько секунд до конца песни"))
+        toggle(t("Анимированные обложки"), "anim", t("Обложка двигается в плеере, если у альбома есть анимация"))
         val refr = com.megarohas.amtv.ui.Refraction
         if (refr.supported) toggle(t("Преломление стекла"), "refract", t("Край стекла преломляет то, что за ним. Если интерфейс подтормаживает, выключите")) { com.megarohas.amtv.ui.Glass.eachHost { it.invalidate() } }
         else item(t("Преломление стекла"), t("Нужен Android 13 или новее (здесь %s)", android.os.Build.VERSION.RELEASE)) {}

@@ -257,7 +257,8 @@ object Artist {
         // a song slid past the block's own left edge is gone, not over the release
         right.clipBounds = android.graphics.Rect(-dp(10), -100_000, 100_000, 100_000)
         row.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(30) })
-        fun tiles(k: Int) = FocusTree.focusables(rows[k])
+        // (from their tracks: nothing here is on screen yet)
+        fun tiles(k: Int) = (0 until rows[k].track.childCount).map { rows[k].track.getChildAt(it) as com.megarohas.amtv.ui.FItem }
         var last = tiles(0).first()
         card.onKey = { k -> when (k) { "right" -> { Tv.focus(last); true }; "down" -> { Tv.moveFrom(rows.last(), 1); true }; else -> false } }
         for (i in rows.indices) for ((j, x) in tiles(i).withIndex()) {

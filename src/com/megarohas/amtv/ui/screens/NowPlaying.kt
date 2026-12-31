@@ -158,6 +158,14 @@ object NowPlaying {
         /** The cover's colour, faint towards the lyrics (full layout). */
         var tint = intArrayOf(22, 24, 44)
             set(v) { field = v; relight() }
+        /** Classic layout: how much darker over a bright cover (its words lie straight on the field). */
+        private var dim = 0f
+        private fun light(b: Bitmap): Float { var s = 0f; for (j in 0 until 6) for (i in 0 until 10) { val p = b.getPixel((i * 2 + 1) * b.width / 20, (j * 2 + 1) * b.height / 12); s += (.2126f * Color.red(p) + .7152f * Color.green(p) + .0722f * Color.blue(p)) / 255f }; return s / 60 }
+        private fun dimFor(b: Bitmap?) {
+            if (!std || b == null) return
+            val d = ((light(b) - .30f) / .45f).coerceIn(0f, 1f) * .46f
+            if (abs(d - dim) > .02f) { dim = d; relight() }
+        }
         /** Developer bench: without the shade or the tint. */
         fun hide(layer: String) { hidden += layer; relight() }
 
@@ -165,7 +173,7 @@ object NowPlaying {
             val w = width.toFloat(); val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             shade = if ("shade" in hidden) null
-                else if (std) LinearGradient(0f, 0f, 0f, h, intArrayOf(Theme.black(.12f), 0, Theme.black(.05f), Theme.black(.2f)), floatArrayOf(0f, .3f, .7f, 1f), Shader.TileMode.CLAMP)
+                else if (std) LinearGradient(0f, 0f, 0f, h, intArrayOf(Theme.black(max(.12f, dim)), Theme.black(dim), Theme.black(max(.05f, dim)), Theme.black(max(.2f, dim + .06f))), floatArrayOf(0f, .3f, .7f, 1f), Shader.TileMode.CLAMP)
                 else LinearGradient(0f, 0f, 0f, h, intArrayOf(Theme.black(.16f), 0, 0, Theme.black(.2f)), floatArrayOf(0f, .22f, .78f, 1f), Shader.TileMode.CLAMP)
             side = if (std || "side" in hidden) null
                 else LinearGradient(0f, 0f, w, 0f, intArrayOf(0, 0, Color.argb(31, tint[0], tint[1], tint[2])), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
@@ -178,6 +186,7 @@ object NowPlaying {
         fun set(b: Bitmap?) {
             prev = cur; prevL = curL
             cur = b; curL = null
+            dimFor(b)
             anim?.cancel()
             k = 0f
             anim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -276,13 +285,15 @@ object NowPlaying {
     /** How bright (0–1) the lower left part of a cover is, where the controls' card lies in the full layout. */
     private fun cornerLight(img: Bitmap): Float = try {
         val small = if (img.config == Bitmap.Config.HARDWARE) img.copy(Bitmap.Config.ARGB_8888, false) ?: img else img
-        var sum = 0f; var n = 0
+        val all = FloatArray(128); var n = 0
         for (j in 0 until 8) for (i in 0 until 16) {
             val p = small.getPixel(((.07f + .66f * (i + .5f) / 16) * small.width).toInt(), ((.67f + .27f * (j + .5f) / 8) * small.height).toInt())
-            sum += (.2126f * Color.red(p) + .7152f * Color.green(p) + .0722f * Color.blue(p)) / 255f; n++
+            all[n++] = (.2126f * Color.red(p) + .7152f * Color.green(p) + .0722f * Color.blue(p)) / 255f
         }
         if (small !== img) small.recycle()
-        sum / n
+        // the brightest quarter counts as well as the whole: a white patch hides the glyph over it in a dark cover
+        all.sort()
+        max(all.average().toFloat(), .85f * all.copyOfRange(96, 128).average().toFloat())
     } catch (e: Throwable) { .5f }
 
     private var plain: Bitmap? = null
@@ -332,7 +343,7 @@ object NowPlaying {
         private val px = ui(if (size == "big") 96f else if (toggles) 54f else 80f)
         private val ip = ui(if (size == "big") 58f else if (toggles) 32f else if (size == "sm") 38f else 44f)
         private val iv = ImageView(c)
-        private val base = if (toggles) Theme.white(.74f) else Theme.white(.94f)
+        private val base = if (toggles) Theme.white(.82f) else Theme.white(.94f)
         private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
         private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0) }
         private val shade = com.megarohas.amtv.ui.shaded(this, disc, -1f, null, com.megarohas.amtv.ui.ShadowSpec(u(10f), u(28f), .3f))
@@ -737,7 +748,7 @@ object NowPlaying {
         /** The card over a cover this bright (0–1) in its corner. */
         fun footOver(light: Float) {
             if (std) return
-            val to = .06f + ((light - .34f) / .26f).coerceIn(0f, 1f) * .29f
+            val to = .06f + ((light - .34f) / .26f).coerceIn(0f, 1f) * .29f + ((light - .62f) / .3f).coerceIn(0f, 1f) * .12f
             if (abs(to - footDark) < .01f) return
             darkAnim?.cancel()
             darkAnim = ValueAnimator.ofFloat(footDark, to).apply { duration = 500; addUpdateListener { footDark = it.animatedValue as Float; footGlass?.dark = footDark }; start() }
@@ -1018,7 +1029,7 @@ object NowPlaying {
             // (with Repeat all on, the queue goes on from its start)
             val next = P.items.drop(P.position + 1).take(6).let { l -> if (P.repeat == 2 && l.size < 6) (l + P.items.take(P.position).take(6 - l.size)) else l }
             if (next.isEmpty()) return
-            col.addView(text(29f, 600, Theme.white(.92f)).apply { text = t("Далее") },
+            col.addView(text(29f, 600, Theme.white(.92f)).apply { setShadowLayer(u(10f), 0f, 1f, Theme.black(.35f)); text = t("Далее") },
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui(24f) })
             // plain rows on the screen itself (glass is for what floats over the content, not for the content)
             val card = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
@@ -1028,8 +1039,8 @@ object NowPlaying {
                 art.set(it.artwork, 176, 176)
                 qi.addView(art, LinearLayout.LayoutParams(ui(88f), ui(88f)))
                 val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-                tx.addView(text(32f, 600, Theme.white(.95f)).apply { text = it.title; Theme.lineBox(this, u(40f)) })
-                tx.addView(text(25f, 500, Theme.white(.8f)).apply { text = it.s("artistName") }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(2f) })
+                tx.addView(text(32f, 600, Theme.white(.95f)).apply { setShadowLayer(u(10f), 0f, 1f, Theme.black(.35f)); text = it.title; Theme.lineBox(this, u(40f)) })
+                tx.addView(text(25f, 500, Theme.white(.86f)).apply { setShadowLayer(u(8f), 0f, 1f, Theme.black(.35f)); text = it.s("artistName") }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui(2f) })
                 qi.addView(tx, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui(24f) })
                 card.addView(qi)
             }

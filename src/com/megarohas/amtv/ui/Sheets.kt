@@ -25,7 +25,7 @@ object Notice {
             shaded(this, regularGlass(this, Theme.dp(22f), true, .72f), Theme.dp(22f), ShadowSpec.css(18f, 50f, .35f), null)
             setPadding(Theme.dp(16), Theme.dp(14), Theme.dp(22), Theme.dp(14))
             elevation = Theme.dp(18f)
-            root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Theme.dp(28) })
+            root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = Theme.dp(66) })
             Overlays.views.add(this)
             view = this
         }
