@@ -72,7 +72,7 @@ $(DEPS_DIR)/.done: Makefile $(wildcard $(LIBS_DIR)/*.aar) $(wildcard $(LIBS_DIR)
 	@set -e; \
 	dl() { \
 	  out="$(LIBS_DIR)/$$(basename $$1)"; \
-	  test -f "$$out" || curl -fsSL --retry 3 "$$1" -o "$$out"; \
+	  test -f "$$out" || curl -fsSL --retry 6 --retry-delay 20 "$$1" -o "$$out"; \
 	}; \
 	for m in common container database datasource decoder exoplayer exoplayer-hls extractor; do \
 	  dl "https://dl.google.com/dl/android/maven2/androidx/media3/media3-$$m/$(MEDIA3_VER)/media3-$$m-$(MEDIA3_VER).aar"; \

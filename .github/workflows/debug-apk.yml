@@ -121,6 +121,14 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Cache the libraries (Maven refuses a runner that asks too often)
+        uses: actions/cache@v4
+        with:
+          path: |
+            libs/media3-*.aar
+            libs/*.jar
+          key: libs-${{ hashFiles('Makefile') }}
+
       - name: Restore cached Media3 FFmpeg ALAC decoder AAR
         id: ffmpeg-cache
         uses: actions/cache@v4
