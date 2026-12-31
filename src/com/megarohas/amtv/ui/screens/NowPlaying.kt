@@ -473,7 +473,7 @@ object NowPlaying {
         private val knobP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.white(.95f) }
         private var knobAnim: android.animation.ValueAnimator? = null
         private var glassBg: com.megarohas.amtv.ui.GlassDrawable? = null
-        private val track = GradientDrawable().apply { cornerRadius = 999f; setColor(Theme.white(.14f)) }
+        private val groove = GradientDrawable().apply { cornerRadius = 999f; setColor(Theme.white(.14f)) }
         private lateinit var shade: com.megarohas.amtv.ui.Shade
         private val knobBox = Rect()
         private val knobShadow = com.megarohas.amtv.ui.ShadowSpec(u(4f), u(14f), .25f)
@@ -492,7 +492,7 @@ object NowPlaying {
             setWillNotDraw(false)
             val pad = ui(if (card) 5f else 6f)
             setPadding(pad, pad, pad, pad)
-            if (card) shade = com.megarohas.amtv.ui.shaded(this, track, 999f, null, com.megarohas.amtv.ui.ShadowSpec(u(10f), u(28f), .3f))
+            if (card) shade = com.megarohas.amtv.ui.shaded(this, groove, 999f, null, com.megarohas.amtv.ui.ShadowSpec(u(10f), u(28f), .3f))
             // blur(30u) saturate(1.6); 0 14u 40u rgba(0,0,0,.28) (focused 0 16u 44u .36); inset 0 1px 0 rgba(255,255,255,.22)
             else {
                 val g = com.megarohas.amtv.ui.GlassDrawable(this, 1.6f, 0, u(30f), Theme.white(.22f)).apply { floating = true;
@@ -569,7 +569,7 @@ object NowPlaying {
         override fun focusChanged(on: Boolean) {
             animate().scaleX(if (on) 1.08f else 1f).scaleY(if (on) 1.08f else 1f).setDuration(180).start()
             glassBg?.setStroke(if (on) ui(3f) else 1, if (on) Theme.white(.55f) else Theme.white(.18f))
-            if (card) { track.setColor(Theme.white(if (on) .34f else .14f)); track.setStroke(if (on) ui(2.5f) else 0, Theme.white(.8f)); elevation = if (on) u(14f) else 0f }
+            if (card) { groove.setColor(Theme.white(if (on) .34f else .14f)); groove.setStroke(if (on) ui(2.5f) else 0, Theme.white(.8f)); elevation = if (on) u(14f) else 0f }
             shade.set(on, 180)
         }
     }
