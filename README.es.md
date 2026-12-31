@@ -8,7 +8,7 @@
 
 [![Descargar APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=Descargar%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
-[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-333?style=for-the-badge)](LICENSE)
+[![MIT · LGPL · GPL](https://img.shields.io/badge/license-MIT%20%C2%B7%20LGPL%20%C2%B7%20GPL-333?style=for-the-badge)](#licencia)
 &nbsp;
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Ap%C3%B3yame-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/chriz_elric)
 
@@ -16,7 +16,7 @@
 
 [Instalación en 5 minutos](#instalación) · [El control remoto](#uso-con-el-control-remoto) · [Preguntas frecuentes](#preguntas-frecuentes) · [Cómo funciona](#cómo-funciona)
 
-<img src="docs/screenshots/now_playing.jpg" width="820" alt="Pantalla En reproducción de encore en un televisor">
+<img src="docs/screenshots/v2/now_full.jpg" width="820" alt="Pantalla En reproducción de encore en un televisor">
 
 </div>
 
@@ -33,28 +33,37 @@ No existe **ninguna app oficial de Apple Music para Android TV / Google TV**. La
 - presionas OK y suena la música, con una vista **En reproducción** tranquila y a pantalla completa;
 - los videos musicales se ven en un reproductor de video de verdad, y Dolby Atmos y Lossless suenan con los decodificadores del propio televisor.
 
-Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el **reproductor web oficial de Apple** ([music.apple.com](https://music.apple.com)) y solo le pone encima una interfaz pensada para la TV. La reproducción, el DRM y tu cuenta siguen en manos de Apple.
+Es gratis y de código abierto. La versión 2 es una **app nativa**: la página de Apple se usa para iniciar sesión, y todo lo demás (pantallas, letras, reproductor) lo dibuja encore. Las canciones las descifra el **Widevine** del propio televisor, con las licencias que Apple le da a tu cuenta.
 
 > Necesitas una **suscripción a Apple Music**. encore no está afiliada a Apple ni cuenta con su respaldo.
+
+**Dónde está el código:** la versión 2 vive en la rama [`native-ui`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui); `video-atmos-alac` conserva el código de la 1.4.x.
 
 ## Capturas de pantalla
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/home.jpg" alt="Inicio: escuchado recientemente y lo que más escuchas en un televisor"> | <img src="docs/screenshots/album.jpg" alt="Página de álbum con Reproducir y los botones redondos Aleatorio, Artista, Buscar, Descripción y Más"> |
-| **Inicio** — lo escuchado recientemente y lo que más escuchas | **Álbum** — Reproducir, Aleatorio, el artista, **Buscar**, la descripción |
-| <img src="docs/screenshots/album_more.jpg" alt="Página de álbum con sus videos musicales y Más del artista"> | <img src="docs/screenshots/artist.jpg" alt="Página de artista con su logotipo sobre el retrato animado"> |
-| **Más del álbum** — sus videos, Más de, Aparece en | **Artista** — su propio logotipo y su retrato animado |
-| <img src="docs/screenshots/now_controls.jpg" alt="En reproducción con controles, el interruptor Portada &#124; Video y la letra traducida"> | <img src="docs/screenshots/video.jpg" alt="Video musical en el reproductor integrado con Calidad, Imagen y Subtítulos"> |
-| **En reproducción** — controles, Portada \| Video, letra traducida | **Videos musicales** — reproductor integrado, calidad e imagen |
-| <img src="docs/screenshots/video_subtitles.jpg" alt="Video musical con subtítulos personalizados"> | |
-| **Subtítulos** — con tu estilo, sobre el video | |
+| <img src="docs/screenshots/v2/now_full.jpg" alt="En reproducción — portada a pantalla completa"> | <img src="docs/screenshots/v2/now_classic.jpg" alt="En reproducción — diseño clásico"> |
+| **En reproducción** — portada a pantalla completa | **En reproducción** — diseño clásico |
+| <img src="docs/screenshots/v2/artist.jpg" alt="Artista"> | <img src="docs/screenshots/v2/album.jpg" alt="Álbum"> |
+| **Artista** | **Álbum** |
+| <img src="docs/screenshots/v2/search.jpg" alt="Buscar"> | <img src="docs/screenshots/v2/library.jpg" alt="Biblioteca"> |
+| **Buscar** | **Biblioteca** |
 
-*Las capturas muestran la interfaz en inglés; en un televisor configurado en español, la interfaz aparece en español.*
+*Imágenes de la versión 2.0 con un catálogo de ejemplo: nombres inventados y fotos libres.*
 
 ## Funciones
 
-> **Versión 1.4.15** — más logotipos de artista (direcciones con final fijo reescritas). **1.4.14** — aparecen los logotipos blancos y se ven más nítidos. **1.4.13** — logotipos de artista tal como los manda Apple, con su color. **1.4.12** — logotipos de más artistas (API y página pública). **1.4.11** — botones del álbum con animación fluida. **1.4.10** — calidad de las animaciones por lugar en Ajustes (automática o forzada). **1.4.9** — portadas animadas a 1080 px, botones sin empalmarse y videos de artista que sí arrancan. **1.4.8** — corrige que la interfaz no arrancara en 1.4.6–1.4.7. **1.4.7** — botones del álbum de nuevo a la izquierda, se abren hacia la derecha. **1.4.6** — sin lag en la primera portada animada, calidad completa de nuevo y línea de tiempo del arranque. **1.4.5** — portadas animadas que se descargan una vez y se repiten desde memoria. **1.4.4** — primera reproducción más rápida, descripciones de álbum y regreso a la canción tras un video de MusicKit. **1.4.3** — el interruptor Portada | Video también encuentra videos que Apple no enlaza a la canción, y prefiere el oficial. **1.4.1** — arreglos en logotipos de artista, portadas animadas en bucle y botones del álbum. **1.4.0** — interruptor Portada | Video en el reproductor y menú "•••" (estación, álbum, artista, créditos). **1.3.1** — aviso opcional de la siguiente canción. **1.3.0** — álbumes y artistas más completos (videos, Más de, Aparece en, descripciones completas), miniaturas animadas, logotipos de artista y una cola que respeta su orden. **1.2.0**: ahora se llama **encore**, videos musicales, Dolby Atmos y Lossless. Consulta el [registro de cambios](CHANGELOG.md).
+### Novedades de la 2.0
+
+- **Interfaz nativa** — reescrita en Kotlin y Rust en lugar de una página web: barras, tarjetas y menús de cristal líquido, íconos nuevos y otro foco.
+- **En reproducción** — una tarjeta de cristal con los controles, el interruptor Portada \| Video y lo que sigue; portada a pantalla completa o diseño clásico.
+- **Receptor AirPlay** — manda música desde un iPhone, iPad o Mac y vela en el mismo reproductor.
+- **Música en segundo plano** — sigue sonando al salir de la app y responde al control remoto.
+- **Páginas nuevas de álbum, búsqueda, artista y ajustes.**
+- **Refracción del cristal** (opcional, Android 13+) y nombres para lectores de pantalla.
+
+### encore
 
 - 🎛️ **Hecha para el control remoto** — las flechas recorren las tarjetas, OK reproduce o abre, Atrás regresa. Cada fila recuerda dónde te quedaste.
 - 🏠 **Inicio** — tus recomendaciones personales: playlists *Hechos para ti*, reproducciones recientes, estaciones para ti, nuevos lanzamientos.
@@ -62,8 +71,7 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 - 📚 **Biblioteca** — lo agregado recientemente, playlists, álbumes, artistas, canciones.
 - 🔍 **Buscar** — artistas, canciones, álbumes, playlists y estaciones, con historial de búsqueda.
 - 💿 **Páginas de álbum, playlist y artista** — Reproducir, Aleatorio, Agregar a la biblioteca; las canciones populares aparecen marcadas como en Apple Music.
-- 🎵 **En reproducción** — portada grande, cambios de canción suaves, fondo teñido con el color de la portada; los controles se ocultan solos, **←/→ cambian de canción** mientras están ocultos, y el avance por la canción se hace con un control deslizante fluido. Los títulos largos se desplazan; la portada, el título, el artista y el reloj flotan lentamente juntos, para que nada quede marcado en la pantalla. El protector de pantalla del televisor no aparece mientras suena música, y mientras tanto las barras de la pestaña En reproducción se mueven.
-- 🎬 **Videos musicales (v1.2)** — un reproductor integrado (Media3 / ExoPlayer, Widevine) hasta 1080p H.264, o el reproductor web de Apple (Configuración → Reproductor de video). Calidad, **Formato de imagen** (proporción original, zoom o estirar) y subtítulos con tu propio estilo (fuente, tamaño, color, fondo, borde, posición).
+- 🎬 **Videos musicales (v1.2)** — un reproductor integrado (Media3 / ExoPlayer, Widevine) hasta 1080p H.264. Calidad, **Formato de imagen** (proporción original, zoom o estirar) y subtítulos con tu propio estilo (fuente, tamaño, color, fondo, borde, posición).
 - 🔊 **Dolby Atmos y Lossless (v1.2)** — Atmos (E-AC-3 JOC, enviado tal cual a tu receptor o barra de sonido) y ALAC Lossless / Hi-Res con el reproductor integrado; las canciones cuyo Atmos Apple solo ofrece para sus dispositivos suenan en AAC con un aviso. **Estadísticas de reproducción** y **diagnóstico detallado** entre las opciones de desarrollador ocultas (OK siete veces en la pestaña de Ajustes).
 - 🔎 **Buscar en listas (v1.2)** — en álbumes, playlists y cada sección de la Biblioteca, la lista se filtra mientras escribes.
 - 🎤 **Letras como en Apple Music (v1.2)** — tres puntos que se llenan en la introducción y en las pausas instrumentales; al final, los créditos de quién escribió la canción.
@@ -73,7 +81,6 @@ Es gratis, de código abierto y **no contiene hacks**: internamente ejecuta el *
 - 📝 **Letra** — la letra de Apple Music sincronizada palabra por palabra (actívala con el botón de letra del reproductor).
 - 🗣️ **Integración con voz y automatización** — inicia una estación o cambia de canción desde fuera de la app (consulta [Automatización](#asistentes-de-voz-y-automatización)); funciona con el control remoto por voz de código abierto [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice).
 - 🌐 **Nueve idiomas de interfaz** — English, Deutsch, Español, Français, Português, Русский, हिन्दी, 日本語 y 简体中文. Sigue el idioma del televisor; Configuración → Idioma los muestra todos, cada uno con su propio nombre.
-- 🐢 **Rápida en TV box modestos** — optimizada en un Xiaomi TV Box S (4×Cortex-A55, Mali-G31, 2 GB de RAM): CPU en reposo ≈ 0 %, sin animaciones infinitas, nada se descarga en segundo plano.
 - 🖱️ **Modo sitio web** — el sitio web completo de Apple Music con un puntero en pantalla, para todo lo que la interfaz de TV aún no hace.
 
 ## Instalación
@@ -110,7 +117,7 @@ adb install encore.apk
 
 ### Primer inicio
 
-1. Abre **encore** desde la fila de apps (recuadro rojo con una nota musical).
+1. Abre **encore** desde la fila de apps.
 2. Presiona **Iniciar sesión** y se abrirá la propia página de inicio de sesión de Apple, adaptada al control remoto: **↑ / ↓** eligen un campo o un botón (marco rojo), **OK** en un campo abre el teclado en pantalla y **OK** en un botón lo presiona. Escribe tu Apple ID → Continuar → contraseña → Iniciar sesión. Los códigos de autenticación de dos factores llegan a tu iPhone / Mac como siempre.
    > Consejo: la app **Google TV** del teléfono funciona como teclado para el televisor; puedes pegar tu contraseña desde un administrador de contraseñas.
 3. Listo: encore pasa a la interfaz de TV. Tu sesión queda iniciada; la próxima vez se abre directamente en Inicio.
@@ -125,7 +132,7 @@ adb install encore.apk
 | **→ al final de una fila / ← al principio** | Saltar a la pestaña siguiente / anterior (desde Inicio, **←** va directo a En reproducción). |
 | **OK** | Reproducir una canción o estación; abrir un álbum / playlist / artista. |
 | **Mantener presionado OK** | Menú: Reproducir, Aleatorio, Reproducir a continuación, Reproducir al final, Agregar a la biblioteca, Crear estación. |
-| **Atrás** | Volver a la página anterior → Inicio → salir de la app (la música se pausa). |
+| **Atrás** | Volver a la página anterior → Inicio → pregunta si quieres cerrar encore o seguir. |
 | **Reproducir/Pausar, Siguiente, Anterior** (si tu control remoto los tiene) | Controlar la música desde cualquier parte de la app. |
 
 En la pantalla **En reproducción**:
@@ -159,12 +166,12 @@ Los ID son los de los enlaces de Apple Music (`music.apple.com/…/playlist/…/
 
 <details><summary><b>¿Hay una app oficial de Apple Music para Android TV / Google TV?</b></summary>
 
-No (al menos en 2026). Apple ofrece Apple Music para teléfonos Android y para algunos televisores inteligentes (Samsung, LG), pero no para dispositivos Android TV / Google TV. encore cubre ese vacío usando el propio reproductor web de Apple.
+No (al menos en 2026). Apple ofrece Apple Music para teléfonos Android y para algunos televisores inteligentes (Samsung, LG), pero no para dispositivos Android TV / Google TV.
 </details>
 
 <details><summary><b>¿Es legal? ¿Rompe el DRM?</b></summary>
 
-encore **no** elude el DRM ni extrae tokens. La música se reproduce con el reproductor web oficial de Apple y el Widevine integrado del televisor, exactamente como en un navegador de computadora en music.apple.com. Necesitas tu propia suscripción de pago. encore es un proyecto independiente y no oficial.
+encore **no** rompe ni extrae ninguna clave: las canciones las descifra el Widevine del televisor, con las licencias que el servidor de Apple le da a tu cuenta. Usa la sesión que abres en la página de Apple. Necesitas tu propia suscripción de pago. encore es un proyecto independiente y no oficial.
 </details>
 
 <details><summary><b>¿Funcionará en mi TV box / Fire TV?</b></summary>
@@ -174,17 +181,12 @@ Está probada en un **Xiaomi TV Box S (2.ª generación), Google TV, Android 14*
 
 <details><summary><b>¿Lossless, Dolby Atmos, videos musicales?</b></summary>
 
-Sí, desde la 1.2. Activa **Dolby Atmos** y elige una **Calidad de audio** (hasta Hi-Res Lossless) en Configuración: esas canciones suenan entonces con el reproductor integrado (Media3) y el Widevine del televisor, y el Atmos se envía tal cual a tu receptor o barra de sonido. Apple ofrece el Atmos de algunas canciones solo para sus propios dispositivos (FairPlay); esas suenan en AAC y la app lo avisa. Los videos musicales se reproducen hasta 1080p; elige el reproductor en Configuración → Reproductor de video.
-</details>
-
-<details><summary><b>¿Por qué el primer inicio tarda ~10 segundos?</b></summary>
-
-La app carga el reproductor web de Apple y restaura tu sesión; la pantalla de arranque muestra lo que está haciendo. Iniciar una estación tarda unos segundos porque el reproductor de Apple obtiene las canciones de la estación, una licencia de reproducción y el primer fragmento de audio antes de empezar a sonar. Después, la navegación queda en caché y es rápida.
+Sí, desde la 1.2. Activa **Dolby Atmos** y elige una **Calidad de audio** (hasta Hi-Res Lossless) en Configuración: esas canciones suenan entonces con el reproductor integrado (Media3) y el Widevine del televisor, y el Atmos se envía tal cual a tu receptor o barra de sonido. Apple ofrece el Atmos de algunas canciones solo para sus propios dispositivos (FairPlay); esas suenan en AAC y la app lo avisa. Los videos musicales se reproducen hasta 1080p.
 </details>
 
 <details><summary><b>¿La música sigue sonando si salgo de la app?</b></summary>
 
-Se pausa cuando sales de la app (botón de inicio, otra app) y sigue sonando con el protector de pantalla del televisor.
+Sí, desde la 2.0: la música sigue en segundo plano y responde al control remoto. Los videos musicales se pausan. **Atrás** en Inicio pregunta si quieres cerrar encore por completo.
 </details>
 
 <details><summary><b>El contenido es de otro país</b></summary>
@@ -203,92 +205,50 @@ Apple Music muestra el catálogo del país de tu Apple ID. Antes de que inicies 
 | Algo se ve mal después de una actualización | Configuración → **Actualizar datos**, o borra el almacenamiento de la app en la configuración de Android (tendrás que volver a iniciar sesión). |
 | Un video o una canción Atmos no se reproduce | Presiona OK **siete veces** en la pestaña de Ajustes para ver las opciones de desarrollador, activa **Diagnóstico detallado de reproducción**, vuelve a intentarlo y mira (o toma foto de) las líneas rojas y ámbar; **Registro de diagnóstico DRM** guarda las últimas. |
 | Un video se ve estirado o con barras | En el reproductor, **Formato de imagen**: Original (predeterminado), Zoom o Estirar. |
+| El Atmos suena en AAC en canciones que antes funcionaban | Algo está grabando o transmitiendo la pantalla del televisor (Android muestra un ícono de transmitir en la esquina). Detenlo y vuelve a poner la canción. |
 
 ## Cómo funciona
 
-```
-┌──────────────── encore (app Android) ────────────────┐
-│  WebView ── music.apple.com (reproductor de Apple)  │
-│    │          ├── MusicKit JS: tu sesión iniciada    │
-│    │          └── <audio> + Widevine: reproducción   │
-│    └── interfaz de TV (HTML/CSS/JS en un shadow DOM) │
-│           datos        ← API de MusicKit (amp-api)   │
-│           reproducción → MusicKit setQueue / play    │
-│  Control remoto ─► MainActivity ─► la interfaz de TV │
-│  Intents (--es play / --es cmd) ─► el reproductor    │
-└─────────────────────────────────────────────────────┘
-```
-
-- **Sin trucos con el DRM ni extracción de tokens.** La interfaz consulta la API de Apple a través de la sesión de MusicKit que la propia página ya tiene abierta y empieza la reproducción con MusicKit, igual que el sitio web.
-- **La propia página de Apple sigue cargada pero oculta** (`display: none`): es la dueña del reproductor. encore la mantiene en una página sin ilustraciones animadas y rechaza las solicitudes que haría solo para sí misma (video de ilustraciones animadas, sus propias miniaturas, analíticas): en un dispositivo lento, eso marcó la diferencia entre que una estación arranque en 20 s o en 4 s.
-- **Pensada para GPU modestas** — sin filtros de desenfoque ni animaciones infinitas; el fondo de En reproducción es un lienzo desenfocado de 64×36 que se pinta una vez por canción y se estira; la letra avanza con temporizadores dirigidos a la siguiente palabra, no con un bucle por fotograma; la flotación, el texto que se desplaza y la barra de progreso comparten un único tic de 10 por segundo y se mueven mediante animaciones en pausa, así que un paso nunca obliga a la página a rehacer sus capas; las barras de la pestaña En reproducción avanzan unas pocas veces por segundo, solo mientras suena música y la barra superior está en pantalla, y descansan tras un minuto sin que se presione ningún botón; a la página oculta de Apple no se le permite animar nada.
-- **Tiempo de reproducción exacto** — MusicKit informa el tiempo en segundos enteros; la barra de progreso y el reloj siguen el tiempo exacto del reproductor, así que nunca retroceden.
-- **Navegación con el control remoto** — un pequeño motor de foco: filas de elementos enfocables, memoria de posición en cada fila, secciones que se deslizan con `transform`, cambio de pestaña desde los bordes y un puntero en pantalla para el modo sitio web.
-
-Mapa del código:
-
-| Ruta | Qué contiene |
-|---|---|
-| `src/com/megarohas/amtv/MainActivity.java` | WebView, pantalla de arranque, enrutamiento de los botones del control remoto, intents, filtro de solicitudes |
-| `src/com/megarohas/amtv/Cursor.java` | el puntero en pantalla del modo sitio web |
-| `res/raw/page.js` | pequeñas correcciones inyectadas en la página de Apple |
-| `res/raw/tv_i18n.js` | las traducciones de la interfaz: una tabla por idioma, cuyas claves son los originales en ruso |
-| `res/raw/tv_core.js` | la interfaz de TV: motor de foco, pestañas, funciones auxiliares de la API, reproducción |
-| `res/raw/tv_screens.js` | Inicio, Explorar, Radio, Biblioteca, Buscar, Configuración, álbum / playlist / artista |
-| `res/raw/tv_player.js` | En reproducción: fondo, letra, avance por la canción, favoritos |
-| `res/raw/signin.js` | la página de inicio de sesión de Apple adaptada al control remoto: marco de foco, flechas, OK abre el teclado (solo presentación; nunca lee lo que escribes) |
-| `res/values*/strings.xml` | las líneas de la pantalla de arranque en cada idioma |
-| `res/raw/brand.js` | ajustes de marca (íconos, fuente): el único archivo que cambia una compilación personalizada |
-| `tools/cdp.mjs` | herramienta de Chrome DevTools: inspeccionar y recargar en caliente la interfaz en un televisor real |
+- **Inicio de sesión** — la página de Apple se abre en una vista web para iniciar sesión y renovarla; encore nunca ve tu contraseña.
+- **Interfaz** — vistas nativas de Android en Kotlin (`ui/`), con su propio motor de foco para el control remoto y el cristal dibujado en la GPU.
+- **Reproducción** — Media3 con el Widevine del televisor: AAC, Lossless, Dolby Atmos (enviado tal cual a tu receptor o barra de sonido) y videos musicales.
+- **AirPlay** — una biblioteca aparte en Rust recibe el sonido y se lo entrega a Android.
+- **Núcleo en Rust** — listas de reproducción, portadas y logotipos de artista.
 
 ## Compilar desde el código fuente
 
-Sin Gradle: el Makefile llama directamente a las herramientas del Android SDK; una compilación tarda unos segundos.
-
-Requisitos: **Android SDK** (build-tools 36.0.0, plataforma `android-36`), **JDK 17 o posterior**, `make`, `adb`.
+Sin Gradle: el Makefile llama directamente al Android SDK. Necesitas **Android SDK** (build-tools 36.0.0, plataforma `android-36`), **NDK**, **JDK 17+**, **Kotlin** 2.0, **Rust** con los objetivos de Android, **Node.js**, `make` y `adb`.
 
 ```bash
-git clone https://github.com/chris-elric/apple-music-android-tv.git
+git clone -b native-ui https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
-make                                   # → build/amtv.apk (firmado con tu clave de depuración)
-make install TV=192.168.1.50:5555      # TV box conectado por adb; o pon `TV = …` en local.mk
-make start
-
-make dev-install && make dev-start    # una app “encore Dev” aparte, junto a la principal (con su propia sesión y datos), para pruebas
+make                                   # → build/amtv.apk
+make install TV=192.168.1.50:5555
 ```
 
-Las rutas se pueden cambiar: `make SDK=/ruta/al/sdk BT=$SDK/build-tools/36.0.0`.
-
-Desarrolla en un televisor real sin reinstalar:
-
-```bash
-make devtools                                  # redirige las DevTools del WebView a localhost:9222
-node tools/cdp.mjs run res/raw/tv_i18n.js res/raw/tv_core.js res/raw/tv_screens.js res/raw/tv_player.js
-node tools/cdp.mjs eval '__tv.boot()'          # interfaz recargada en caliente
-node tools/cdp.mjs shot screen.png             # o inspecciona en chrome://inspect
-```
-
-La marca personalizada (tus propios íconos y fuente) va en `res/raw/brand.js` y `assets/fonts/`; consulta los comentarios de ese archivo.
-
-### Agregar un idioma
-
-1. `res/raw/tv_i18n.js`: copia la tabla en inglés, traduce los valores y agrega el idioma a `LANGS` (su código y su propio nombre).
-2. `res/values-<code>/strings.xml`: las siete líneas de la pantalla de arranque.
-3. `res/raw/signin.js`: la línea de ayuda para el control remoto en la página de inicio de sesión de Apple.
-4. Opcionalmente, `README.<code>.md`, enlazado desde la línea de idiomas al principio de cada README.
-
-Mantén las cadenas de una longitud parecida a las inglesas: la barra superior y el reproductor tienen poco espacio. Después ejecuta `make` y revisa cada pestaña en un televisor.
+[`src/com/megarohas/amtv/ui`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/ui) · [`src/com/megarohas/amtv/player`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/player) · [`src/com/megarohas/amtv/data`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/data) · [`src/com/megarohas/amtv/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/airplay) · [`rust/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/airplay) · [`rust/encore-core`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/encore-core) · [`res/raw/tv_i18n.js`](https://github.com/chris-elric/apple-music-android-tv/blob/native-ui/res/raw/tv_i18n.js) · [`tools`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/tools)
 
 ## Créditos
 
-- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — un cliente nativo de Apple Music para Android TV cuya investigación sobre la API web de Apple (endpoints de Inicio, Explorar, Radio, letras, favoritos) y cuyas ideas de experiencia de usuario para TV ayudaron mucho. No se copió código. Ese proyecto descifra los streams por su cuenta; encore deliberadamente no lo hace y deja que el reproductor de Apple se encargue de la reproducción.
-- [**Material Icons**](https://github.com/google/material-design-icons) (Apache License 2.0) — la base del conjunto de íconos de encore. Consulta [NOTICE](NOTICE).
-- **Traducciones** — la del francés es de [NeoNathoon](https://github.com/NeoNathoon). Los demás idiomas todavía no los han revisado hablantes nativos: se agradecen las correcciones mediante pull requests.
-- **Apple MusicKit on the Web** — el reproductor y la API de Apple con los que se comunica encore.
+encore existe gracias al software libre de otras personas. Gracias a quienes compartieron su código:
+
+- [**megarohas/apple-music-android-tv**](https://github.com/megarohas/apple-music-android-tv) (MIT) — el proyecto original del que partió este.
+- [**SamsidParty/FocalSonic**](https://github.com/SamsidParty/FocalSonic) (GPL-3.0) — la forma de reproducir Dolby Atmos: el reproductor de encore lleva una adaptación de esa parte.
+- [**metaneutrons/shairplay-rust**](https://github.com/metaneutrons/shairplay-rust) (LGPL-3.0) — el receptor AirPlay 1 y AirPlay 2, en su propia biblioteca (`libairplay.so`).
+- [**st3fan/openairplay2**](https://github.com/st3fan/openairplay2) (MIT, © Stefan Arentz) — el segundo motor de AirPlay 2.
+- [shairplay](https://github.com/juhovh/shairplay), [playfair](https://github.com/EstebanKubata/playfair), [shairport-sync](https://github.com/mikebrady/shairport-sync), [pair_ap](https://github.com/ejurgensen/pair_ap) — los proyectos con los que se construyeron y verificaron las bibliotecas de AirPlay.
+- [**AndroidX Media3**](https://github.com/androidx/media) (Apache 2.0) — el reproductor de canciones, videos y portadas animadas.
+- [**FFmpeg**](https://ffmpeg.org) (LGPL-2.1+) — el decodificador Lossless (ALAC).
+- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — investigación sobre la API web de Apple e ideas para la interfaz de TV; no se copió código.
+- [LRCLIB](https://lrclib.net), BetterLyrics, lyrics.ovh, QQ Music, NetEase, Kugou, Musixmatch — las letras cuando Apple no las tiene.
+- [Material Icons](https://github.com/google/material-design-icons), [hls.js](https://github.com/video-dev/hls.js), [Kotlin](https://github.com/JetBrains/kotlin), [Guava](https://github.com/google/guava) (Apache 2.0) — íconos y bibliotecas.
+- [Tokio](https://github.com/tokio-rs/tokio), [jni-rs](https://github.com/jni-rs/jni-rs), [ndk](https://github.com/rust-mobile/ndk) (MIT / Apache 2.0) — la parte en Rust.
+- [NeoNathoon](https://github.com/NeoNathoon) — la traducción al francés. Los demás idiomas aún no los han revisado hablantes nativos: se agradecen las correcciones.
+- [scikit-image](https://github.com/scikit-image/scikit-image) — las fotos libres de ejemplo que se ven en las capturas.
 
 ## Aviso legal
 
-encore es un proyecto independiente de código abierto, **no afiliado a Apple Inc. ni autorizado ni respaldado por Apple Inc.** Apple, Apple Music y Apple ID son marcas comerciales de Apple Inc. y aquí se usan solo para describir con qué funciona la app. encore no incluye fuentes, íconos ni logotipos de Apple, no modifica ni elude el DRM y requiere una suscripción válida a Apple Music. Las portadas de álbumes de las capturas de pantalla pertenecen a sus propietarios y se muestran con fines ilustrativos.
+encore es un proyecto independiente de código abierto, **no afiliado a Apple Inc. ni autorizado ni respaldado por Apple Inc.** Apple, Apple Music y Apple ID son marcas comerciales de Apple Inc. y aquí se usan solo para describir con qué funciona la app. encore no incluye íconos ni logotipos de Apple, no modifica ni elude el DRM y requiere una suscripción válida a Apple Music. Las portadas de álbumes de las capturas de pantalla pertenecen a sus propietarios y se muestran con fines ilustrativos.
 
 ## Apoya el proyecto
 
@@ -296,4 +256,4 @@ Si encore te sirve, puedes invitarme un café en [Ko-fi](https://ko-fi.com/chriz
 
 ## Licencia
 
-[MIT](LICENSE) © 2026 megarohas
+Código propio de encore: [MIT](LICENSE) © 2026 megarohas y colaboradores. Algunas partes conservan la licencia del proyecto del que vienen: la reproducción de Dolby Atmos adaptada de FocalSonic es **GPL-3.0**, y el receptor AirPlay es **LGPL-3.0** (shairplay-rust) y **MIT** (openairplay2). Su código, con la lista de cambios de encore, está en [`rust/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/airplay). Consulta [NOTICE](NOTICE).

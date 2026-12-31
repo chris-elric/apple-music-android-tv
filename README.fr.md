@@ -8,7 +8,7 @@
 
 [![Télécharger l’APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=T%C3%A9l%C3%A9charger%20l%E2%80%99APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
-[![Licence : MIT](https://img.shields.io/badge/licence-MIT-333?style=for-the-badge)](LICENSE)
+[![MIT · LGPL · GPL](https://img.shields.io/badge/license-MIT%20%C2%B7%20LGPL%20%C2%B7%20GPL-333?style=for-the-badge)](#licence)
 &nbsp;
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Soutenir-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/chriz_elric)
 
@@ -16,7 +16,7 @@
 
 [Installation en 5 minutes](#installation) · [La télécommande](#utilisation-avec-la-télécommande) · [Questions fréquentes](#questions-fréquentes) · [Fonctionnement](#fonctionnement)
 
-<img src="docs/screenshots/now_playing.jpg" width="820" alt="L’écran Lecture en cours d’encore sur une TV">
+<img src="docs/screenshots/v2/now_full.jpg" width="820" alt="L’écran Lecture en cours d’encore sur une TV">
 
 </div>
 
@@ -32,26 +32,37 @@ Il n’existe **pas d’appli Apple Music officielle pour Android TV / Google TV
 - vous parcourez **Accueil, Explorer, Radio, Bibliothèque et Rechercher** avec les flèches de la télécommande ;
 - vous appuyez sur OK et la musique démarre, avec un écran **Lecture en cours** sobre et plein écran.
 
-Elle est gratuite, open source et ne contient **aucun bidouillage** : elle fait tourner le **lecteur web officiel d’Apple** ([music.apple.com](https://music.apple.com)) et ajoute seulement par-dessus une interface adaptée à la TV. La lecture, les DRM et votre compte restent chez Apple.
+Elle est gratuite et open source. La version 2 est une **appli native** : la page d’Apple sert à se connecter, et tout le reste (pages, paroles, lecteur) est dessiné par encore. Les morceaux sont déchiffrés par le **Widevine** de la TV, avec les licences qu’Apple accorde à votre compte.
 
 > Il faut un **abonnement Apple Music**. encore n’est ni affiliée à Apple ni approuvée par Apple.
+
+**Où est le code :** la version 2 est dans la branche [`native-ui`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui) ; `video-atmos-alac` garde le code de la 1.4.x.
 
 ## Captures d’écran
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/home.jpg" alt="Accueil : écouté récemment et le plus écouté sur un téléviseur"> | <img src="docs/screenshots/album.jpg" alt="Page d’album avec Lecture et boutons ronds Aléatoire, Artiste, Rechercher, Description et Plus"> |
-| **Accueil** — écouté récemment et ce que vous écoutez le plus | **Album** — Lecture, Aléatoire, l’artiste, **Rechercher**, la description |
-| <img src="docs/screenshots/album_more.jpg" alt="Page d’album avec ses clips et Plus de l’artiste"> | <img src="docs/screenshots/artist.jpg" alt="Page d’artiste avec son logo sur le portrait animé"> |
-| **Autour de l’album** — ses clips, Plus de, Figure sur | **Artiste** — son propre logo et son portrait animé |
-| <img src="docs/screenshots/now_controls.jpg" alt="À l’écoute avec les commandes, le sélecteur Pochette &#124; Vidéo et les paroles traduites"> | <img src="docs/screenshots/video.jpg" alt="Clip dans le lecteur intégré avec Qualité, Image et Sous-titres"> |
-| **À l’écoute** — commandes, Pochette \| Vidéo, paroles traduites | **Clips** — lecteur intégré, qualité et image |
-| <img src="docs/screenshots/video_subtitles.jpg" alt="Clip avec sous-titres personnalisés"> | |
-| **Sous-titres** — à votre style, sur la vidéo | |
+| <img src="docs/screenshots/v2/now_full.jpg" alt="Lecture en cours — pochette plein écran"> | <img src="docs/screenshots/v2/now_classic.jpg" alt="Lecture en cours — disposition classique"> |
+| **Lecture en cours** — pochette plein écran | **Lecture en cours** — disposition classique |
+| <img src="docs/screenshots/v2/artist.jpg" alt="Artiste"> | <img src="docs/screenshots/v2/album.jpg" alt="Album"> |
+| **Artiste** | **Album** |
+| <img src="docs/screenshots/v2/search.jpg" alt="Rechercher"> | <img src="docs/screenshots/v2/library.jpg" alt="Bibliothèque"> |
+| **Rechercher** | **Bibliothèque** |
 
-*Les captures montrent l’interface en anglais ; sur une TV en français, elle est en français.*
+*Images de la version 2.0 avec un catalogue d’exemple : noms inventés, photos libres, interface en espagnol.*
 
 ## Fonctions
+
+### Nouveautés de la 2.0
+
+- **Interface native** — réécrite en Kotlin et Rust au lieu d’une page web : barres, cartes et menus en verre, nouvelles icônes, nouveau focus.
+- **Lecture en cours** — une carte en verre avec les commandes, le sélecteur Pochette \| Vidéo et la suite.
+- **Récepteur AirPlay** — envoyez la musique d’un iPhone, iPad ou Mac dans le même lecteur.
+- **Musique en arrière-plan** — elle continue quand vous quittez l’appli.
+- **Nouvelles pages album, recherche, artiste et réglages.**
+- **Réfraction du verre** (en option, Android 13+) et noms pour les lecteurs d’écran.
+
+### encore
 
 > **Version 1.2.0** — désormais **encore** : clips dans un vrai lecteur vidéo, Dolby Atmos et Lossless, recherche dans les listes, une seule connexion. Voir le [journal des modifications](CHANGELOG.md).
 
@@ -152,12 +163,12 @@ Les identifiants sont ceux des liens Apple Music (`music.apple.com/…/playlist/
 
 <details><summary><b>Existe-t-il une appli Apple Music officielle pour Android TV / Google TV ?</b></summary>
 
-Non (en 2026). Apple propose Apple Music sur les téléphones Android et sur certaines TV connectées (Samsung, LG), mais pas sur les boîtiers Android TV / Google TV. encore comble ce manque avec le lecteur web d’Apple.
+Non (en 2026). Apple propose Apple Music sur les téléphones Android et sur certaines TV connectées (Samsung, LG), mais pas sur les boîtiers Android TV / Google TV.
 </details>
 
 <details><summary><b>Est-ce légal ? Est-ce que ça casse les DRM ?</b></summary>
 
-encore ne contourne **pas** les DRM et n’extrait aucun jeton. La musique passe par le lecteur web officiel d’Apple avec le Widevine intégré à la TV, exactement comme dans un navigateur d’ordinateur sur music.apple.com. Il faut votre propre abonnement payant. encore est un projet indépendant et non officiel.
+encore ne casse et n’extrait **aucune** clé : les morceaux sont déchiffrés par le Widevine de la TV, avec les licences que le serveur d’Apple accorde à votre compte. L’appli utilise la session que vous ouvrez sur la page d’Apple. Il faut votre propre abonnement payant. encore est un projet indépendant et non officiel.
 </details>
 
 <details><summary><b>Est-ce que ça marchera sur mon boîtier TV / ma Fire TV ?</b></summary>
@@ -167,17 +178,12 @@ Elle est testée sur une **Xiaomi TV Box S (2e génération), Google TV, Android
 
 <details><summary><b>Lossless, Dolby Atmos, clips vidéo ?</b></summary>
 
-encore lit ce que lit le lecteur web d’Apple : de l’AAC haute qualité. Le lossless et le Dolby Atmos ne sont pas disponibles sur le web. Les clips vidéo ne sont pas encore pris en charge.
-</details>
-
-<details><summary><b>Pourquoi le tout premier lancement prend-il ~10 secondes ?</b></summary>
-
-L’appli charge le lecteur web d’Apple et rétablit votre connexion ; l’écran de démarrage indique ce qu’il fait. Lancer une station prend quelques secondes, car le lecteur d’Apple récupère les morceaux de la station, une licence de lecture et le début de l’audio avant de jouer. La navigation ensuite est mise en cache et rapide.
+Oui. Activez **Dolby Atmos** dans les réglages et choisissez la qualité audio (jusqu’au Lossless haute résolution). L’Atmos est transmis tel quel à l’ampli ou à la barre de son. Apple réserve l’Atmos de certains morceaux à ses propres appareils ; ils passent en AAC et l’appli le signale. Les clips vont jusqu’à 1080p.
 </details>
 
 <details><summary><b>La musique continue-t-elle quand je quitte l’appli ?</b></summary>
 
-Elle se met en pause quand vous quittez l’appli (bouton Accueil, autre appli), et continue sous l’écran de veille de la TV.
+Oui, depuis la 2.0 : la musique continue en arrière-plan et les touches de la télécommande fonctionnent toujours. Les clips se mettent en pause.
 </details>
 
 <details><summary><b>Le contenu est celui d’un autre pays</b></summary>
@@ -197,89 +203,46 @@ Apple Music affiche le catalogue du pays de votre Apple ID. Avant la connexion, 
 
 ## Fonctionnement
 
-```
-┌────────────────── encore (appli Android) ──────────────────┐
-│  WebView ── music.apple.com (lecteur web d’Apple)        │
-│    │          ├── MusicKit JS : votre session connectée  │
-│    │          └── <audio> + Widevine : la lecture        │
-│    └── interface TV (HTML/CSS/JS dans un shadow DOM)     │
-│           données  ← API MusicKit (amp-api)              │
-│           lecture  → MusicKit setQueue / play            │
-│  Touches ─► MainActivity ─► l’interface TV               │
-│  Intents (--es play / --es cmd) ─► le lecteur            │
-└──────────────────────────────────────────────────────────┘
-```
-
-- **Pas d’astuce DRM, pas d’extraction de jeton.** L’interface interroge l’API d’Apple par la session MusicKit déjà connectée de la page et lance la lecture avec MusicKit, comme le fait le site.
-- **La page d’Apple reste chargée mais cachée** (`display: none`) : c’est elle qui possède le lecteur. encore la garde sur une page sans pochette animée et refuse les requêtes qu’elle ne ferait que pour elle-même (vidéo des pochettes animées, ses propres vignettes, statistiques) : sur un boîtier lent, c’est la différence entre une station qui démarre en 20 s et en 4 s.
-- **Faite pour les GPU modestes** — pas de filtres de flou ni d’animations sans fin ; le fond de Lecture en cours est un canvas flouté de 64×36 peint une fois par morceau puis étiré ; les paroles avancent sur des minuteurs calés sur le mot suivant, pas sur une boucle par image ; la dérive, le titre qui défile et la barre de progression partagent un seul tic de 10 par seconde et bougent par des animations en pause, donc un pas ne force jamais la page à recréer ses calques ; les barres de l’onglet Lecture en cours avancent quelques pas par seconde, seulement pendant la musique et quand la barre du haut est à l’écran, et s’arrêtent après une minute sans appui sur une touche ; la page cachée d’Apple n’a pas le droit d’animer quoi que ce soit.
-- **Temps exact** — MusicKit donne le temps à la seconde entière ; la barre de progression et le compteur suivent le temps exact du lecteur, donc ils ne reculent jamais.
-- **Navigation à la télécommande** — un petit moteur de focus : des rangées d’éléments focalisables, la mémoire de chaque rangée, des étagères qui glissent avec `transform`, le passage à l’onglet voisin depuis les bords, et un pointeur de souris pour le mode site web.
-
-Plan du code :
-
-| Chemin | Contenu |
-|---|---|
-| `src/com/megarohas/amtv/MainActivity.java` | WebView, écran de démarrage, routage des touches, intents, filtre des requêtes |
-| `src/com/megarohas/amtv/Cursor.java` | le pointeur à l’écran du mode site web |
-| `res/raw/page.js` | petites corrections injectées dans la page d’Apple |
-| `res/raw/tv_i18n.js` | les traductions de l’interface : une table par langue, indexée par les originaux russes |
-| `res/raw/tv_core.js` | l’interface TV : moteur de focus, onglets, fonctions d’API, lecture |
-| `res/raw/tv_screens.js` | Accueil, Explorer, Radio, Bibliothèque, Rechercher, Réglages, album / playlist / artiste |
-| `res/raw/tv_player.js` | Lecture en cours : fond, paroles, avance dans le morceau, favoris |
-| `res/raw/signin.js` | la page de connexion d’Apple adaptée à la télécommande : cadre de focus, flèches, OK ouvre le clavier (présentation seulement, il ne lit jamais ce que vous tapez) |
-| `res/values*/strings.xml` | les lignes de l’écran de démarrage dans chaque langue |
-| `res/raw/brand.js` | réglages de marque (icônes, police) : le seul fichier qu’une version personnalisée remplace |
-| `tools/cdp.mjs` | outil Chrome DevTools : inspecter et recharger à chaud l’interface sur une vraie TV |
+- **Connexion** — la page d’Apple s’ouvre pour se connecter et renouveler la session ; encore ne voit jamais votre mot de passe.
+- **Interface** — vues Android natives en Kotlin (`ui/`), avec leur propre moteur de focus et un verre dessiné par le GPU.
+- **Lecture** — Media3 avec le Widevine de la TV : AAC, Lossless, Dolby Atmos (transmis tel quel à l’ampli ou à la barre de son) et clips.
+- **AirPlay** — une bibliothèque Rust à part reçoit le son et le remet à Android.
+- **Noyau en Rust** — listes de lecture, pochettes et logos d’artistes.
 
 ## Compiler depuis les sources
 
-Pas de Gradle : le Makefile appelle directement les outils du SDK Android ; une compilation prend quelques secondes.
-
-Prérequis : **SDK Android** (build-tools 36.0.0, plateforme `android-36`), **JDK 17 ou plus récent**, `make`, `adb`.
+Sans Gradle : le Makefile appelle directement l’Android SDK. Il faut l’**Android SDK** (build-tools 36.0.0, plateforme `android-36`), le **NDK**, **JDK 17+**, **Kotlin** 2.0, **Rust** avec les cibles Android, **Node.js**, `make` et `adb`.
 
 ```bash
-git clone https://github.com/chris-elric/apple-music-android-tv.git
+git clone -b native-ui https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
-make                                   # → build/amtv.apk (signé avec votre clé de debug)
-make install TV=192.168.1.50:5555      # boîtier TV connecté en adb ; ou mettez `TV = …` dans local.mk
-make start
-
-make dev-install && make dev-start    # une appli « encore Dev » séparée à côté (sa propre connexion et ses données) pour tester
+make                                   # → build/amtv.apk
+make install TV=192.168.1.50:5555
 ```
 
-Les chemins peuvent être changés : `make SDK=/chemin/vers/sdk BT=$SDK/build-tools/36.0.0`.
-
-Développer sur une vraie TV sans réinstaller :
-
-```bash
-make devtools                                  # redirige les DevTools de la WebView vers localhost:9222
-node tools/cdp.mjs run res/raw/tv_i18n.js res/raw/tv_core.js res/raw/tv_screens.js res/raw/tv_player.js
-node tools/cdp.mjs eval '__tv.boot()'          # interface rechargée à chaud
-node tools/cdp.mjs shot screen.png             # ou inspectez dans chrome://inspect
-```
-
-Une marque personnalisée (vos icônes et votre police) va dans `res/raw/brand.js` et `assets/fonts/` : voir les commentaires de ce fichier.
-
-### Ajouter une langue
-
-1. `res/raw/tv_i18n.js` — copiez la table anglaise, traduisez les valeurs et ajoutez la langue à `LANGS` (son code et son nom dans la langue même).
-2. `res/values-<code>/strings.xml` — les sept lignes de l’écran de démarrage.
-3. `res/raw/signin.js` — la ligne d’aide pour la télécommande sur la page de connexion d’Apple.
-4. Si vous voulez, `README.<code>.md`, avec un lien dans la ligne des langues en tête de chaque README.
-
-Gardez des textes à peu près aussi longs que l’anglais : la barre du haut et le lecteur ont peu de place. Ensuite `make`, et passez par tous les onglets sur une TV.
+[`src/com/megarohas/amtv/ui`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/ui) · [`src/com/megarohas/amtv/player`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/player) · [`src/com/megarohas/amtv/data`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/data) · [`src/com/megarohas/amtv/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/airplay) · [`rust/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/airplay) · [`rust/encore-core`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/encore-core) · [`res/raw/tv_i18n.js`](https://github.com/chris-elric/apple-music-android-tv/blob/native-ui/res/raw/tv_i18n.js) · [`tools`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/tools)
 
 ## Remerciements
 
-- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — un client Apple Music natif pour Android TV, dont les recherches sur l’API web d’Apple (les adresses pour Accueil, Explorer, Radio, paroles, favoris) et les idées d’interface TV ont beaucoup aidé. Aucun code n’a été copié. Ce projet déchiffre lui-même les flux ; encore ne le fait volontairement pas et laisse le lecteur d’Apple s’occuper de la lecture.
-- [**Material Icons**](https://github.com/google/material-design-icons) (Apache License 2.0) — la base du jeu d’icônes d’encore. Voir [NOTICE](NOTICE).
-- **Traductions** — le français par [NeoNathoon](https://github.com/NeoNathoon). Les autres langues n’ont pas encore été relues par des locuteurs natifs : les corrections sont bienvenues en pull request.
-- **Apple MusicKit on the Web** — le lecteur et l’API d’Apple avec lesquels encore communique.
+encore repose sur les logiciels libres d’autres personnes. Merci à celles et ceux qui ont partagé leur code :
+
+- [**megarohas/apple-music-android-tv**](https://github.com/megarohas/apple-music-android-tv) (MIT) — le projet d’origine dont celui-ci est parti.
+- [**SamsidParty/FocalSonic**](https://github.com/SamsidParty/FocalSonic) (GPL-3.0) — la lecture du Dolby Atmos : le lecteur d’encore contient un portage de cette partie.
+- [**metaneutrons/shairplay-rust**](https://github.com/metaneutrons/shairplay-rust) (LGPL-3.0) — le récepteur AirPlay 1 et AirPlay 2, dans sa propre bibliothèque (`libairplay.so`).
+- [**st3fan/openairplay2**](https://github.com/st3fan/openairplay2) (MIT, © Stefan Arentz) — le second moteur AirPlay 2.
+- [shairplay](https://github.com/juhovh/shairplay), [playfair](https://github.com/EstebanKubata/playfair), [shairport-sync](https://github.com/mikebrady/shairport-sync), [pair_ap](https://github.com/ejurgensen/pair_ap) — les projets qui ont servi à construire et à vérifier les bibliothèques AirPlay.
+- [**AndroidX Media3**](https://github.com/androidx/media) (Apache 2.0) — le lecteur des morceaux, des clips et des pochettes animées.
+- [**FFmpeg**](https://ffmpeg.org) (LGPL-2.1+) — le décodeur Lossless (ALAC).
+- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — recherches sur l’API web d’Apple et idées pour l’interface TV ; aucun code n’a été copié.
+- [LRCLIB](https://lrclib.net), BetterLyrics, lyrics.ovh, QQ Music, NetEase, Kugou, Musixmatch — les paroles quand Apple n’en a pas.
+- [Material Icons](https://github.com/google/material-design-icons), [hls.js](https://github.com/video-dev/hls.js), [Kotlin](https://github.com/JetBrains/kotlin), [Guava](https://github.com/google/guava) (Apache 2.0) — icônes et bibliothèques.
+- [Tokio](https://github.com/tokio-rs/tokio), [jni-rs](https://github.com/jni-rs/jni-rs), [ndk](https://github.com/rust-mobile/ndk) (MIT / Apache 2.0) — la partie en Rust.
+- [NeoNathoon](https://github.com/NeoNathoon) — la traduction française. Les autres langues n’ont pas encore été relues par des locuteurs natifs : les corrections sont bienvenues.
+- [scikit-image](https://github.com/scikit-image/scikit-image) — les photos libres visibles dans les captures.
 
 ## Mentions légales
 
-encore est un projet open source indépendant, **ni affilié à Apple Inc., ni autorisé, ni approuvé par Apple Inc.** Apple, Apple Music et Apple ID sont des marques d’Apple Inc., citées ici seulement pour décrire ce avec quoi l’appli fonctionne. encore n’inclut ni les polices, ni les icônes, ni les logos d’Apple, ne modifie ni ne contourne les DRM, et demande un abonnement Apple Music valide. Les pochettes d’albums des captures d’écran appartiennent à leurs propriétaires et servent d’illustration.
+encore est un projet open source indépendant, **ni affilié à Apple Inc., ni autorisé, ni approuvé par Apple Inc.** Apple, Apple Music et Apple ID sont des marques d’Apple Inc., citées ici seulement pour décrire ce avec quoi l’appli fonctionne. encore n’inclut ni les icônes ni les logos d’Apple, ne modifie ni ne contourne les DRM, et demande un abonnement Apple Music valide. Les pochettes d’albums des captures d’écran appartiennent à leurs propriétaires et servent d’illustration.
 
 ## Soutenir le projet
 
@@ -287,4 +250,4 @@ Si encore vous est utile, vous pouvez m’offrir un café sur [Ko-fi](https://ko
 
 ## Licence
 
-[MIT](LICENSE) © 2026 megarohas
+Le code propre à encore : [MIT](LICENSE) © 2026 megarohas et contributeurs. Certaines parties gardent la licence de leur projet d’origine : la lecture Dolby Atmos portée de FocalSonic est sous **GPL-3.0**, le récepteur AirPlay sous **LGPL-3.0** (shairplay-rust) et **MIT** (openairplay2). Leur code, avec la liste des changements, est dans [`rust/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/airplay). Voir [NOTICE](NOTICE).

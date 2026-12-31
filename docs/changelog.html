@@ -33,6 +33,42 @@ a { color: var(--acc); }
   <p class="sub">Apple Music for Android TV &amp; Google TV — what changed in each version.</p>
   <p><a class="btn" href="https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk">Download the latest APK</a><a class="btn alt" href="https://github.com/chris-elric/apple-music-android-tv/releases">All releases</a></p>
 
+  <article id="v2.0.0">
+    <h2>2.0.0</h2>
+    <div class="date">31 December 2026</div>
+
+    <h3>Native interface</h3>
+    <ul>
+      <li>The interface is no longer a web page: rewritten in <b>Kotlin</b> (Android views) with a <b>Rust</b> core. Apple's page is used only to sign in and to keep the session.</li>
+      <li>New look: liquid-glass tab bar, cards, buttons and menus; its own icon set; tiles that rise and lean when focused; new sizes and margins.</li>
+      <li><b>Album, playlist, search, artist and settings pages</b> redesigned: the album's buttons under its cover, a top result and genres in search, a full-screen photo and the latest release on the artist page, settings with an explanation beside them.</li>
+      <li>Optional <b>glass refraction</b> (Settings, Android 13 or newer).</li>
+      <li>Controls have names for screen readers (TalkBack).</li>
+    </ul>
+    <h3>Now Playing</h3>
+    <ul>
+      <li>The controls sit on one glass card, with the Cover | Video switch, shuffle, repeat and lyrics; Up Next shows covers.</li>
+      <li>Full-screen cover or classic layout. The slow drift of texts is now an option (OLED protection).</li>
+    </ul>
+    <h3>AirPlay receiver</h3>
+    <ul>
+      <li>Send music from an iPhone, iPad or Mac: it plays in the same Now Playing screen. AirPlay 1 (lossless ALAC, 16 bits) or AirPlay 2, with two engines to choose from.</li>
+    </ul>
+    <h3>Playback</h3>
+    <ul>
+      <li>Music goes on <b>in the background</b>, with the remote's keys. Back on Home asks whether to close encore completely.</li>
+      <li>Animated covers start sooner and keep to the chosen quality.</li>
+    </ul>
+    <h3>Good to know</h3>
+    <ul>
+      <li>It installs over 1.4.15. Check Settings after updating: the native app keeps its own.</li>
+      <li>If Dolby Atmos drops to AAC on songs that worked before, check that nothing is recording or casting the TV's screen: Android then refuses the Atmos output.</li>
+      <li>The AirPlay settings and the "close encore" question are only in Spanish for now.</li>
+    </ul>
+    <h3>Thanks</h3>
+    <p>This version uses free software by other people: megarohas (the original project, MIT), FocalSonic by SamsidParty (the Dolby Atmos path, GPL-3.0), shairplay-rust by metaneutrons (AirPlay, LGPL-3.0), openairplay2 by Stefan Arentz (AirPlay 2, MIT), AndroidX Media3 (Apache 2.0) and FFmpeg (LGPL). The full list is in the README and NOTICE.</p>
+  </article>
+
   <article id="v1.4.15">
     <h2>1.4.15</h2>
     <div class="date">12 December 2026</div>

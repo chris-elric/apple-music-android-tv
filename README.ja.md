@@ -8,7 +8,7 @@
 
 [![APK をダウンロード](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=APK%20%E3%82%92%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
-[![ライセンス：MIT](https://img.shields.io/badge/%E3%83%A9%E3%82%A4%E3%82%BB%E3%83%B3%E3%82%B9-MIT-333?style=for-the-badge)](LICENSE)
+[![MIT · LGPL · GPL](https://img.shields.io/badge/license-MIT%20%C2%B7%20LGPL%20%C2%B7%20GPL-333?style=for-the-badge)](#ライセンス)
 &nbsp;
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-%E6%94%AF%E6%8F%B4%E3%81%99%E3%82%8B-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/chriz_elric)
 
@@ -16,7 +16,7 @@
 
 [5 分でインストール](#インストール) · [リモコン操作](#リモコンでの操作) · [よくある質問](#よくある質問) · [しくみ](#しくみ)
 
-<img src="docs/screenshots/now_playing.jpg" width="820" alt="テレビに表示された encore の「再生中」画面">
+<img src="docs/screenshots/v2/now_full.jpg" width="820" alt="テレビに表示された encore の「再生中」画面">
 
 </div>
 
@@ -32,26 +32,37 @@
 - リモコンの矢印キーで**ホーム、見つける、ラジオ、ライブラリ、検索**の各画面を見て回れます。
 - OK を押せば音楽が流れ、落ち着いたフルスクリーンの**再生中**画面が表示されます。
 
-無料のオープンソースで、**ハックは一切ありません**。内部では **Apple 公式の Webプレーヤー**（[music.apple.com](https://music.apple.com)）を動かし、その上にテレビ向けのインターフェイスを載せているだけです。再生、DRM、アカウントはすべて Apple の管理下にとどまります。
+無料のオープンソースです。バージョン 2 は**ネイティブアプリ**で、Apple のページはサインインに使い、それ以外（画面、歌詞、プレーヤー）はすべて encore が描画します。曲の復号は、Apple がお使いのアカウントに発行するライセンスを使って、テレビの **Widevine** が行います。
 
 > **Apple Music のサブスクリプション**が必要です。encore は Apple と提携しておらず、Apple の承認も受けていません。
+
+**コードの場所:** バージョン 2 は [`native-ui`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui) ブランチ、1.4.x のコードは `video-atmos-alac` にあります。
 
 ## スクリーンショット
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/home.jpg" alt="ホーム：テレビに表示された最近再生した項目とよく聴く項目"> | <img src="docs/screenshots/album.jpg" alt="「再生」と丸い「シャッフル」「アーティスト」「検索」「説明」「その他」ボタンのあるアルバムページ"> |
-| **ホーム** — 最近再生した項目とよく聴く項目 | **アルバム** — 再生、シャッフル、アーティスト、**検索**、説明 |
-| <img src="docs/screenshots/album_more.jpg" alt="ミュージックビデオとアーティストのその他の作品が並ぶアルバムページ"> | <img src="docs/screenshots/artist.jpg" alt="動くポートレートの上にロゴを表示したアーティストページ"> |
-| **アルバムをもっと** — ビデオ、その他の作品、収録作品 | **アーティスト** — 独自のロゴと動くポートレート |
-| <img src="docs/screenshots/now_controls.jpg" alt="コントロール、「カバー &#124; ビデオ」切替、翻訳歌詞を表示した「再生中」画面"> | <img src="docs/screenshots/video.jpg" alt="画質・画面・字幕を選べる内蔵プレーヤーのミュージックビデオ"> |
-| **再生中** — コントロール、カバー \| ビデオ、翻訳歌詞 | **ミュージックビデオ** — 内蔵プレーヤー、画質と画面 |
-| <img src="docs/screenshots/video_subtitles.jpg" alt="スタイルを設定した字幕付きのミュージックビデオ"> | |
-| **字幕** — 好みのスタイルで映像の上に | |
+| <img src="docs/screenshots/v2/now_full.jpg" alt="再生中 — 全画面カバー"> | <img src="docs/screenshots/v2/now_classic.jpg" alt="再生中 — クラシックレイアウト"> |
+| **再生中** — 全画面カバー | **再生中** — クラシックレイアウト |
+| <img src="docs/screenshots/v2/artist.jpg" alt="アーティスト"> | <img src="docs/screenshots/v2/album.jpg" alt="アルバム"> |
+| **アーティスト** | **アルバム** |
+| <img src="docs/screenshots/v2/search.jpg" alt="検索"> | <img src="docs/screenshots/v2/library.jpg" alt="ライブラリ"> |
+| **検索** | **ライブラリ** |
 
-*スクリーンショットは英語のインターフェイスです。テレビの言語が日本語なら、インターフェイスも日本語で表示されます。*
+*バージョン 2.0 の画像です。架空の名前とフリーの写真によるサンプルで、表示はスペイン語です。*
 
 ## 機能
+
+### 2.0 の新機能
+
+- **ネイティブのインターフェイス** — Webページではなく Kotlin と Rust で書き直しました。ガラス調のバー、カード、メニュー、新しいアイコンとフォーカス。
+- **再生中** — 操作ボタン、カバー \| ビデオの切り替え、次に再生をまとめたガラスのカード。
+- **AirPlay レシーバー** — iPhone、iPad、Mac の音楽を同じプレーヤーで。
+- **バックグラウンド再生** — アプリを離れても音楽が続きます。
+- **アルバム、検索、アーティスト、設定の新しいページ。**
+- **ガラスの屈折**（オプション、Android 13 以降）と、スクリーンリーダー用の名前。
+
+### encore
 
 > **バージョン 1.2.0** — 名前は **encore** に：本格的なビデオプレーヤーでミュージックビデオ、Dolby Atmos とロスレス、リスト内検索、サインインは一度で。[変更履歴](CHANGELOG.md)をご覧ください。
 
@@ -152,12 +163,12 @@ ID は Apple Music のリンクに含まれているものです（`music.apple.
 
 <details><summary><b>Android TV / Google TV 用の公式 Apple Music アプリはありますか？</b></summary>
 
-ありません（2026 年時点）。Apple は Android スマートフォン向けと一部のスマートテレビ（Samsung、LG）向けに Apple Music を提供していますが、Android TV / Google TV のボックス向けには提供していません。encore は Apple 自身の Webプレーヤーを使って、その空白を埋めます。
+ありません（2026 年時点）。Apple は Android スマートフォン向けと一部のスマートテレビ（Samsung、LG）向けに Apple Music を提供していますが、Android TV / Google TV のボックス向けには提供していません。
 </details>
 
 <details><summary><b>合法ですか？DRM を破っているのですか？</b></summary>
 
-encore は DRM を回避したり、トークンを抜き出したりは**しません**。音楽はテレビに内蔵された Widevine を使い、Apple 公式の Webプレーヤーで再生されます。パソコンのブラウザで music.apple.com を使う場合とまったく同じです。ご自身の有料サブスクリプションが必要です。encore は独立した非公式のプロジェクトです。
+encore は鍵を破ったり取り出したり**しません**。曲の復号は、Apple のサーバーがお使いのアカウントに発行するライセンスを使って、テレビの Widevine が行います。Apple のページで開いたセッションを使用します。ご自身の有料サブスクリプションが必要です。encore は独立した非公式プロジェクトです。
 </details>
 
 <details><summary><b>手持ちの TV ボックスや Fire TV で動きますか？</b></summary>
@@ -167,17 +178,12 @@ encore は DRM を回避したり、トークンを抜き出したりは**しま
 
 <details><summary><b>ロスレス、Dolby Atmos、ミュージックビデオは？</b></summary>
 
-encore が再生できるのは、Apple の Webプレーヤーが再生できるもの、つまり高音質の AAC です。ロスレスと Dolby Atmos は Web では利用できません。ミュージックビデオにはまだ対応していません。
-</details>
-
-<details><summary><b>初回の起動に 10 秒ほどかかるのはなぜですか？</b></summary>
-
-アプリが Apple の Webプレーヤーを読み込み、サインイン状態を復元するためです。起動画面には、いま何をしているかが表示されます。ステーションの開始に数秒かかるのは、再生前に Apple のプレーヤーがステーションの曲、再生ライセンス、最初の音声データを取得するためです。その後の画面移動はキャッシュされるので高速です。
+はい。設定で **Dolby Atmos** をオンにし、音質（ハイレゾロスレスまで）を選びます。Atmos はレシーバーやサウンドバーへそのまま出力されます。一部の曲の Atmos は Apple 製デバイス専用のため AAC で再生され、その旨が表示されます。ミュージックビデオは最大 1080p です。
 </details>
 
 <details><summary><b>アプリを離れても音楽は再生され続けますか？</b></summary>
 
-アプリを離れると（ホームボタン、別のアプリ）一時停止します。テレビのスクリーンセーバーの表示中は再生が続きます。
+はい、2.0 から音楽はバックグラウンドで続き、リモコンのボタンも使えます。ミュージックビデオは一時停止します。
 </details>
 
 <details><summary><b>別の国のコンテンツが表示される</b></summary>
@@ -197,89 +203,46 @@ Apple Music には、Apple ID の国のカタログが表示されます。サ�
 
 ## しくみ
 
-```
-┌──────────────── encore (Android app) ────────────────┐
-│  WebView ── music.apple.com (Apple's web player)    │
-│    │          ├── MusicKit JS: your signed-in session│
-│    │          └── <audio> + Widevine: playback       │
-│    └── TV interface (HTML/CSS/JS in a shadow DOM)    │
-│           data  ← MusicKit API (amp-api)             │
-│           play  → MusicKit setQueue / play           │
-│  Remote keys ─► MainActivity ─► the TV interface     │
-│  Intents (--es play / --es cmd) ─► the player        │
-└─────────────────────────────────────────────────────┘
-```
-
-- **DRM の小細工もトークンの抽出もありません。** インターフェイスは、ページ自身のサインイン済み MusicKit セッションを通じて Apple の API に問い合わせ、Webサイトと同じように MusicKit で再生を開始します。
-- **Apple 自身のページは読み込まれたまま非表示になっています**（`display: none`）。プレーヤーを持っているのはこのページです。encore はこのページを動くアートワークのないページにとどめ、このページが自分のためだけに行うリクエスト（モーションアートワークの動画、独自のサムネイル、アナリティクス）を拒否します。低速なボックスでは、これがステーション開始までの 20 秒と 4 秒の差になりました。
-- **非力な GPU 向けの設計** — ぼかしフィルタや終わりのないアニメーションは使いません。「再生中」の背景は、曲ごとに 1 回だけ描いて引き伸ばす 64×36 のぼかしたキャンバスです。歌詞はフレームごとのループではなく、次の単語に合わせたタイマーで進みます。漂う動き、スクロールするキャプション、進行状況バーは 1 秒に 10 回の共通のティックで動き、一時停止したアニメーションを使って移動するため、1 ステップごとにページのレイヤーが作り直されることはありません。「再生中」タブのバーは、音楽の再生中かつ上部のバーが画面に出ているときだけ 1 秒に数回更新され、キー操作がないまま 1 分たつと止まります。Apple の非表示のページには、アニメーションを一切させません。
-- **正確な再生時間** — MusicKit は時間を秒単位の整数で返しますが、進行状況バーと時間表示はプレーヤーの正確な時間に従うため、表示が後戻りすることはありません。
-- **リモコンでのナビゲーション** — 小さなフォーカスエンジン：フォーカスできる項目の行、行ごとの位置の記憶、`transform` でスライドするシェルフ、端からのタブ切り替え、Webサイトモード用のマウスポインタ。
-
-コードの構成：
-
-| パス | 内容 |
-|---|---|
-| `src/com/megarohas/amtv/MainActivity.java` | WebView、スプラッシュ画面、リモコンのキーの振り分け、インテント、リクエストフィルタ |
-| `src/com/megarohas/amtv/Cursor.java` | Webサイトモード用の画面上のポインタ |
-| `res/raw/page.js` | Apple のページに注入する小さな修正 |
-| `res/raw/tv_i18n.js` | インターフェイスの翻訳：言語ごとに 1 つの表で、キーはロシア語の原文 |
-| `res/raw/tv_core.js` | TV インターフェイス：フォーカスエンジン、タブ、API ヘルパー、再生 |
-| `res/raw/tv_screens.js` | ホーム、見つける、ラジオ、ライブラリ、検索、設定、アルバム / プレイリスト / アーティスト |
-| `res/raw/tv_player.js` | 再生中：背景、歌詞、シーク、お気に入り |
-| `res/raw/signin.js` | リモコン向けに調整した Apple のサインインページ：フォーカスリング、矢印キー、OK でキーボードを開く（見た目だけの調整で、入力内容は一切読み取りません） |
-| `res/values*/strings.xml` | 各言語の起動画面の文言 |
-| `res/raw/brand.js` | ブランディングの設定（アイコン、フォント）。カスタムビルドで差し替えるのはこのファイルだけです |
-| `tools/cdp.mjs` | Chrome DevTools 用のヘルパー：実機のテレビでインターフェイスを調べたり、ホットリロードしたりできます |
+- **サインイン** — サインインとセッションの更新のために Apple のページを開きます。パスワードが encore に見えることはありません。
+- **インターフェイス** — Kotlin によるネイティブの Android ビュー（`ui/`）。独自のフォーカスエンジンと、GPU で描くガラス。
+- **再生** — Media3 とテレビの Widevine。AAC、ロスレス、Dolby Atmos（レシーバーやサウンドバーへそのまま出力）、ミュージックビデオ。
+- **AirPlay** — 独立した Rust ライブラリが音を受け取り、Android に渡します。
+- **Rust コア** — プレイリスト、カバー、アーティストロゴ。
 
 ## ソースからビルド
 
-Gradle は使いません。Makefile が Android SDK のツールを直接呼び出すので、ビルドは数秒で終わります。
-
-必要なもの：**Android SDK**（build-tools 36.0.0、プラットフォーム `android-36`）、**JDK 17 以降**、`make`、`adb`。
+Gradle は使わず、Makefile が Android SDK を直接呼び出します。必要なもの: **Android SDK**（build-tools 36.0.0、プラットフォーム `android-36`）、**NDK**、**JDK 17 以降**、**Kotlin** 2.0、Android ターゲット付きの **Rust**、**Node.js**、`make`、`adb`。
 
 ```bash
-git clone https://github.com/chris-elric/apple-music-android-tv.git
+git clone -b native-ui https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
-make                                   # → build/amtv.apk（自分のデバッグ鍵で署名）
-make install TV=192.168.1.50:5555      # adb で接続した TV ボックス。または local.mk に `TV = …` と書く
-make start
-
-make dev-install && make dev-start    # テスト用に、別アプリ「encore Dev」を並べてインストール（サインインとデータは別）
+make                                   # → build/amtv.apk
+make install TV=192.168.1.50:5555
 ```
 
-パスは上書きできます：`make SDK=/path/to/sdk BT=$SDK/build-tools/36.0.0`。
-
-再インストールせずに実機のテレビで開発するには：
-
-```bash
-make devtools                                  # WebView の DevTools を localhost:9222 に転送
-node tools/cdp.mjs run res/raw/tv_i18n.js res/raw/tv_core.js res/raw/tv_screens.js res/raw/tv_player.js
-node tools/cdp.mjs eval '__tv.boot()'          # インターフェイスをホットリロード
-node tools/cdp.mjs shot screen.png             # または chrome://inspect で調べる
-```
-
-独自のブランディング（自分のアイコンとフォント）は `res/raw/brand.js` と `assets/fonts/` に置きます。詳しくはそのファイル内のコメントを参照してください。
-
-### 言語を追加する
-
-1. `res/raw/tv_i18n.js` — 英語の表をコピーして値を翻訳し、`LANGS` にその言語（言語コードと、その言語での名前）を追加します。
-2. `res/values-<code>/strings.xml` — 起動画面の 7 行の文言。
-3. `res/raw/signin.js` — Apple のサインインページに表示する、1 行のリモコン操作のヒント。
-4. 必要に応じて `README.<code>.md`。すべての README の冒頭にある言語の行からリンクします。
-
-文字列は英語とほぼ同じ長さに収めてください。上部のバーとプレーヤーには余裕があまりありません。そのあと `make` を実行し、テレビですべてのタブを確認してください。
+[`src/com/megarohas/amtv/ui`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/ui) · [`src/com/megarohas/amtv/player`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/player) · [`src/com/megarohas/amtv/data`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/data) · [`src/com/megarohas/amtv/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/airplay) · [`rust/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/airplay) · [`rust/encore-core`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/encore-core) · [`res/raw/tv_i18n.js`](https://github.com/chris-elric/apple-music-android-tv/blob/native-ui/res/raw/tv_i18n.js) · [`tools`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/tools)
 
 ## クレジット
 
-- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — Android TV 用のネイティブな Apple Music クライアント。Apple の Web API に関する調査（ホーム、見つける、ラジオ、歌詞、お気に入りのエンドポイント）と、テレビ向け UX のアイデアが大いに役立ちました。コードはコピーしていません。あちらのプロジェクトはストリームを自前で復号しますが、encore はあえてそうせず、再生は Apple のプレーヤーに任せています。
-- [**Material Icons**](https://github.com/google/material-design-icons)（Apache License 2.0）— encore のアイコンセットのベースです。[NOTICE](NOTICE) を参照してください。
-- **翻訳** — フランス語は [NeoNathoon](https://github.com/NeoNathoon) によるものです。そのほかの言語はまだネイティブスピーカーによる確認を受けていません。修正はプルリクエストで歓迎します。
-- **Apple MusicKit on the Web** — encore が通信する、Apple のプレーヤーと API。
+encore は多くの方の自由なソフトウェアに支えられています。コードを公開してくださった皆さんに感謝します。
+
+- [**megarohas/apple-music-android-tv**](https://github.com/megarohas/apple-music-android-tv) (MIT) — このプロジェクトの出発点となった元のプロジェクト.
+- [**SamsidParty/FocalSonic**](https://github.com/SamsidParty/FocalSonic) (GPL-3.0) — Dolby Atmos の再生方法。encore のプレーヤーにはその部分の移植が含まれます.
+- [**metaneutrons/shairplay-rust**](https://github.com/metaneutrons/shairplay-rust) (LGPL-3.0) — AirPlay 1 / AirPlay 2 レシーバー。独立したライブラリ（`libairplay.so`）に収めています.
+- [**st3fan/openairplay2**](https://github.com/st3fan/openairplay2) (MIT, © Stefan Arentz) — もう一つの AirPlay 2 エンジン.
+- [shairplay](https://github.com/juhovh/shairplay), [playfair](https://github.com/EstebanKubata/playfair), [shairport-sync](https://github.com/mikebrady/shairport-sync), [pair_ap](https://github.com/ejurgensen/pair_ap) — AirPlay ライブラリの開発と検証の基になったプロジェクト.
+- [**AndroidX Media3**](https://github.com/androidx/media) (Apache 2.0) — 曲、ビデオ、アニメーションカバーのプレーヤー.
+- [**FFmpeg**](https://ffmpeg.org) (LGPL-2.1+) — ロスレス（ALAC）デコーダー.
+- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — Apple の Web API の調査と TV インターフェイスのアイデア。コードのコピーはありません.
+- [LRCLIB](https://lrclib.net), BetterLyrics, lyrics.ovh, QQ Music, NetEase, Kugou, Musixmatch — Apple に歌詞がないときの歌詞.
+- [Material Icons](https://github.com/google/material-design-icons), [hls.js](https://github.com/video-dev/hls.js), [Kotlin](https://github.com/JetBrains/kotlin), [Guava](https://github.com/google/guava) (Apache 2.0) — アイコンとライブラリ.
+- [Tokio](https://github.com/tokio-rs/tokio), [jni-rs](https://github.com/jni-rs/jni-rs), [ndk](https://github.com/rust-mobile/ndk) (MIT / Apache 2.0) — Rust 部分.
+- [NeoNathoon](https://github.com/NeoNathoon) — フランス語訳。他の言語はまだネイティブの確認を受けていません。修正を歓迎します.
+- [scikit-image](https://github.com/scikit-image/scikit-image) — スクリーンショットに写っているフリーの写真.
 
 ## 法的事項
 
-encore は独立したオープンソースプロジェクトであり、**Apple Inc. と提携しておらず、Apple Inc. から許可も承認も受けていません。** Apple、Apple Music、Apple ID は Apple Inc. の商標であり、ここではこのアプリが何と連携して動作するかを説明するためにのみ使用しています。encore は Apple のフォント、アイコン、ロゴを含まず、DRM を改変したり回避したりせず、有効な Apple Music のサブスクリプションを必要とします。スクリーンショット内のアルバムアートワークはそれぞれの所有者に帰属し、説明のために表示しています。
+encore は独立したオープンソースプロジェクトであり、**Apple Inc. と提携しておらず、Apple Inc. から許可も承認も受けていません。** Apple、Apple Music、Apple ID は Apple Inc. の商標であり、ここではこのアプリが何と連携して動作するかを説明するためにのみ使用しています。encore は Apple のアイコンやロゴを含まず、DRM を改変したり回避したりせず、有効な Apple Music のサブスクリプションを必要とします。スクリーンショット内のアルバムアートワークはそれぞれの所有者に帰属し、説明のために表示しています。
 
 ## プロジェクトを支援
 
@@ -287,4 +250,4 @@ encore が役に立ったら、こちらでコーヒーをおごってくださ�
 
 ## ライセンス
 
-[MIT](LICENSE) © 2026 megarohas
+encore 独自のコード: [MIT](LICENSE) © 2026 megarohas とコントリビューター。一部は元のプロジェクトのライセンスのままです。FocalSonic から移植した Dolby Atmos 再生部分は **GPL-3.0**、AirPlay レシーバーは **LGPL-3.0**（shairplay-rust）と **MIT**（openairplay2）です。ソースと変更点は [`rust/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/airplay) にあります。[NOTICE](NOTICE) もご覧ください。

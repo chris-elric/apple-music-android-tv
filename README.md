@@ -8,15 +8,15 @@
 
 [![Download APK](https://img.shields.io/github/v/release/chris-elric/apple-music-android-tv?label=Download%20APK&color=fa233b&style=for-the-badge)](https://github.com/chris-elric/apple-music-android-tv/releases/latest/download/encore.apk)
 &nbsp;
-[![License: MIT](https://img.shields.io/badge/license-MIT-333?style=for-the-badge)](LICENSE)
+[![MIT · LGPL · GPL](https://img.shields.io/badge/license-MIT%20%C2%B7%20LGPL%20%C2%B7%20GPL-333?style=for-the-badge)](#license)
 &nbsp;
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/chriz_elric)
 
 **English** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [Русский](README.ru.md) · [हिन्दी](README.hi.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-[Install in 5 minutes](#install) · [Changelog](https://chris-elric.github.io/apple-music-android-tv/changelog.html) · [Remote controls](#using-it-with-the-remote) · [FAQ](#faq) · [How it works](#how-it-works)
+[Install in 5 minutes](#install) · [Changelog](CHANGELOG.md) · [Remote controls](#using-it-with-the-remote) · [FAQ](#faq) · [How it works](#how-it-works)
 
-<img src="docs/screenshots/now_playing.jpg" width="820" alt="encore Now Playing screen on a TV">
+<img src="docs/screenshots/v2/now_full.jpg" width="820" alt="encore Now Playing screen on a TV">
 
 </div>
 
@@ -33,29 +33,39 @@ There is **no official Apple Music app for Android TV / Google TV**. Apple's And
 - you press OK and the music plays, with a calm full-screen **Now Playing** view;
 - music videos play in a real video player, and Dolby Atmos and Lossless play through the TV's own decoders.
 
-It is free, open source and contains **no hacks**: under the hood it runs **Apple's official web player** ([music.apple.com](https://music.apple.com)) and only puts a TV-friendly interface on top of it. Playback, DRM and your account stay with Apple.
+It is free and open source. Version 2 is a **native app**: Apple’s own page is used to sign in, and everything after that — pages, lyrics, player — is drawn by encore. Songs are decrypted by the TV’s own **Widevine**, with the licences Apple gives your account.
 
 > You need an **Apple Music subscription**. encore is not affiliated with or endorsed by Apple.
+
+**Where the code is:** version 2 lives in the [`native-ui`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui) branch; `video-atmos-alac` keeps the code of 1.4.x.
 
 ## Screenshots
 
 | | |
 |:---:|:---:|
-| <img src="docs/screenshots/home.jpg" alt="Home: recently played and most played on a TV"> | <img src="docs/screenshots/album.jpg" alt="Album page with Play and round Shuffle, Artist, Find, Description and More buttons"> |
-| **Home** — recently played and what you play most | **Album** — Play, Shuffle, the artist, **Find**, the description |
-| <img src="docs/screenshots/album_more.jpg" alt="Album page with its music videos and More by the artist"> | <img src="docs/screenshots/artist.jpg" alt="Artist page with the artist logo over the motion portrait"> |
-| **More on the album** — its videos, More by, Appears on | **Artist** — the artist's own logo and motion portrait |
-| <img src="docs/screenshots/now_controls.jpg" alt="Now Playing with controls, the Cover &#124; Video switch and translated lyrics"> | <img src="docs/screenshots/video.jpg" alt="Music video in the built-in player with Quality, Picture and Subtitles"> |
-| **Now Playing** — controls, Cover \| Video, translated lyrics | **Music videos** — built-in player, quality and picture |
-| <img src="docs/screenshots/video_subtitles.jpg" alt="Music video with styled subtitles"> | |
-| **Subtitles** — in your style, over the video | |
+| <img src="docs/screenshots/v2/now_full.jpg" alt="Now Playing — full-screen cover"> | <img src="docs/screenshots/v2/now_classic.jpg" alt="Now Playing — classic layout"> |
+| **Now Playing** — full-screen cover | **Now Playing** — classic layout |
+| <img src="docs/screenshots/v2/artist.jpg" alt="Artist"> | <img src="docs/screenshots/v2/album.jpg" alt="Album"> |
+| **Artist** | **Album** |
+| <img src="docs/screenshots/v2/search.jpg" alt="Search"> | <img src="docs/screenshots/v2/library.jpg" alt="Library"> |
+| **Search** | **Library** |
+
+*Pictures of version 2.0 with a sample catalogue: invented names, free photos, interface in Spanish.*
 
 ## Features
 
-> **Version 1.4.15** — more artist logos (fixed-ending addresses rewritten). **1.4.14** — white artist logos appear, sharper logos. **1.4.13** — artist logos shown as Apple sends them, in their own colours. **1.4.12** — artist logos for more artists (API and public page). **1.4.11** — smooth album buttons. **1.4.10** — animation quality per place in Settings (automatic or forced). **1.4.9** — animated covers stay at 1080 px, buttons no longer overlap, artist motion portraits start. **1.4.8** — fixes the interface not starting in 1.4.6–1.4.7. **1.4.7** — album buttons back on the left, opening to the right. **1.4.6** — no first-start lag on animated covers, full quality again, a start timeline for diagnosis. **1.4.5** — animated covers downloaded once and looped from memory. **1.4.4** — faster first playback, album descriptions, back-to-song after a MusicKit video. **1.4.3** — the Cover | Video switch also finds videos Apple doesn't link to the song, and prefers the official one. **1.4.1** — fixes for artist logos, looping album covers and the album buttons. **1.4.0** — a Cover | Video switch in Now Playing and a "•••" menu (station, album, artist, credits). **1.3.1** — an optional "next song" card. **1.3.0** — fuller album and artist pages (videos, More by, Appears on, full descriptions), animated thumbnails, artist logos, a queue that keeps its order. **1.2.0**: now called **encore**, music videos, Dolby Atmos and Lossless. See the [changelog](CHANGELOG.md).
+### New in 2.0
+
+- **Native interface** — rewritten in Kotlin and Rust instead of a web page: liquid-glass bars, cards and menus, a new icon set and a new focus.
+- **Now Playing** — a glass card with the controls, the Cover \| Video switch, and what comes next; full-screen cover or classic layout.
+- **AirPlay receiver** — send music from an iPhone, iPad or Mac and see it in the same player.
+- **Music in the background** — it goes on when you leave the app, with the remote’s keys.
+- **New album, search, artist and settings pages.**
+- **Glass refraction** (optional, Android 13+) and names for screen readers.
+
+### encore
 
 - 🎛️ **Made for the remote** — arrows move between cards, OK plays or opens, Back goes back. Focus remembers where you were in every row.
-- 🎨 **Apple-style interface** — tinted dynamic background, translucent navigation pill, glass tiles.
 - 🏠 **Home** — your personal recommendations: *Made for You* playlists, recently played, stations for you, new releases.
 - 🧭 **Browse & Radio** — Apple's editorial shelves, charts, live radio (Apple Music 1, Hits, Country…) and radio shows.
 - 📚 **Library** — recently added, playlists, albums, artists, songs.
@@ -63,8 +73,7 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 - 💿 **Album, playlist and artist pages** — Play, Shuffle, Add to Library; popular tracks are marked like in Apple Music.
 - 🎼 **Lyrics** — Apple Music word-by-word lyrics through your own session, then QQ Music, NetEase, LRCLIB, BetterLyrics, Kugou and lyrics.ovh as fallbacks (unsynced text scrolls so it ends with the song). Backing vocals in their own smaller style, highlighted word by word; translation / romanization line (Apple's own first); lyrics delay (±3 s). Third-party lyric services are reached through an allowlisted proxy inside the app.
 - 🖼️ **Covers** — the sharpest cover of the exact edition (up to 3000 px), explicit-version preference, and **animated covers**: downloaded once and looped from memory, at the quality your screen needs, so there is no network traffic or stutter while it plays.
-- 🎵 **Now Playing (v1.1)** — a full-screen view in the style of AirPlay Speaker: a slowly drifting, softly blurred colour field from the cover, SF Pro type and controls on a glass panel that hide by themselves; **←/→ skip tracks** and **5-second seek** while they are hidden. While an animated cover is looked for you see dark grey and a small spinner; the blur is then built once from the video. Settings → layout switches to the **classic layout** (cover on the left, lyrics beside it). Long titles scroll and the text slowly floats, so nothing is burned into the screen. The TV's screensaver stays away while music plays.
-- 🎬 **Music videos (v1.2)** — a built-in player (Media3 / ExoPlayer, Widevine) up to 1080p H.264, or Apple's own web player (Settings → Video player). Quality, **Picture** (original proportions, zoom or stretch), subtitles in your own style (font, size, colour, background, edge, position).
+- 🎬 **Music videos (v1.2)** — a built-in player (Media3 / ExoPlayer, Widevine) up to 1080p H.264. Quality, **Picture** (original proportions, zoom or stretch), subtitles in your own style (font, size, colour, background, edge, position).
 - 🔊 **Dolby Atmos & Lossless (v1.2)** — Atmos (E-AC-3 JOC, passed through to your AV receiver or soundbar) and ALAC Lossless / Hi-Res through the built-in player; songs whose Atmos Apple offers only to its own devices play in AAC with a notice. **Playback statistics** and **detailed diagnostics** among the hidden developer options (OK seven times on the Settings tab).
 - 🔎 **Find in lists (v1.2)** — in albums, playlists and every Library section, the list filters as you type.
 - 🎤 **Lyrics like Apple Music (v1.2)** — three dots fill up during the intro and instrumental pauses; the songwriters are credited at the end.
@@ -73,7 +82,6 @@ It is free, open source and contains **no hacks**: under the hood it runs **Appl
 - ⭐ **Favorites** — the star in the player (same as ⭐ in Apple Music).
 - 🗣️ **Voice & automation hooks** — start a station or skip tracks from outside the app (see [Automation](#voice-assistants--automation)); works with the open-source voice remote [megarohas_tv_voice](https://github.com/megarohas/megarohas_tv_voice).
 - 🌐 **Nine interface languages** — English, Deutsch, Español, Français, Português, Русский, हिन्दी, 日本語 and 简体中文. It follows the TV's language; Settings → Language lists them all, each under its own name.
-- 🐢 **Fast on weak TV boxes** — tuned on a Xiaomi TV Box S (4×Cortex-A55, Mali-G31, 2 GB RAM): idle CPU ≈ 0 %, no endless animations, nothing downloaded in the background.
 - 🖱️ **Website mode** — the full Apple Music website with an on-screen pointer, for anything the TV interface doesn't do yet.
 
 ## Install
@@ -110,7 +118,7 @@ adb install encore.apk
 
 ### First start
 
-1. Open **encore** from the apps row (red tile with a music note).
+1. Open **encore** from the apps row.
 2. Press **Sign In** — Apple's own sign-in page opens, adapted for the remote: **↑ / ↓** choose a field or button (red frame), **OK** on a field brings up the on-screen keyboard, **OK** on a button presses it. Type your Apple ID → Continue → password → Sign In. Two-factor codes arrive on your iPhone / Mac as usual.
    > Tip: the **Google TV** app on your phone works as a keyboard for the TV — you can paste your password from a password manager.
 3. Done — encore switches to the TV interface. You stay signed in; next time it opens straight to Home.
@@ -125,7 +133,7 @@ adb install encore.apk
 | **→ at the end of a row / ← at the start** | Jump to the next / previous tab (from Home, **←** goes straight to Now Playing). |
 | **OK** | Play a song or station, open an album / playlist / artist. |
 | **Hold OK** | Menu: Play, Shuffle, Play Next, Play Last, Add to Library, Create Station. |
-| **Back** | Back to the previous page → Home → leaves the app (music pauses). |
+| **Back** | Back to the previous page → Home → asks whether to close encore or stay. |
 | **Play/Pause, Next, Previous** (if your remote has them) | Control the music anywhere in the app. |
 
 In **Now Playing**:
@@ -159,12 +167,12 @@ IDs are the ones in Apple Music links (`music.apple.com/…/playlist/…/pl.xxxx
 
 <details><summary><b>Is there an official Apple Music app for Android TV / Google TV?</b></summary>
 
-No (as of 2026). Apple ships Apple Music for Android phones, and for some smart TVs (Samsung, LG), but not for Android TV / Google TV boxes. encore fills that gap using Apple's own web player.
+No (as of 2026). Apple ships Apple Music for Android phones, and for some smart TVs (Samsung, LG), but not for Android TV / Google TV boxes.
 </details>
 
 <details><summary><b>Is it legal? Does it crack DRM?</b></summary>
 
-encore does **not** circumvent DRM or extract tokens. Music plays through Apple's official web player with the TV's built-in Widevine, exactly as in a desktop browser on music.apple.com. You need your own paid subscription. encore is an independent, unofficial project.
+encore does **not** break or extract any key: songs are decrypted by the TV’s own Widevine, with the licences Apple’s server gives your account. It uses the session you open on Apple’s page. You need your own paid subscription. encore is an independent, unofficial project.
 </details>
 
 <details><summary><b>Will it work on my TV box / Fire TV?</b></summary>
@@ -174,17 +182,12 @@ It is tested on a **Xiaomi TV Box S (2nd gen), Google TV, Android 14**. It shoul
 
 <details><summary><b>Lossless, Dolby Atmos, music videos?</b></summary>
 
-Yes, since 1.2. Turn on **Dolby Atmos** and pick an **Audio quality** (up to Hi-Res Lossless) in Settings: those songs then play in the built-in player (Media3) with the TV's Widevine, and Atmos is passed through to your receiver or soundbar. Apple offers the Atmos of some songs only to its own devices (FairPlay); those play in AAC and the app says so. Music videos play up to 1080p; choose the player in Settings → Video player.
-</details>
-
-<details><summary><b>Why does the very first start take ~10 seconds?</b></summary>
-
-The app loads Apple's web player and restores your sign-in; the start screen shows what it is doing. Starting a station takes a few seconds because Apple's player fetches the station's tracks, a playback license and the first audio before playing. Later navigation is cached and quick.
+Yes, since 1.2. Turn on **Dolby Atmos** and pick an **Audio quality** (up to Hi-Res Lossless) in Settings: those songs then play in the built-in player (Media3) with the TV's Widevine, and Atmos is passed through to your receiver or soundbar. Apple offers the Atmos of some songs only to its own devices (FairPlay); those play in AAC and the app says so. Music videos play up to 1080p.
 </details>
 
 <details><summary><b>Does the music keep playing when I leave the app?</b></summary>
 
-It pauses when you leave the app (Home button, another app), and keeps playing under the TV's screensaver.
+Yes, since 2.0: music goes on in the background and the remote’s keys still work. Music videos pause. **Back** on Home asks whether to close encore completely.
 </details>
 
 <details><summary><b>The content is from another country</b></summary>
@@ -203,92 +206,50 @@ Apple Music shows the catalog of your Apple ID's country. Before you sign in, th
 | Something looks wrong after an update | Settings → **Refresh data**, or clear the app's storage in Android settings (you will need to sign in again). |
 | A video or an Atmos song doesn't play | Press OK **seven times** on the Settings tab to show the developer options, turn on **Detailed playback diagnostics**, try again and look at (or photograph) the red and amber lines; **DRM diagnostics log** keeps the last ones. |
 | A video looks stretched or has bars | In the player, **Picture**: Original (default), Zoom or Stretch. |
+| Atmos plays as AAC on songs that worked before | Something is recording or casting the TV’s screen (Android shows a cast icon in the corner). Stop it and play the song again. |
 
 ## How it works
 
-```
-┌──────────────── encore (Android app) ────────────────┐
-│  WebView ── music.apple.com (Apple's web player)    │
-│    │          ├── MusicKit JS: your signed-in session│
-│    │          └── <audio> + Widevine: playback       │
-│    └── TV interface (HTML/CSS/JS in a shadow DOM)    │
-│           data  ← MusicKit API (amp-api)             │
-│           play  → MusicKit setQueue / play           │
-│  Remote keys ─► MainActivity ─► the TV interface     │
-│  Intents (--es play / --es cmd) ─► the player        │
-└─────────────────────────────────────────────────────┘
-```
-
-- **No DRM tricks, no token extraction.** The interface asks Apple's API through the page's own signed-in MusicKit session and starts playback with MusicKit, like the website does.
-- **Apple's own page stays loaded but hidden** (`display: none`) — it owns the player. encore keeps it on a page without animated artwork and refuses the requests it would make only for itself (motion-artwork video, its own thumbnails, analytics): on a slow box this was the difference between a 20 s and a 4 s station start.
-- **Built for weak GPUs** — no blur filters or endless animations; the Now Playing background is a 64×36 blurred canvas painted once per song and stretched; lyrics advance on timers aimed at the next word, not a per-frame loop; the floating, the scrolling caption and the progress bar share one 10-per-second tick and move through paused animations, so a step never makes the page re-layer; the bars on the Now Playing tab step a few times a second, only while music plays and the top bar is on screen, and rest after a minute without a key press; Apple's hidden page is kept from animating at all.
-- **Exact play time** — MusicKit reports the time in whole seconds; the progress bar and the clock follow the player's exact time, so they never step back.
-- **Remote navigation** — a small focus engine: rows of focusable items, row memory, shelves that slide with `transform`, edge-to-tab switching, and a mouse pointer for the website mode.
-
-Code map:
-
-| Path | What's inside |
-|---|---|
-| `src/com/megarohas/amtv/MainActivity.java` | WebView, splash, remote key routing, intents, request filter |
-| `src/com/megarohas/amtv/Cursor.java` | the on-screen pointer for website mode |
-| `res/raw/page.js` | small fixes injected into Apple's page |
-| `res/raw/tv_i18n.js` | the interface's translations: one table per language, keyed by the Russian originals |
-| `res/raw/tv_core.js` | the TV interface: focus engine, tabs, API helpers, playback |
-| `res/raw/tv_screens.js` | Home, Browse, Radio, Library, Search, Settings, album / playlist / artist |
-| `res/raw/tv_player.js` | Now Playing: background, lyrics, scrubbing, favorites |
-| `res/raw/signin.js` | Apple's sign-in page adapted for the remote: focus ring, arrows, OK opens the keyboard (presentation only, it never reads what you type) |
-| `res/values*/strings.xml` | the start screen's lines in each language |
-| `res/raw/brand.js` | branding knobs (icons, font) — the one file a custom build swaps |
-| `tools/cdp.mjs` | Chrome DevTools helper: inspect and hot-reload the interface on a real TV |
+- **Sign-in** — Apple’s page, in a web view, is opened to sign in and to renew the session; encore never sees your password.
+- **Interface** — native Android views in Kotlin (`ui/`), with its own focus engine for the remote and glass drawn on the GPU.
+- **Playback** — Media3 with the TV’s Widevine: AAC, Lossless, Dolby Atmos (passed through to your receiver or soundbar) and music videos.
+- **AirPlay** — a separate Rust library receives the sound and hands it to Android.
+- **Rust core** — playlists, covers and artist logos.
 
 ## Build from source
 
-No Gradle — the Makefile calls the Android SDK tools directly; a build takes a few seconds.
-
-Requirements: **Android SDK** (build-tools 36.0.0, platform `android-36`), **JDK 17 or newer**, `make`, `adb`.
+No Gradle: the Makefile calls the Android SDK directly. You need the **Android SDK** (build-tools 36.0.0, platform `android-36`), the **NDK**, **JDK 17+**, **Kotlin** 2.0, **Rust** with the Android targets, **Node.js**, `make` and `adb`.
 
 ```bash
-git clone https://github.com/chris-elric/apple-music-android-tv.git
+git clone -b native-ui https://github.com/chris-elric/apple-music-android-tv.git
 cd apple-music-android-tv
-make                                   # → build/amtv.apk (signed with your debug key)
-make install TV=192.168.1.50:5555      # adb-connected TV box; or put `TV = …` into local.mk
-make start
-
-make dev-install && make dev-start    # a separate “encore Dev” app next to it (own sign-in and data) for testing
+make                                   # → build/amtv.apk
+make install TV=192.168.1.50:5555
 ```
 
-Paths can be overridden: `make SDK=/path/to/sdk BT=$SDK/build-tools/36.0.0`.
-
-Develop on a real TV without reinstalling:
-
-```bash
-make devtools                                  # forwards the WebView's DevTools to localhost:9222
-node tools/cdp.mjs run res/raw/tv_i18n.js res/raw/tv_core.js res/raw/tv_screens.js res/raw/tv_player.js
-node tools/cdp.mjs eval '__tv.boot()'          # hot-reloaded interface
-node tools/cdp.mjs shot screen.png             # or inspect in chrome://inspect
-```
-
-Custom branding (your own icons and font) goes into `res/raw/brand.js` plus `assets/fonts/` — see the comments in that file.
-
-### Adding a language
-
-1. `res/raw/tv_i18n.js` — copy the English table, translate the values and add the language to `LANGS` (its code and its own name).
-2. `res/values-<code>/strings.xml` — the seven lines of the start screen.
-3. `res/raw/signin.js` — the one-line remote hint on Apple's sign-in page.
-4. Optionally `README.<code>.md`, linked from the language line at the top of every README.
-
-Keep the strings about as long as the English ones: the top bar and the player have little room. Then `make`, and look at every tab on a TV.
+[`src/com/megarohas/amtv/ui`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/ui) · [`src/com/megarohas/amtv/player`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/player) · [`src/com/megarohas/amtv/data`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/data) · [`src/com/megarohas/amtv/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/src/com/megarohas/amtv/airplay) · [`rust/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/airplay) · [`rust/encore-core`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/encore-core) · [`res/raw/tv_i18n.js`](https://github.com/chris-elric/apple-music-android-tv/blob/native-ui/res/raw/tv_i18n.js) · [`tools`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/tools)
 
 ## Credits
 
-- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — a native Android TV Apple Music client whose research on Apple's web API (endpoints for Home, Browse, Radio, lyrics, favorites) and TV UX ideas helped a lot. No code was copied. That project decrypts streams itself; encore deliberately doesn't and lets Apple's player do the playback.
-- [**Material Icons**](https://github.com/google/material-design-icons) (Apache License 2.0) — the base of encore's icon set. See [NOTICE](NOTICE).
-- **Translations** — French by [NeoNathoon](https://github.com/NeoNathoon). The other languages have not been checked by native speakers yet: corrections are welcome as pull requests.
-- **Apple MusicKit on the Web** — Apple's player and API that encore talks to.
+encore stands on other people’s free software. Thank you to everyone who shared their code:
+
+- [**megarohas/apple-music-android-tv**](https://github.com/megarohas/apple-music-android-tv) (MIT) — the original project this one started from.
+- [**SamsidParty/FocalSonic**](https://github.com/SamsidParty/FocalSonic) (GPL-3.0) — the way Dolby Atmos is played: encore’s player carries a port of that part.
+- [**metaneutrons/shairplay-rust**](https://github.com/metaneutrons/shairplay-rust) (LGPL-3.0) — the AirPlay 1 and AirPlay 2 receiver, kept in its own library (`libairplay.so`).
+- [**st3fan/openairplay2**](https://github.com/st3fan/openairplay2) (MIT, © Stefan Arentz) — the second AirPlay 2 engine.
+- [shairplay](https://github.com/juhovh/shairplay), [playfair](https://github.com/EstebanKubata/playfair), [shairport-sync](https://github.com/mikebrady/shairport-sync), [pair_ap](https://github.com/ejurgensen/pair_ap) — the projects the AirPlay libraries were built and checked against.
+- [**AndroidX Media3**](https://github.com/androidx/media) (Apache 2.0) — the player for songs, videos and animated covers.
+- [**FFmpeg**](https://ffmpeg.org) (LGPL-2.1+) — the Lossless (ALAC) decoder.
+- [**JObersi10/apple-music-tv**](https://github.com/JObersi10/apple-music-tv) — research on Apple’s web API and ideas for the TV interface; no code was copied.
+- [LRCLIB](https://lrclib.net), BetterLyrics, lyrics.ovh, QQ Music, NetEase, Kugou, Musixmatch — lyrics when Apple has none.
+- [Material Icons](https://github.com/google/material-design-icons), [hls.js](https://github.com/video-dev/hls.js), [Kotlin](https://github.com/JetBrains/kotlin), [Guava](https://github.com/google/guava) (Apache 2.0) — icons and libraries.
+- [Tokio](https://github.com/tokio-rs/tokio), [jni-rs](https://github.com/jni-rs/jni-rs), [ndk](https://github.com/rust-mobile/ndk) (MIT / Apache 2.0) — the Rust side.
+- [NeoNathoon](https://github.com/NeoNathoon) — the French translation. The other languages have not been checked by native speakers yet: corrections are welcome.
+- [scikit-image](https://github.com/scikit-image/scikit-image) — the free sample pictures seen in the screenshots.
 
 ## Legal
 
-encore is an independent open-source project, **not affiliated with, authorized or endorsed by Apple Inc.** Apple, Apple Music and Apple ID are trademarks of Apple Inc., used here only to describe what the app works with. encore doesn't include Apple's fonts, icons or logos, doesn't modify or circumvent DRM and requires a valid Apple Music subscription. Album artwork in the screenshots belongs to its owners and is shown for illustration.
+encore is an independent open-source project, **not affiliated with, authorized or endorsed by Apple Inc.** Apple, Apple Music and Apple ID are trademarks of Apple Inc., used here only to describe what the app works with. encore doesn't include Apple's icons or logos, doesn't modify or circumvent DRM and requires a valid Apple Music subscription. Album artwork in the screenshots belongs to its owners and is shown for illustration.
 
 ## Support the project
 
@@ -296,4 +257,4 @@ If encore is useful to you, you can buy me a coffee on [Ko-fi](https://ko-fi.com
 
 ## License
 
-[MIT](LICENSE) © 2026 megarohas
+encore’s own code: [MIT](LICENSE) © 2026 megarohas and contributors. Some parts keep the licence of the project they come from: the Dolby Atmos path ported from FocalSonic is **GPL-3.0**, and the AirPlay receiver is **LGPL-3.0** (shairplay-rust) and **MIT** (openairplay2). Their source, with encore’s changes listed, is in [`rust/airplay`](https://github.com/chris-elric/apple-music-android-tv/tree/native-ui/rust/airplay). See [NOTICE](NOTICE).
