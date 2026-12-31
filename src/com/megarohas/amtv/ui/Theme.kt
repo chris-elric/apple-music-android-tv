@@ -105,11 +105,7 @@ object Theme {
         tv.setTextColor(color)
         tv.letterSpacing = tracking
         tv.includeFontPadding = false
-        smooth(tv)
     }
-
-    /** Letters placed at fractions of a pixel: rounded to whole ones, some spaces between words all but closed. */
-    fun smooth(tv: TextView) { tv.paintFlags = tv.paintFlags or android.graphics.Paint.SUBPIXEL_TEXT_FLAG }
 
     /** "#rrggbb" of Apple's artwork colour, or [fallback]. */
     fun parse(hex: String?, fallback: Int = 0xFF1C1C1E.toInt()): Int {

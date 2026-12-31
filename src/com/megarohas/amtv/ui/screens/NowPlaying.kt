@@ -114,7 +114,6 @@ object NowPlaying {
         typeface = Theme.weight(weight)
         setTextColor(color)
         includeFontPadding = false
-        Theme.smooth(this)
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
     }
